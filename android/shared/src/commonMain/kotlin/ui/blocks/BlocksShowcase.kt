@@ -98,12 +98,10 @@ fun BlocksShowcase(
                 )
             }
 
-            ShowcaseLabel("详情信息区：默认停在「信息」页签，可点「操作」切换")
+            ShowcaseLabel("详情信息区：文件名做标题 + 分类·修改时间 + 大小/格式统计 + 路径（值右对齐）")
             DetailInfoBlock(
                 image = SAMPLE_IMAGE,
                 categoryName = "崩坏3",
-                onDownload = {},
-                onShare = {},
             )
         }
     }

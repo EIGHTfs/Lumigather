@@ -1,9 +1,17 @@
-// 右侧详情栏：大图预览 + 元信息区 + 底部操作。
+// 右侧详情栏：文件信息（hero）+ 大图预览 + 底部图标栏。
 //
 // 数据只有一个 [ImageItem]，由页面在选择图片时塞进状态；这里不发请求、不做分页，
-// 也不管自己是"从右边滑进来"的（位移在 AppRoot）。元信息的三列统计与信息行
-// 直接复用 T5 的 DetailInfoBlock —— 那两个推导（大小是后端给的字符串、格式从文件名推）
-// 已经在块内部，页面不该再写一遍。
+// 也不管自己是"从右边滑进来"的（位移在 AppRoot）。
+//
+// 这一版重排的理由：
+//   - 原来顶部有一个「详情」标题栏，而真正的文件名在底部单独飘一行 —— 标题位浪费了，
+//     用户第一眼拿不到"这是哪个文件"。现在标题就是文件名（在 [DetailInfoBlock] 里）
+//   - 原来「信息 / 操作」两个页签，操作页只有一个下载按钮，占掉整个页签却大半是空白；
+//     页签里那个下载与底部大胶囊还重复。现在**没有页签**，操作只在底部图标栏
+//   - 底部原来三个等宽大胶囊（下载/收藏/关闭）抢视觉；现在主操作（下载）保留文字胶囊，
+//     收藏与关闭改成图标按钮 —— 与"一主两辅"的操作层级一致
+//
+// 顺序按 hero 语义：先回答"这是什么文件"（文件名 + 分类·修改时间 + 大小/格式），再看大图。
 
 package ui.screens.sidebar
 
@@ -27,7 +35,6 @@ import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.ui.layout.ContentScale
-import com.tencent.kuikly.compose.ui.text.style.TextOverflow
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
 import ui.blocks.DetailInfoBlock
@@ -35,7 +42,6 @@ import ui.components.AppEmpty
 import ui.components.AppIconButton
 import ui.components.AppPillButton
 import ui.components.PillSize
-import ui.components.PillVariant
 import ui.screens.HomeLayout
 import ui.screens.state.DownloadUiState
 import ui.screens.state.HomeUiState
@@ -68,8 +74,6 @@ fun RightSidebar(
             .padding(horizontal = metrics.spacingSm, vertical = metrics.spacingMd),
         verticalArrangement = Arrangement.spacedBy(metrics.spacingMd),
     ) {
-        SidebarHeader(onClose = onClose)
-
         if (image == null) {
             AppEmpty(
                 modifier = Modifier.fillMaxSize(),
@@ -87,19 +91,13 @@ fun RightSidebar(
             verticalArrangement = Arrangement.spacedBy(metrics.spacingMd),
         ) {
             item {
-                PreviewImage(image = image)
-            }
-            item {
                 DetailInfoBlock(
                     image = image,
                     categoryName = state.selectedCategoryView?.label.orEmpty(),
-                    // 详情区的「操作」页签也接真实下载：两个入口共用页面层的同一个动作，
-                    // 不各自实现一遍（否则一个存进相册、一个只是提示，用户会被搞糊涂）。
-                    onDownload = onDownload,
                 )
             }
             item {
-                FileNameLine(name = image.name)
+                PreviewImage(image = image)
             }
         }
 
@@ -116,32 +114,14 @@ fun RightSidebar(
     }
 }
 
-@Composable
-private fun SidebarHeader(onClose: () -> Unit) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "详情",
-            color = colors.textPrimary,
-            fontSize = metrics.fontTitle,
-            modifier = Modifier.weight(1f).padding(start = metrics.spacingXs),
-        )
-        AppIconButton(onClick = onClose) {
-            Text(text = HomeLayout.iconClose, color = colors.textPrimary, fontSize = metrics.fontSubtitle)
-        }
-    }
-}
-
 /**
  * 大图预览：等比完整显示（Fit 而不是 Crop）。
  *
  * 详情页的目的是"看清楚这张图"，裁切会让人误判构图；缩略图才用 Crop。
- * 固定高度而不是撑满剩余空间：下面还有元信息，图无限长会把信息挤没。
+ * 高度给一档上限而不是撑满剩余空间：下面还有信息区，图无限长会把它们挤没。
+ *
+ * 底色用 `surface`（与栏底同色）而不是 `container`：Fit 缩放必然在长短边留白，
+ * 换成与栏底同色后那圈留白在视觉上消失，等于把白边收紧，而不用猜图片宽高。
  */
 @Composable
 private fun PreviewImage(image: ImageItem) {
@@ -156,28 +136,12 @@ private fun PreviewImage(image: ImageItem) {
             .fillMaxWidth()
             .height(HomeLayout.previewHeight)
             .clip(RoundedCornerShape(metrics.radiusMd))
-            .background(colors.container),
-    )
-}
-
-// 文件名单独一行：网格里靠缩略图认图，详情里需要知道到底是哪个文件。
-@Composable
-private fun FileNameLine(name: String) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Text(
-        text = name,
-        color = colors.textSecondary,
-        fontSize = metrics.fontCaption,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.spacingXs),
+            .background(colors.surface),
     )
 }
 
 /**
- * 动作结果提示：下载进度/结果，或占位功能（收藏）的说明。
+ * 动作结果提示：下载进度/结果，或收藏动作的说明。
  *
  * 一行就够，不做 Toast 也不做弹窗：这类结果用户看完就走，弹窗还得再点一次关闭；
  * 而失败原因（网络/权限/存储）必须留在屏幕上，用户才有机会照着去处理。
@@ -206,12 +170,15 @@ private fun ActionStatusLine(state: HomeUiState) {
 }
 
 /**
- * 底部动作条：下载（真功能）/ 收藏（占位）/ 关闭。
+ * 底部操作栏：一主两辅。
  *
- * 三个都用 Compact 尺寸挤在一行：栏宽只有 286dp，常规尺寸放三个会换行，
- * 换行后按钮离图片更远、更难点。
+ * 下载是主操作，保留文字胶囊（占满剩余宽度、实心主色）；收藏与关闭是常态动作，
+ * 收成图标按钮各占一个圆形热区（44dp，满足触屏最小可点区）。
  *
- * 下载中把按钮文案改成"保存中…"并禁用：这是防重复点击的第一道闸，
+ * 图标不引库：项目禁止新增依赖，用等宽字形表达——下载在胶囊里已有文字、无需图标；
+ * 收藏用实心/空心两种字形直接表达"已收藏/未收藏"，关闭用 ✕（与顶部其它按钮同一套字形）。
+ *
+ * 下载中把文案改"保存中…"并禁用：这是防重复点击的第一道闸，
  * 与状态层的"下载中直接返回"是两道独立的闸（按钮被绕过时状态层仍能挡住）。
  */
 @Composable
@@ -223,6 +190,7 @@ private fun BottomActionBar(
     onFavorite: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
     Row(
@@ -237,25 +205,24 @@ private fun BottomActionBar(
             size = PillSize.Compact,
             enabled = !isDownloading,
         )
-        AppPillButton(
-            // 三个状态一眼可分：未收藏="收藏"、已收藏="已收藏"（实心主色）、处理中="处理中…"（禁用）
-            text = when {
-                isFavoriteMutating -> "处理中…"
-                isFavorite -> "已收藏"
-                else -> "收藏"
-            },
+        AppIconButton(
             onClick = onFavorite,
-            modifier = Modifier.weight(1f),
-            variant = if (isFavorite) PillVariant.Primary else PillVariant.Secondary,
-            size = PillSize.Compact,
+            // 收藏处理中禁用：避免连点产生两个相反的增删请求
             enabled = !isFavoriteMutating,
-        )
-        AppPillButton(
-            text = "关闭",
-            onClick = onClose,
-            modifier = Modifier.weight(1f),
-            variant = PillVariant.Ghost,
-            size = PillSize.Compact,
-        )
+        ) {
+            Text(
+                text = if (isFavorite) GLYPH_FAVORITE_ON else GLYPH_FAVORITE_OFF,
+                // 已收藏用主色实心，未收藏用次要色空心：状态不用文字也能读出来
+                color = if (isFavorite) colors.primary else colors.textSecondary,
+                fontSize = metrics.fontTitle,
+            )
+        }
+        AppIconButton(onClick = onClose) {
+            Text(text = HomeLayout.iconClose, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+        }
     }
 }
+
+// 收藏的两种字形（实心/空心）：不引图标库，用字符直接表达状态
+private const val GLYPH_FAVORITE_ON = "♥"
+private const val GLYPH_FAVORITE_OFF = "♡"

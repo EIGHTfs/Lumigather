@@ -1,10 +1,20 @@
+// 详情信息区：PageHero 式头部（标题 + 副标题 + 统计）+ 信息行。
+//
+// 为什么独立成块：详情区在「点图看大图」与「组件展示页」两处都要用，而且它的字段映射
+// 有几处容易写错的地方（大小是后端格式化好的字符串、格式要从文件名推、修改时间只取日期），
+// 这些推导必须只有一处实现，否则两个入口显示的元信息会不一致。
+//
+// 纯展示：数据由 [image] 传入，块内不请求接口、不缓存全局状态、也不放操作按钮 ——
+// 操作归右栏底部的图标栏（下载 / 收藏 / 关闭），这里只负责"看清这是什么文件"。
+//
+// 排版规则（三条都是刻意的）：
+//   1. 标题是**文件名**，最多两行：详情页第一眼要回答"这是哪个文件"
+//   2. 副标题一行，放「分类 · 修改时间」；统计区与标题之间留一段明显的间距，让头部成为一个整体
+//   3. 统计值拆成「数字 + 单位」（数字大、单位小）；信息行标签在左、值右对齐，路径允许两行
+
 package ui.blocks
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import com.eightfs.lumigather.data.ImageItem
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
 import com.tencent.kuikly.compose.foundation.layout.Column
@@ -16,158 +26,152 @@ import com.tencent.kuikly.compose.foundation.layout.width
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
+import com.tencent.kuikly.compose.ui.text.style.TextAlign
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
 import theme.AppTheme
-import ui.components.AppCard
-import ui.components.AppPillButton
-import ui.components.PillSize
-import ui.components.PillVariant
 
-/** 详情区的顶部切换项。信息看元数据，操作看能对这个文件做什么。 */
-enum class DetailTab { Info, Actions }
-
-/**
- * 详情信息区：右侧栏下半部分 ——「三列统计 + 图标行式信息 + 底部操作」。
- *
- * 为什么独立成块：详情区在「点图看大图」和「搜索结果预览」两处都要用，
- * 而且它的字段映射坑很多（大小是后端格式化好的字符串、格式要从文件名推、修改时间只取日期），
- * 这些推导逻辑必须只有一处，否则两个入口显示的元信息会不一致。
- *
- * 纯展示：数据由 [image] 传入，操作只回调给页面（[onDownload] / [onShare]），
- * 块内部不请求任何接口、不缓存任何全局状态。这里记住的只是「当前停在哪个页签」这种界面状态。
- */
 @Composable
 fun DetailInfoBlock(
     image: ImageItem,
     modifier: Modifier = Modifier,
     categoryName: String = "",
-    onDownload: (() -> Unit)? = null,
-    onShare: (() -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
-    var currentTab by remember(image.path) { mutableStateOf(DetailTab.Info) }
+    Column(modifier = modifier.fillMaxWidth()) {
+        // 标题 = 文件名。两行封顶：文件名可能很长，三行以上会把图片挤出视口
+        Text(
+            text = image.name,
+            color = colors.textPrimary,
+            fontSize = metrics.fontDisplay,
+            maxLines = TITLE_MAX_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
 
-    AppCard(modifier = modifier) {
-        // 分段控件：选中的用主色实心，未选中的退成纯文字，避免两个都像按钮
-        Row(horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs)) {
-            AppPillButton(
-                text = "信息",
-                onClick = { currentTab = DetailTab.Info },
-                variant = if (currentTab == DetailTab.Info) PillVariant.Primary else PillVariant.Ghost,
-                size = PillSize.Compact,
-            )
-            AppPillButton(
-                text = "操作",
-                onClick = { currentTab = DetailTab.Actions },
-                variant = if (currentTab == DetailTab.Actions) PillVariant.Primary else PillVariant.Ghost,
-                size = PillSize.Compact,
+        val subtitle = subtitleOf(categoryName = categoryName, modifiedDate = image.modifiedDateText)
+        if (subtitle.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(metrics.thicknessRule * TIGHT_GAP_RULE_MULTIPLIER))
+            Text(
+                text = subtitle,
+                color = colors.textFaint,
+                fontSize = metrics.fontSubtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
-        Spacer(modifier = Modifier.height(metrics.spacingMd))
-
-        when (currentTab) {
-            DetailTab.Info -> {
-                StatsRow(sizeText = image.sizeText, formatText = image.extensionText, categoryName = categoryName)
-                Spacer(modifier = Modifier.height(metrics.spacingMd))
-                InfoLine(icon = "📁", label = "路径", value = image.path)
-                InfoLine(icon = "🕒", label = "修改", value = image.modifiedDateText)
-                InfoLine(icon = "📐", label = "格式", value = image.extensionText)
+        // 统计：头部与统计之间留一段明显间距，视觉上把「标题+副标题+数字」收成一个 hero 区
+        val stats = statsOf(image = image)
+        if (stats.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(metrics.spacingMd))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm),
+            ) {
+                stats.forEach { (value, label) ->
+                    StatFigure(value = value, label = label, modifier = Modifier.weight(1f))
+                }
             }
-
-            DetailTab.Actions -> ActionsSection(onDownload = onDownload, onShare = onShare)
         }
-    }
-}
 
-/** 三列统计：数字用标题字号压住视觉，标签用极小字号退后。 */
-@Composable
-private fun StatsRow(sizeText: String, formatText: String, categoryName: String) {
-    val metrics = AppTheme.metrics
-    Row(modifier = Modifier.fillMaxWidth()) {
-        StatCell(value = sizeText.ifBlank { EMPTY_VALUE }, label = "大小", modifier = Modifier.weight(1f))
-        StatCell(value = formatText.ifBlank { EMPTY_VALUE }, label = "格式", modifier = Modifier.weight(1f))
-        StatCell(value = categoryName.ifBlank { EMPTY_VALUE }, label = "分类", modifier = Modifier.weight(1f))
-    }
-}
-
-/** 一格统计：上面是大字数值，下面是灰色标签。 */
-@Composable
-private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-    Column(modifier = modifier) {
-        Text(text = value, color = colors.textPrimary, fontSize = metrics.fontTitle)
-        Text(text = label, color = colors.textFaint, fontSize = metrics.fontCaption)
+        // 信息行：与统计之间同样留一段间距，避免读成一坨
+        if (image.path.isNotBlank()) {
+            Spacer(modifier = Modifier.height(metrics.spacingMd))
+            InfoLine(label = "路径", value = image.path)
+        }
     }
 }
 
 /**
- * 「图标 + 标签 + 值」一行。
+ * 一列统计：值拆成「数字 + 单位」，标签压在下面。
  *
- * 值是长路径时会被截断成省略号：详情区高度有限，路径全展开会把操作区挤出屏幕，
- * 而用户真想看完整路径时点一下图片就能复制/查看（页面层的交互）。
+ * 为什么用 Row 拼两个 Text 而不是富文本：这个版本的文本组件没有 `Text.rich` / AnnotatedString，
+ * 两个 Text 底对齐后视觉等价（数字大、单位小且弱化），而且能各自继承字号令牌。
  */
 @Composable
-private fun InfoLine(icon: String, label: String, value: String) {
+private fun StatFigure(value: String, label: String, modifier: Modifier = Modifier) {
+    val colors = AppTheme.colors
+    val metrics = AppTheme.metrics
+    val parts = splitStatValue(value)
+
+    Column(modifier = modifier) {
+        if (parts == null) {
+            // 没有可拆的单位（`68`、`JPG`、版本号）：整体用数字样式，不做二次切分
+            Text(
+                text = value,
+                color = colors.textPrimary,
+                fontSize = metrics.fontTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(text = parts.number, color = colors.textPrimary, fontSize = metrics.fontTitle)
+                Text(text = parts.suffix, color = colors.textFaint, fontSize = metrics.fontCaption)
+            }
+        }
+        Spacer(modifier = Modifier.height(metrics.thicknessRule * TIGHT_GAP_RULE_MULTIPLIER))
+        Text(
+            text = label,
+            color = colors.textFaint,
+            fontSize = metrics.fontCaption,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * 一条信息：标签固定靠左、值靠右对齐。
+ *
+ * 值右对齐而不是紧跟标签：路径长度差异极大（`a.png` vs 深层目录），
+ * 右对齐能让所有值形成一条看齐的右边线，扫读时不用每次重新找起点。
+ * 路径允许两行 —— 单行截断成 `Honkai Im…` 对"这是哪个目录"毫无帮助。
+ */
+@Composable
+private fun InfoLine(label: String, value: String) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
-    if (value.isBlank()) return
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = icon, fontSize = metrics.fontSubtitle)
-        Spacer(modifier = Modifier.width(metrics.spacingXs))
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Text(text = label, color = colors.textFaint, fontSize = metrics.fontSubtitle)
         Spacer(modifier = Modifier.width(metrics.spacingSm))
         Text(
             text = value,
             color = colors.textSecondary,
             fontSize = metrics.fontSubtitle,
-            maxLines = INFO_LINE_MAX_LINES,
+            maxLines = VALUE_MAX_LINES,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
         )
     }
-    Spacer(modifier = Modifier.height(metrics.spacingXs))
 }
 
-/** 操作页签：没有回调时引导到下方动作条，而不是留一句"没有可用操作"让人以为功能坏了。 */
-@Composable
-private fun ActionsSection(onDownload: (() -> Unit)?, onShare: (() -> Unit)?) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
+// 副标题：分类与修改时间用间隔点连起来，缺哪个就少哪段（都不缺才是一条完整信息）
+private fun subtitleOf(categoryName: String, modifiedDate: String): String {
+    val parts = listOf(categoryName.trim(), modifiedDate.trim()).filter { part -> part.isNotEmpty() }
+    return parts.joinToString(separator = SUBTITLE_SEPARATOR)
+}
 
-    if (onDownload == null && onShare == null) {
-        Text(
-            text = "这张图的操作用下方动作条：下载可存到相册，收藏需要先登录",
-            color = colors.textFaint,
-            fontSize = metrics.fontCaption,
-        )
-        return
-    }
-
-    Row(horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm)) {
-        if (onDownload != null) {
-            AppPillButton(text = "下载", onClick = onDownload, size = PillSize.Compact)
-        }
-        if (onShare != null) {
-            AppPillButton(
-                text = "分享",
-                onClick = onShare,
-                variant = PillVariant.Secondary,
-                size = PillSize.Compact,
-            )
-        }
-    }
+/**
+ * 统计要展示的两列：大小、格式。
+ *
+ * 为什么只有两列而不是三列：第三个候选"分类"已经进了副标题，再进统计就是同一信息出现两次 ——
+ * 这正是这套界面原来被指出的毛病（格式在统计与信息行各出现一次）。宁可少一列，也不重复。
+ */
+private fun statsOf(image: ImageItem): List<Pair<String, String>> = buildList {
+    add(image.sizeText.ifBlank { EMPTY_VALUE } to "大小")
+    add(image.extensionText.ifBlank { EMPTY_VALUE } to "格式")
 }
 
 /** 缺值占位：用一个短横而不是空字符串，让「没有这项」和「排版错位」区分开 */
 private const val EMPTY_VALUE = "—"
 
-private const val INFO_LINE_MAX_LINES = 2
+private const val SUBTITLE_SEPARATOR = " · "
+private const val TITLE_MAX_LINES = 2
+private const val VALUE_MAX_LINES = 2
+
+// 4 倍发丝线 = 4dp：比 spacingXs(8) 紧一档，专用于"同一组信息内部"的行间距
+private const val TIGHT_GAP_RULE_MULTIPLIER = 4
