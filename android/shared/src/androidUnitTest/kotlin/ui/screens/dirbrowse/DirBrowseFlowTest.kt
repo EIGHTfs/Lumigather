@@ -207,6 +207,31 @@ class DirBrowseFlowTest {
         assertTrue(stateHolder.state.gridEntries.pictures().any { it.item.name == "leaf-1.png" })
     }
 
+    /**
+     * 面包屑点"中间层"（不是根、也不是当前层）时，栈要截断到该层。
+     *
+     * 这条对应 UI 上 `onCrumbClick(index)` 的语义：面包屑每一段都可点，index 就是目标深度。
+     * 只测了根与中间层两档，因为深度 ≥3 的截断行为与这两档同一条 `while (size > targetDepth)`。
+     */
+    @Test
+    fun tappingMiddleCrumbKeepsThatLevelAndDropsDeeperOnes() = runBlocking {
+        val stateHolder = holder()
+        stateHolder.bootstrap()
+        stateHolder.enterFolder("Mods")
+        // 再进一层（该层是空目录也无所谓，这里只关心栈与面包屑）
+        stateHolder.enterFolder("Sub")
+        assertTrue(stateHolder.state.breadcrumbs.size >= 3, "前提：至少压了两层")
+
+        stateHolder.jumpToCrumb(1)
+
+        assertEquals(
+            listOf(SAMPLE_CATEGORY_NAME, "Mods"),
+            stateHolder.state.breadcrumbs,
+            "点第 1 段应停在该层，深层被截断",
+        )
+        assertTrue(stateHolder.state.canGoUp, "还有上一级，上级按钮应可用")
+    }
+
     @Test
     fun goUpReturnsToParentLayer() = runBlocking {
         val stateHolder = holder()

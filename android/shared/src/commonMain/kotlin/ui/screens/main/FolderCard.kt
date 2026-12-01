@@ -13,6 +13,7 @@
 package ui.screens.main
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import com.tencent.kuikly.compose.foundation.clickable
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
 import com.tencent.kuikly.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import com.tencent.kuikly.compose.foundation.layout.aspectRatio
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.padding
+import com.tencent.kuikly.compose.foundation.lazy.LazyRow
+import com.tencent.kuikly.compose.foundation.lazy.rememberLazyListState
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
@@ -63,8 +66,16 @@ fun FolderCard(name: String, count: Int, onClick: () -> Unit, modifier: Modifier
 /**
  * 面包屑条：任一段可点跳回（段号 = 层级深度，0 = 分类根）。
  *
- * 「‹ 上级」按钮的可用性由状态层的 canGoUp 决定（= 目录栈非空）：
- * `/api/dir` 不返回 canUp，栈深度是唯一可靠判据。
+ * 路径条本身**横向可滑、默认滚到最右**：目录层级可以有四五级，一进来要看到的是"我现在在哪"，
+ * 而不是每次都从分类根开始看。层级不做省略/折叠 —— 用户随时能滑回最左看到分类根。
+ *
+ * 为什么用 LazyRow 而不是 Row + horizontalScroll：这个版本没有 `Modifier.horizontalScroll`
+ * （Roll 2.17.0 未提供），能横向滚的只剩 Lazy 系；顶部分类 chip 行也是同一套写法。
+ *
+ * 「‹ 上级」独立在 LazyRow **外面**：它是导航动作，不是路径的一段，不该跟着路径一起滑走。
+ *
+ * 手势：本组件挂在网格区**上面**（与挂 `sidebarDragGesture` 的网格 Box 是兄弟节点），
+ * 不在那个全屏拖动手势的覆盖范围里，所以横向滑动不会被侧栏手势吃掉（见 AppRoot 的注释）。
  */
 @Composable
 fun BreadcrumbBar(
@@ -77,6 +88,13 @@ fun BreadcrumbBar(
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
     val lastIndex = crumbs.lastIndex
+
+    val listState = rememberLazyListState()
+    // key 用 crumbs：只有层级真的变了（进目录 / 退上级 / 切分类）才滚，
+    // 不要用无 key 的 LaunchedEffect —— 那样每次重组都会把用户手动滑到的位置拽回最右。
+    LaunchedEffect(crumbs) {
+        breadcrumbScrollTarget(crumbs)?.let { target -> listState.scrollToItem(target) }
+    }
 
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = metrics.spacingLg, vertical = metrics.spacingXs),
@@ -91,19 +109,35 @@ fun BreadcrumbBar(
                 size = PillSize.Compact,
             )
         }
-        crumbs.forEachIndexed { index, label ->
-            if (index > 0) {
-                Text(text = CRUMB_SEPARATOR, color = colors.textFaint, fontSize = metrics.fontMicro)
+        LazyRow(
+            // weight(1f)：剩余宽度全给路径条，超出部分靠滑动看
+            modifier = Modifier.weight(1f),
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 用带 count 的成员重载：网格/其它文件也导入了 items(list) 扩展，避免同名冲突
+            items(count = crumbs.size) { index ->
+                val label = crumbs[index]
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
+                ) {
+                    // 分隔符跟条目放在同一个 item 里：否则最后一段后面会多出一个 "/"
+                    if (index > 0) {
+                        Text(text = CRUMB_SEPARATOR, color = colors.textFaint, fontSize = metrics.fontMicro)
+                    }
+                    Text(
+                        text = label,
+                        // 最后一段是"你现在在哪"，用正文色；前面的段是路径，弱化但仍可点
+                        color = if (index == lastIndex) colors.textPrimary else colors.textSecondary,
+                        fontSize = metrics.fontCaption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { onCrumbClick(index) },
+                    )
+                }
             }
-            Text(
-                text = label,
-                // 最后一段是"你现在在哪"，用正文色；前面的段是路径，弱化但仍可点
-                color = if (index == lastIndex) colors.textPrimary else colors.textSecondary,
-                fontSize = metrics.fontCaption,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable { onCrumbClick(index) },
-            )
         }
     }
 }
@@ -113,3 +147,15 @@ private const val GLYPH_FOLDER = "📁"
 private const val UNKNOWN_COUNT_TEXT = "目录"
 private const val BACK_LABEL = "‹ 上级"
 private const val CRUMB_SEPARATOR = "/"
+
+/**
+ * 面包屑默认应该滚到哪一项；null = 不需要滚。
+ *
+ * 抽成纯函数是为了能测：这个项目没有 Compose UI 测试环境（无 compose test 依赖），
+ * `LazyListState.firstVisibleItemIndex` 拿不到；把"该滚到第几项"这段决策单独钉住，
+ * 至少保证规则本身不会退化（层级变化 → 滚到最后一项 = 当前所在层）。
+ *
+ * 只有一级时返回 0：滚到第 0 项等于回到起点，不产生任何位移，也不会报错。
+ */
+internal fun breadcrumbScrollTarget(crumbs: List<String>): Int? =
+    if (crumbs.isEmpty()) null else crumbs.lastIndex
