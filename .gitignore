@@ -35,3 +35,12 @@ tools/
 *.pid
 node_modules.orig/
 .auto-update-state.json
+
+# 签名私钥与签名凭据 —— 本仓库是 public，绝不能入库。
+# 历史上确实从未提交过（git log --all 查过），但当时没有任何规则兜着：
+# 一次 git add -A 就会把私钥带进公开仓库，而私钥一旦泄露，
+# 任何人都能签出"看起来是官方"的冒名安装包。规则必须提前立着。
+android/keystore.properties
+android/keystore/
+*.jks
+*.keystore
