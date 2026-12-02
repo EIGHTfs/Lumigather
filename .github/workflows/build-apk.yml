@@ -61,11 +61,11 @@ jobs:
 
       - name: Unit tests
         working-directory: android
-        run: ./gradlew :shared:testDebugUnitTest --no-daemon --no-watch-fs
+        run: bash gradlew :shared:testDebugUnitTest --no-daemon --no-watch-fs
 
       - name: Assemble release APK
         working-directory: android
-        run: ./gradlew :app:assembleRelease --no-daemon --no-watch-fs
+        run: bash gradlew :app:assembleRelease --no-daemon --no-watch-fs
 
       - name: Verify signature and version
         working-directory: android
