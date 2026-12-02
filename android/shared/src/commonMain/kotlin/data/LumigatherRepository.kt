@@ -74,6 +74,10 @@ class LumigatherRepository(private val api: ApiClient) {
 
     suspend fun logout(token: String): ApiResult<Unit> = api.logout(token)
 
+    /** 改密码：旧密码由服务端校验、长度规则也由服务端裁决，仓库只转发。 */
+    suspend fun changePassword(oldPassword: String?, newPassword: String, token: String): ApiResult<Unit> =
+        api.changePassword(oldPassword, newPassword, token)
+
     // 收藏与游客上传：仓库只做转发 + 地址解析，收藏的"该不该存"判断在状态层。
     suspend fun loadFavorites(): ApiResult<List<FavoriteEntry>> = api.fetchFavorites()
 

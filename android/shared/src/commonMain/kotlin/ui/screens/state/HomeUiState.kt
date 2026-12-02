@@ -62,6 +62,22 @@ sealed class LoginUiState {
 }
 
 /**
+ * 改密码表单的局部状态。
+ *
+ * 单独一套而不是复用 [LoginUiState]：登录失败要冷却防穷举，改密不需要；
+ * 而改密成功后表单要一直显示"已修改"直到用户关掉，登录是"成功即关弹层"。
+ *
+ * 失败文案一律是**服务端原文**（`密码至少 4 位` / `旧密码错误`）或网络层的可读原因 ——
+ * 客户端不自己编规则文案，也不往全局 [HomeUiState.actionHint] 里写（那会被别的动作覆盖）。
+ */
+sealed class ChangePasswordUiState {
+    data object Idle : ChangePasswordUiState()
+    data object Submitting : ChangePasswordUiState()
+    data object Done : ChangePasswordUiState()
+    data class Failed(val message: String) : ChangePasswordUiState()
+}
+
+/**
  * 本地登录态。
  *
  * [expiresAtEpochMs] 是客户端按服务端 TTL 推算的到期时刻；为 0 表示未登录。
@@ -180,6 +196,12 @@ data class HomeUiState(
     val loginState: LoginUiState = LoginUiState.Idle,
     // 失败后的冷却期（后端没有失败限流，前端用这个挡住连点）
     val loginBlocked: Boolean = false,
+    // ---- 改密码（表单在设置页的账号区里打开）----
+    val changePasswordOpen: Boolean = false,
+    val changePasswordOld: String = "",
+    val changePasswordNew: String = "",
+    val changePasswordConfirm: String = "",
+    val changePasswordState: ChangePasswordUiState = ChangePasswordUiState.Idle,
     // ---- 收藏 / 游客数据（展示哪一套由 filter 决定，不另设开关）----
     val favoriteImages: List<ImageItem> = emptyList(),
     // 收藏条目的规范化 src 集合：判断"当前这张图收没收藏"用它（O(1)，且不依赖列表顺序）
@@ -329,6 +351,33 @@ data class HomeUiState(
         get() = !loginBlocked &&
             loginState !is LoginUiState.Submitting &&
             (loginPassword.isNotEmpty() || auth.noPassword)
+
+    // ---- 改密码表单的派生 ----
+
+    /**
+     * 需不需要填旧密码：只在"服务端已经设过密码"时需要。
+     *
+     * 判据来自 `/api/status` 的 `needsSetup`（服务端 `needsSetup: !c.passwordHash` 是唯一知道
+     * 有没有 passwordHash 的地方），客户端把它存在 [AuthUiState.noPassword] 里。
+     * 首次设置密码时服务端不会校验 oldPassword，多一个输入框只会让人以为要填什么。
+     */
+    val changePasswordNeedsOld: Boolean
+        get() = !auth.noPassword
+
+    /**
+     * 两次新密码是否不一致。
+     *
+     * 这是**纯输入校验**（比两个本地字符串），不是业务规则：密码长度下限、旧密码是否正确
+     * 一律由服务端裁决，客户端不重复实现一套。
+     */
+    val changePasswordMismatch: Boolean
+        get() = changePasswordConfirm.isNotEmpty() && changePasswordNew != changePasswordConfirm
+
+    /** 能否提交：提交中不接受第二次；新密码非空且两次一致。长度不在这里判。 */
+    val changePasswordSubmittable: Boolean
+        get() = changePasswordState !is ChangePasswordUiState.Submitting &&
+            changePasswordNew.isNotEmpty() &&
+            changePasswordConfirm == changePasswordNew
 
     // 设置页「账号」块的一行摘要。有效期按勾选状态给"30 天/3 天"，不显示精确时间：
     // 那个时刻是客户端推算的，显示成精确时间反而会让人以为很准。
@@ -746,6 +795,32 @@ class HomeStateHolder(
     // 退出登录：先尽力通知服务端，再无条件清本地 —— 本地退不掉会把用户困在登录态
     suspend fun logout() {
         authController.logout()
+    }
+
+    // ---- 改密码：全部转发给登录子状态机（认证域的事） ----
+
+    fun openChangePasswordSheet() {
+        authController.openChangePasswordSheet()
+    }
+
+    fun closeChangePasswordSheet() {
+        authController.closeChangePasswordSheet()
+    }
+
+    fun updateChangePasswordOld(value: String) {
+        authController.updateChangePasswordOld(value)
+    }
+
+    fun updateChangePasswordNew(value: String) {
+        authController.updateChangePasswordNew(value)
+    }
+
+    fun updateChangePasswordConfirm(value: String) {
+        authController.updateChangePasswordConfirm(value)
+    }
+
+    suspend fun submitChangePassword() {
+        authController.submitChangePassword()
     }
 
     // 读本地会话：过期/格式异常一律当未登录（并清掉坏值）
