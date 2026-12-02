@@ -129,7 +129,9 @@ function gifFromDir(absDir, durMs, res) {
   } catch (_) {
     /* 缓存目录已存在或不可建：后续写入会报错并返回 500 */
   }
-  const frameMs = Number.isFinite(durMs) && durMs > 0 ? durMs : Math.round(2000 / Math.max(1, det.frames.length));
+  // Math.max(1, …)：帧数超过 4001 时 2000/N 四舍五入会得到 0，而 _gifArgs 用它算 1000/frameMs
+  // 作 framerate —— 除以 0 会让 ffmpeg 报错。与 gifFromZip 保持一致。
+  const frameMs = Number.isFinite(durMs) && durMs > 0 ? durMs : Math.max(1, Math.round(2000 / Math.max(1, det.frames.length)));
   let mtime = 0;
   try {
     mtime = fs.statSync(absDir).mtimeMs;
@@ -221,13 +223,18 @@ function gifFromZip(zipPath, durMs, res, opts) {
     imageName: det.frames[0] && det.frames[0].name,
     iniText,
   });
+  // 帧间隔优先级：显式传入 > ini 的 $speed 换算 > 按 2 秒均分。
+  //
+  // 最后这档兜底是本次补的：原来这里「两者都无 → 400 拒绝」，但 frameMs 是**内容属性**，
+  // 客户端无从得知、也不该由它决定 —— 逼客户端传参等于把服务端的规则搬过去（本项目明令禁止）。
+  // 而且目录级合成（gifFromDir）从一开始就是「2 秒均分」兜底，压缩包这边没理由不同：
+  // 同一件事两处两种做法，调用方只能猜该按哪边。
+  //
+  // Math.max(1, …) 不能省：帧数超过 4001 时 2000/N 四舍五入会得到 0，
+  // 而 _gifArgs 用它算 1000/frameMs 作 framerate —— 除以 0 会让 ffmpeg 直接报错。
   const frameMs = Number.isFinite(durMs) && durMs > 0
     ? durMs
-    : (speed ? frameMsFromIniSpeed(speed, fps) : 0);
-  if (!frameMs) {
-    jsonRes(res, 400, { ok: false, error: "无帧间隔来源：包名未带 @NNms，且包内 ini 无 $speed" });
-    return;
-  }
+    : (speed ? frameMsFromIniSpeed(speed, fps) : Math.max(1, Math.round(2000 / Math.max(1, det.frames.length))));
   try {
     fs.mkdirSync(CACHE_GIF_DIR, { recursive: true });
   } catch (_) {
