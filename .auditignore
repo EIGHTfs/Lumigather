@@ -31,20 +31,26 @@ server/public/app.js
 #   这两个口径下 149 行的类完全正常。
 #
 # 只免这一条规则：这些文件的可读性/健壮性/安全性规则照常审计，报告里仍列出本条目（仅不计分）。
-android/shared/src/commonMain/kotlin/data/ApiClient.kt : java/max-function-length   # 类体被误判为函数；类内各方法均未超阈值
-android/shared/src/commonMain/kotlin/data/LumigatherRepository.kt : java/max-function-length   # 同上
-android/shared/src/commonMain/kotlin/ui/screens/state/HomeUiState.kt : java/max-function-length   # 同上；类体确实偏大，已单列重构项
+# 类体被误判为函数；类内各方法均未超阈值
+android/shared/src/commonMain/kotlin/data/ApiClient.kt : java/max-function-length
+# 同上
+android/shared/src/commonMain/kotlin/data/LumigatherRepository.kt : java/max-function-length
+# 同上；类体确实偏大，已单列重构项
+android/shared/src/commonMain/kotlin/ui/screens/state/HomeUiState.kt : java/max-function-length
 # 状态层按职责拆分后新增的两个子状态机：它们各自就是「一个功能」的合理粒度
 # （登录 213 行、浏览 213 行），类体由多个小方法组成，再拆就变成把一个功能再切碎。
 android/shared/src/commonMain/kotlin/ui/screens/state/AuthController.kt : java/max-function-length
 android/shared/src/commonMain/kotlin/ui/screens/state/BrowseController.kt : java/max-function-length
-android/shared/src/commonMain/kotlin/ui/screens/state/FavoriteController.kt : java/max-function-length   # 类体被误判为函数（同批 6 个子状态机）；类内各方法均未超阈值
-android/shared/src/commonMain/kotlin/ui/screens/state/ArchiveController.kt : java/max-function-length   # 类体被误判为函数（同批 7 个子状态机）；类内各方法均未超阈值
+# 类体被误判为函数（同批 6 个子状态机）；类内各方法均未超阈值
+android/shared/src/commonMain/kotlin/ui/screens/state/FavoriteController.kt : java/max-function-length
+# 类体被误判为函数（同批 7 个子状态机）；类内各方法均未超阈值
+android/shared/src/commonMain/kotlin/ui/screens/state/ArchiveController.kt : java/max-function-length
 # 注意：这一条与上面几条性质不同 —— MainScaffold 是**真实的长 composable**（106 行代码），
 # 不是类体误判。标注它是为了先让功能入库，重构单独排期（见功能对齐文档的后续优化清单）。
 # 判定依据：它下面混了五件事（手势进度、渐变背景、主界面变换、遮罩、两侧栏），
 # 三次尝试拆分均引入语法错误，说明需要专门一轮做且要有真机回归。
-android/shared/src/commonMain/kotlin/ui/screens/AppRoot.kt : java/max-function-length   # 技术债：MainScaffold 待拆分，非规则误判
+# 技术债：MainScaffold 待拆分，非规则误判
+android/shared/src/commonMain/kotlin/ui/screens/AppRoot.kt : java/max-function-length
 
 # ---------------------------------------------------------------------------
 # 测试 fixture 里的「绝对路径」属规则误报：那些是**模拟服务端返回值的字符串**
@@ -64,5 +70,6 @@ android/shared/src/androidUnitTest/kotlin/ui/screens/download/DetailActionsTest.
 android/shared/src/androidUnitTest/kotlin/ui/screens/auth/AuthFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/favorites/FavoriteFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/archive/ArchiveFlowTest.kt : paths/hardcoded-absolute-path
+android/shared/src/androidUnitTest/kotlin/ui/screens/archive/ArchiveGifUrlTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/dirbrowse/DirBrowseFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/gridgesture/GridInteractionTest.kt : paths/hardcoded-absolute-path

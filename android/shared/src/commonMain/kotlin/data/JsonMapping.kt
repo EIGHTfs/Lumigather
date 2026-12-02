@@ -75,6 +75,7 @@ private object Field {
     const val ZIPS = "zips"
     const val HAS_INI = "hasIni"
     const val SPEED = "speed"
+    const val GIF_URL = "gifUrl"
 }
 
 internal fun parseSiteConfig(json: JSONObject): SiteConfig = SiteConfig(
@@ -190,6 +191,12 @@ internal fun parseArchiveList(json: JSONObject): List<ArchiveEntry> {
                 images = item.optJSONArray(Field.IMAGES).mapObjects(::parseArchiveImage),
                 hasIni = item.optBoolean(Field.HAS_INI, false),
                 speed = if (item.has(Field.SPEED)) item.optDouble(Field.SPEED) else null,
+                // 服务端"不能合成"给的是 JSON null；而 optString 走 JSON.toString(null)，
+                // 很可能得到字面串 "null"。解析处就把它归一成 Kotlin null，
+                // 否则下游会把 "null" 当地址拼进 URL（表现为一张永远加载失败的图）。
+                gifUrl = item.optString(Field.GIF_URL, "").takeIf { url ->
+                    url.isNotBlank() && !url.equals(JSON_NULL_LITERAL, ignoreCase = true)
+                },
             ),
         )
     }
@@ -259,6 +266,9 @@ private const val DIR_FIELD_HAS_SUB = "hasSub"
 private const val DIR_FIELD_LEAF_IMAGES = "leafImages"
 private const val DIR_FIELD_MTIME = "mtime"
 private const val DIR_FIELD_SIG = "sig"
+
+// JSON null 经 optString 后可能变成这个字面串：解析"可选地址"时必须把它当"没有"
+private const val JSON_NULL_LITERAL = "null"
 
 /**
  * `/api/dir` 响应 → 模型。
