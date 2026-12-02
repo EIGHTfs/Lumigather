@@ -38,5 +38,13 @@ data class ArchiveEntry(
     val images: List<ArchiveImage> = emptyList(),
     val hasIni: Boolean = false,
     val speed: Double? = null,
+    /**
+     * 服务端能把这个包合成动图时给出的**现成地址**（相对路径，如 `/api/zip/gif?path=...`）；
+     * 不能合成时为 null。
+     *
+     * 客户端对它只有一个动作：拼成绝对地址后当成一张图渲染。不判断帧数、不传 dur_ms/fps ——
+     * 帧长与"能不能合成"都是服务端的内容规则（`server/lib/rule/gif-rule.js`）。
+     */
+    val gifUrl: String? = null,
 )
 

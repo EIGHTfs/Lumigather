@@ -93,14 +93,29 @@ class ArchiveController(
     }
 
     /**
-     * 把包内条目名拼成可直接渲染的图片模型。
+     * 把一个包换成网格里的图片条目。
      *
-     * 条目名（[com.eightfs.lumigather.data.ArchiveImage.name]，包内相对路径，可含子目录）
-     * 在 [LumigatherRepository.zipImageUrl] 里做 RFC 3986 编码；是否安全（含 `..`）
-     * 由服务端判定并回 400 —— 客户端不再重复实现一遍路径穿越防护。
+     * 服务端给了 [ArchiveEntry.gifUrl] 就说明它已经判定"这个包能合成动图"，
+     * 客户端只把地址拼成绝对地址、**产出单独一条**（网格里是一个会动的卡，而不是 N 张静帧）。
+     * 没给就按现状把包内图逐张摊平 —— 客户端不做任何"该不该合成/帧多长"的判断。
      */
     private fun zipImagesOf(entry: ArchiveEntry): List<ImageItem> {
         val activeRepository = repositoryProvider() ?: return emptyList()
+
+        entry.gifUrl?.let { gifUrl ->
+            return listOf(
+                ImageItem(
+                    // 用包名当标题：详情栏与网格里都要能看出"这是哪个包合成出来的动图"
+                    name = entry.name,
+                    path = entry.path,
+                    relativeUrl = "",
+                    sizeText = "",
+                    modifiedIso = "",
+                    absoluteUrl = activeRepository.resolveMediaUrl(gifUrl),
+                ),
+            )
+        }
+
         return entry.images.map { archiveImage ->
             ImageItem(
                 // 网格里显示文件名即可；完整包内路径放 path，详情页能看到来源
