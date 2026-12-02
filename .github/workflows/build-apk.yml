@@ -1,0 +1,95 @@
+name: Build APK
+
+# 说明：本 workflow 只做「构建 + 单测 + 上传 artifact」，**不创建 Release**。
+# 自动发 Release 是后续单独一步（要等这条构建链稳定后再开）。
+#
+# 两个触发点：
+#   workflow_dispatch —— 手动跑（先在 Actions 页面点一次验证）
+#   push tags 0.0.*   —— 打版本 tag 时自动构建
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "0.0.*"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Gradle 缓存：首次要下 Kuikly + Compose + Android SDK 依赖（约 10-20 分钟），
+      # 缓存后通常 3-5 分钟。缓存 key 跟 gradle-wrapper 与 version catalog 走，
+      # 依赖变了会自动失效重建。
+      - name: Setup Gradle (with cache)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      # 签名材料从 Secrets 还原。仓库是 public，绝不能在仓库里放 keystore。
+      # storeFile 的值必须与 build.gradle.kts 的 rootProject.file(...) 相对路径一致
+      # （rootProject = android/，所以是 keystore/xxx.jks 而不是 android/keystore/xxx.jks）。
+      - name: Restore signing material
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::缺少 secret ANDROID_KEYSTORE_BASE64，无法签名构建"
+            exit 1
+          fi
+          mkdir -p android/keystore
+          printf '%s' "$KEYSTORE_B64" | base64 -d > android/keystore/lumigather-release.jks
+          cat > android/keystore.properties <<EOF
+          storeFile=keystore/lumigather-release.jks
+          storePassword=${STORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+          ls -l android/keystore/lumigather-release.jks
+
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew :shared:testDebugUnitTest --no-daemon --no-watch-fs
+
+      - name: Assemble release APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --no-daemon --no-watch-fs
+
+      - name: Verify signature and version
+        working-directory: android
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          ls -l "$APK"
+          echo "--- badging ---"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging "$APK" | grep -E '^package:' || true
+          echo "--- signature ---"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK" | grep -E 'certificate DN|Signer' || true
+          echo "--- sha256 ---"
+          sha256sum "$APK"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: android/shared/build/reports/tests/
+          retention-days: 7
