@@ -25,6 +25,7 @@ private const val ENDPOINT_IMAGES = "/images"
 private const val ENDPOINT_STATUS = "/status"
 private const val ENDPOINT_LOGIN = "/login"
 private const val ENDPOINT_LOGOUT = "/logout"
+private const val ENDPOINT_CHANGE_PASSWORD = "/change-password"
 private const val ENDPOINT_FAVORITES = "/favorites"
 private const val ENDPOINT_UPLOADED = "/uploaded"
 private const val ENDPOINT_DIR = "/dir"
@@ -48,8 +49,12 @@ private const val BODY_SIZE = "size"
 private const val BODY_ROOT = "root"
 
 // 登录请求体的字段名（与后端 readBody 后取的键逐字一致）
+
 private const val BODY_PASSWORD = "password"
 private const val BODY_REMEMBER = "remember"
+
+// 改密请求体的额外字段：只有"服务端已设过密码"时才带（首次设置密码不需要旧密码）
+private const val BODY_OLD_PASSWORD = "oldPassword"
 
 // 登出没有请求体语义，但后端要求 POST；发一个空 JSON 对象最省事且合法。
 private const val EMPTY_JSON_BODY = "{}"
@@ -213,6 +218,33 @@ class ApiClient(
         } else {
             ApiResult.Err(ApiError.Http(raw.statusCode, ""))
         }
+    }
+
+    /**
+     * POST /api/change-password（需鉴权）。
+     *
+     * 服务端规则原样交给它判：
+     * - 新密码 < 4 位 → 400「密码至少 4 位」
+     * - **已设过密码**而 oldPassword 不对 → 403「旧密码错误」
+     * - 未设过密码（首次设置）→ oldPassword 可以不带
+     *
+     * 所以 [oldPassword] 传 null 就表示"这台服务器还没有密码"；客户端不自己判长度、
+     * 也不自己判"旧密码对不对"，只把服务端返回的 error 文案显示出来。
+     *
+     * 注：改密**不会**让已签发的会话失效（服务端 sessions 与 passwordHash 无关），
+     * 所以成功后不需要强制重登 —— 保持当前登录态是设计意图（防被盗会话把原主锁死）。
+     */
+    suspend fun changePassword(
+        oldPassword: String?,
+        newPassword: String,
+        token: String,
+    ): ApiResult<Unit> {
+        val body = JSONObject().apply {
+            put(BODY_PASSWORD, newPassword)
+            // 首次设置密码时服务端没有 passwordHash，带一个空 oldPassword 反而容易引起误会
+            if (!oldPassword.isNullOrEmpty()) put(BODY_OLD_PASSWORD, oldPassword)
+        }.toString()
+        return writeJson(ENDPOINT_CHANGE_PASSWORD, body, token, isDelete = false) { _ -> Unit }
     }
 
     // 相对地址 → 绝对地址；已是绝对地址则原样返回。

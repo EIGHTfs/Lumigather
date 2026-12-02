@@ -128,6 +128,97 @@ class AuthController(
         channel.mutate { it.copy(actionHint = "已退出登录") }
     }
 
+    // ---- 改密码 ----
+
+    /** 打开改密表单：清空三个输入框与上次结果，避免把上一次的密码留在内存与界面上。 */
+    fun openChangePasswordSheet() {
+        channel.mutate {
+            it.copy(
+                changePasswordOpen = true,
+                changePasswordOld = "",
+                changePasswordNew = "",
+                changePasswordConfirm = "",
+                changePasswordState = ChangePasswordUiState.Idle,
+            )
+        }
+    }
+
+    fun closeChangePasswordSheet() {
+        channel.mutate {
+            it.copy(
+                changePasswordOpen = false,
+                // 关掉就把密码从状态里清掉，别留在内存里
+                changePasswordOld = "",
+                changePasswordNew = "",
+                changePasswordConfirm = "",
+                changePasswordState = ChangePasswordUiState.Idle,
+            )
+        }
+    }
+
+    // 三个输入框的更新都顺手把上次的错误清掉：用户已经在改了，还挂着「旧密码错误」会以为没生效
+    fun updateChangePasswordOld(value: String) {
+        channel.mutate { it.copy(changePasswordOld = value, changePasswordState = ChangePasswordUiState.Idle) }
+    }
+
+    fun updateChangePasswordNew(value: String) {
+        channel.mutate { it.copy(changePasswordNew = value, changePasswordState = ChangePasswordUiState.Idle) }
+    }
+
+    fun updateChangePasswordConfirm(value: String) {
+        channel.mutate { it.copy(changePasswordConfirm = value, changePasswordState = ChangePasswordUiState.Idle) }
+    }
+
+    /**
+     * 提交改密。
+     *
+     * 客户端只做两件本地判断：**提交中不重复提交**、**两次新密码不一致不发请求**。
+     * 新密码长度、旧密码对不对全部交给服务端 —— 它返回什么文案就显示什么
+     * （`密码至少 4 位` / `旧密码错误`），客户端不自己编一套规则。
+     *
+     * 成功后**不退出登录**：服务端的会话表与 passwordHash 无关，
+     * 改密不会让已签发的 token 失效（设计意图是"防被盗会话把原主锁死"，所以改密必须先验旧密码）。
+     */
+    suspend fun submitChangePassword() {
+        val current = channel.state
+        if (current.changePasswordState is ChangePasswordUiState.Submitting) return
+        if (current.changePasswordNew.isEmpty()) return
+        // 纯输入校验：两次不一致就不发请求（能省一次必然失败的往返）
+        if (current.changePasswordNew != current.changePasswordConfirm) return
+
+        val activeRepository = repositoryProvider()
+            ?: run {
+                channel.mutate {
+                    it.copy(changePasswordState = ChangePasswordUiState.Failed(NO_SERVER_MESSAGE))
+                }
+                return
+            }
+
+        // 服务端只在"已设过密码"时校验旧密码；首次设置时传 null，避免带一个空串引起歧义
+        val oldPassword = if (current.changePasswordNeedsOld) current.changePasswordOld else null
+        channel.mutate { it.copy(changePasswordState = ChangePasswordUiState.Submitting) }
+
+        when (val result = activeRepository.changePassword(
+            oldPassword = oldPassword,
+            newPassword = current.changePasswordNew,
+            token = authTokenStore.read()?.token.orEmpty(),
+        )) {
+            is ApiResult.Ok -> channel.mutate {
+                it.copy(
+                    changePasswordState = ChangePasswordUiState.Done,
+                    // 密码已重置，从状态里清掉明文；表单留着让用户看到"已修改"
+                    changePasswordOld = "",
+                    changePasswordNew = "",
+                    changePasswordConfirm = "",
+                )
+            }
+
+            is ApiResult.Err -> channel.mutate {
+                it.copy(changePasswordState = ChangePasswordUiState.Failed(serverMessageOf(result.error)))
+            }
+        }
+    }
+
     // 读本地会话：过期/格式异常一律当未登录，并把坏数据清掉（避免每次启动都带着坏值）
     fun restoreSession() {
         val stored = authTokenStore.read()
@@ -211,3 +302,16 @@ private fun describeLoginFailure(error: ApiError): String {
     if (error is ApiError.Http && error.serverMessage.isNotBlank()) return error.serverMessage
     return error.userMessage
 }
+
+/**
+ * 改密失败要显示的字：**服务端原文优先**。
+ *
+ * 服务端对改密的两种拒绝都带了可直接上屏的中文（`密码至少 4 位` 400 / `旧密码错误` 403），
+ * 直接用它就够；拿不到（500、网络断）才退回数据层的 userMessage。
+ */
+private fun serverMessageOf(error: ApiError): String {
+    if (error is ApiError.Http && error.serverMessage.isNotBlank()) return error.serverMessage
+    return error.userMessage
+}
+
+private const val NO_SERVER_MESSAGE = "请先配置服务器地址"

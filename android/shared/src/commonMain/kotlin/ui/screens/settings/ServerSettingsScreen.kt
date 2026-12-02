@@ -52,6 +52,13 @@ fun ServerSettingsScreen(
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onClose: () -> Unit,
+    // 改密码（认证域）：表单状态在状态层，这里只传动作
+    onOpenChangePassword: () -> Unit,
+    onOldPasswordChange: (String) -> Unit,
+    onNewPasswordChange: (String) -> Unit,
+    onConfirmPasswordChange: (String) -> Unit,
+    onSubmitChangePassword: () -> Unit,
+    onDismissChangePassword: () -> Unit,
     // 应用更新（走 GitHub Releases，不依赖登录态与服务器地址）
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
@@ -85,7 +92,14 @@ fun ServerSettingsScreen(
         item { ConnectionStatusCard(state = state) }
 
         // 账号块放在连接状态之后、动作按钮之前：先确认"连得上"，再谈"登录谁"
-        item { AccountCard(state = state, onLogin = onLogin, onLogout = onLogout) }
+        item {
+            AccountCard(
+                state = state,
+                onLogin = onLogin,
+                onLogout = onLogout,
+                onOpenChangePassword = onOpenChangePassword,
+            )
+        }
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm)) {
@@ -118,6 +132,24 @@ fun ServerSettingsScreen(
             )
         }
     }
+
+    // 改密码弹层挂在页面根部（不在 LazyColumn 的 item 里）：
+    // 弹层的显示与页面滚动互不影响，放进列表会随滚动被回收。
+    ChangePasswordSheet(
+        visible = state.changePasswordOpen,
+        oldPassword = state.changePasswordOld,
+        newPassword = state.changePasswordNew,
+        confirmPassword = state.changePasswordConfirm,
+        needsOldPassword = state.changePasswordNeedsOld,
+        mismatch = state.changePasswordMismatch,
+        state = state.changePasswordState,
+        canSubmit = state.changePasswordSubmittable,
+        onOldPasswordChange = onOldPasswordChange,
+        onNewPasswordChange = onNewPasswordChange,
+        onConfirmPasswordChange = onConfirmPasswordChange,
+        onSubmit = onSubmitChangePassword,
+        onDismiss = onDismissChangePassword,
+    )
 }
 
 // 标题区：一句说明"这是干什么的"，避免用户把地址填成网页版收藏夹里的完整页面地址。
@@ -264,6 +296,7 @@ private fun AccountCard(
     state: HomeUiState,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
+    onOpenChangePassword: () -> Unit,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
@@ -292,6 +325,17 @@ private fun AccountCard(
                     size = PillSize.Compact,
                 )
             }
+        }
+        // 改密入口只在登录后给：服务端 /api/change-password 需要鉴权
+        // （未设密码的服务器要先"空密码登录"拿到 token，才能设置第一个密码）
+        if (state.auth.loggedIn) {
+            Spacer(modifier = Modifier.height(metrics.spacingXs))
+            AppPillButton(
+                text = "修改密码",
+                onClick = onOpenChangePassword,
+                variant = PillVariant.Secondary,
+                size = PillSize.Compact,
+            )
         }
         if (state.auth.noPassword) {
             Spacer(modifier = Modifier.height(metrics.spacingXs))

@@ -112,6 +112,13 @@ fun AppRoot(
             onLogin = stateHolder::openLoginSheet,
             onLogout = { scope.launch { stateHolder.logout() } },
             onClose = stateHolder::closeSettings,
+            // 改密：输入走同步更新，提交要用挂起（一次网络往返）
+            onOpenChangePassword = stateHolder::openChangePasswordSheet,
+            onOldPasswordChange = stateHolder::updateChangePasswordOld,
+            onNewPasswordChange = stateHolder::updateChangePasswordNew,
+            onConfirmPasswordChange = stateHolder::updateChangePasswordConfirm,
+            onSubmitChangePassword = { scope.launch { stateHolder.submitChangePassword() } },
+            onDismissChangePassword = stateHolder::closeChangePasswordSheet,
             // 更新用 AppRoot 这个 composable 的作用域（不是设置页内部的）：设置页只是它的一个分支，
             // 关掉设置页不该把正在下载的任务一起取消
             onCheckUpdate = { scope.launch { stateHolder.checkUpdate() } },
