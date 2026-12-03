@@ -47,6 +47,8 @@ fun AppListRow(
     showSelectionDot: Boolean = true,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
+    // 长按：不传就保持原来的纯点击行为（有它的调用方才会升级到 combinedClickable）
+    onLongClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     value: String? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -64,7 +66,7 @@ fun AppListRow(
         modifier = modifier
             .clip(shape)
             .background(background)
-            .then(if (onClick == null) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
+            .then(clickGestureModifier(onClick = onClick, onLongClick = onLongClick, enabled = enabled))
             .padding(horizontal = metrics.spacingSm, vertical = metrics.spacingMd),
         verticalAlignment = Alignment.CenterVertically,
     ) {

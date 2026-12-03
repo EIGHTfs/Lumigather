@@ -78,6 +78,14 @@ class LumigatherRepository(private val api: ApiClient) {
     suspend fun changePassword(oldPassword: String?, newPassword: String, token: String): ApiResult<Unit> =
         api.changePassword(oldPassword, newPassword, token)
 
+    /**
+     * 保存分类列表（整体替换语义）。
+     *
+     * 调用方必须传**完整数组**：服务端对 categories 是整体覆盖，只带一项会把其它分类删掉。
+     */
+    suspend fun saveSiteCategories(categories: List<CategoryView>, token: String): ApiResult<Unit> =
+        api.saveSiteCategories(categories, token)
+
     // 收藏与游客上传：仓库只做转发 + 地址解析，收藏的"该不该存"判断在状态层。
     suspend fun loadFavorites(): ApiResult<List<FavoriteEntry>> = api.fetchFavorites()
 

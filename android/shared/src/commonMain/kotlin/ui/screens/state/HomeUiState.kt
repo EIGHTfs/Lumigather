@@ -202,6 +202,13 @@ data class HomeUiState(
     val changePasswordNew: String = "",
     val changePasswordConfirm: String = "",
     val changePasswordState: ChangePasswordUiState = ChangePasswordUiState.Idle,
+    // ---- 分类编辑（左栏长按）----
+    val categoryEditOpen: Boolean = false,
+    // 目标分类的 name：定位用，**永不改**（directories[].category 指向它）
+    val categoryEditName: String = "",
+    val categoryEditLabel: String = "",
+    val categoryEditColor: String = "",
+    val categoryEditState: CategoryEditUiState = CategoryEditUiState.Idle,
     // ---- 收藏 / 游客数据（展示哪一套由 filter 决定，不另设开关）----
     val favoriteImages: List<ImageItem> = emptyList(),
     // 收藏条目的规范化 src 集合：判断"当前这张图收没收藏"用它（O(1)，且不依赖列表顺序）
@@ -485,6 +492,15 @@ class HomeStateHolder(
             mutate { it.copy(localVersionName = installedVersionName) }
         }
     }
+
+    // 分类编辑子状态机：改显示名 + 颜色（不做新增/删除/目录映射）
+    private val categoryEdit = CategoryEditController(
+        channel = this,
+        repositoryProvider = { repository },
+        tokenProvider = { authTokenStore.read()?.token.orEmpty() },
+        // 保存成功后重新拉分类列表，让左栏立即反映新值（张数沿用旧值）
+        onSaved = { browse.reloadCategoriesOnly() },
+    )
 
     // 收藏子状态机：收藏/游客列表、增删、是否已收藏、失败提示。
     // token 与"未登录就弹登录"都通过回调取得，自己不碰登录逻辑。
@@ -821,6 +837,39 @@ class HomeStateHolder(
 
     suspend fun submitChangePassword() {
         authController.submitChangePassword()
+    }
+
+    // ---- 分类编辑（左栏长按）----
+
+    /**
+     * 打开某个分类的编辑表单。
+     *
+     * 未登录直接弹登录：`POST /api/lumigather` 需要鉴权，让用户填完再被 401 打回是浪费。
+     * 这是"能不能改"的权限判断（服务端规则），不是客户端在编业务规则。
+     */
+    fun openCategoryEdit(categoryName: String) {
+        if (!state.auth.loggedIn) {
+            authController.openLoginSheet()
+            return
+        }
+        val target = state.categories.firstOrNull { it.name == categoryName } ?: return
+        categoryEdit.open(target)
+    }
+
+    fun closeCategoryEdit() {
+        categoryEdit.close()
+    }
+
+    fun updateCategoryEditLabel(label: String) {
+        categoryEdit.updateLabel(label)
+    }
+
+    fun selectCategoryEditColor(color: String) {
+        categoryEdit.selectColor(color)
+    }
+
+    suspend fun saveCategoryEdit() {
+        categoryEdit.save()
     }
 
     // 读本地会话：过期/格式异常一律当未登录（并清掉坏值）
