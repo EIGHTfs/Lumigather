@@ -19,6 +19,7 @@ import com.tencent.kuikly.compose.ui.unit.TextUnit
  * @property radiusSm 小控件（图标按钮内衬、缩略图）
  * @property radiusMd 卡片、列表项选中态
  * @property radiusLg 大卡片、底部浮动栏
+ * @property radiusSheet 底部弹层的顶角（只圆上面两角）
  * @property radiusPill 胶囊按钮、筛选 chip、圆形按钮
  * @property fontMicro 极小注释（不超过一行的小字）
  * @property fontCaption 辅助说明
@@ -47,6 +48,7 @@ data class Metrics(
     val radiusSm: Dp = RawRadius.control,
     val radiusMd: Dp = RawRadius.card,
     val radiusLg: Dp = RawRadius.panel,
+    val radiusSheet: Dp = RawRadius.sheet,
     val radiusPill: Dp = RawRadius.pill,
     val fontMicro: TextUnit = RawFontSize.micro,
     val fontCaption: TextUnit = RawFontSize.caption,

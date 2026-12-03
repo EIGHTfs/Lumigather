@@ -1,6 +1,6 @@
 // 登录弹层：单密码字段 + 记住此设备 + 内联错误。
 //
-// 为什么用 ModalBottomSheet 而不是全屏页：登录是"顺手做一下"的动作，弹层不打断当前的浏览位置；
+// 为什么用底部弹层而不是全屏页：登录是"顺手做一下"的动作，弹层不打断当前的浏览位置；
 // 服务器地址另有一个独立设置页，所以这里**只放密码**，不放地址（两处都能改地址只会互相打架）。
 //
 // 键盘细节（都是踩过坑的成熟做法）：
@@ -26,7 +26,6 @@ import com.tencent.kuikly.compose.foundation.text.BasicTextField
 import com.tencent.kuikly.compose.foundation.text.KeyboardActions
 import com.tencent.kuikly.compose.foundation.text.KeyboardOptions
 import com.tencent.kuikly.compose.material3.Checkbox
-import com.tencent.kuikly.compose.material3.ModalBottomSheet
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
@@ -37,6 +36,7 @@ import com.tencent.kuikly.compose.ui.text.input.ImeAction
 import com.tencent.kuikly.compose.ui.text.input.KeyboardType
 import com.tencent.kuikly.compose.ui.text.input.PasswordVisualTransformation
 import theme.AppTheme
+import ui.components.AppBottomSheet
 import ui.components.AppPillButton
 import ui.components.PillSize
 import ui.components.PillVariant
@@ -61,10 +61,9 @@ fun LoginSheet(
     val metrics = AppTheme.metrics
     val isSubmitting = loginState is LoginUiState.Submitting
 
-    ModalBottomSheet(
+    AppBottomSheet(
         visible = visible,
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
     ) {
         Column(
             modifier = Modifier
