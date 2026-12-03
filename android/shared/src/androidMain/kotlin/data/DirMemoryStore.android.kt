@@ -22,6 +22,8 @@ import ui.screens.settings.SETTINGS_PREFERENCES_NAME
 
 // 一个键装整棵树：定下来就有"旧安装升级后还读得到"的兼容含义，所以收成常量
 private const val KEY_DIR_MEMORY = "dir_memory_v1"
+// 与上表分开：那个是「分类 → 路径」二维表，这个是「服务器 → 最后看的分类」一维表
+private const val KEY_ACTIVE_CATEGORY = "active_category_v1"
 
 private class SharedPreferencesDirMemoryStore(
     private val context: Context,
@@ -50,13 +52,42 @@ private class SharedPreferencesDirMemoryStore(
         }
     }
 
+    override fun readActiveCategory(serverKey: String): String? {
+        if (serverKey.isBlank()) return null
+        return runCatching {
+            val table = readActiveTable()
+            table.optString(serverKey, "").takeIf { root -> root.isNotBlank() }
+        }.getOrNull()
+    }
+
+    override fun writeActiveCategory(serverKey: String, categoryRoot: String) {
+        if (serverKey.isBlank() || categoryRoot.isBlank()) return
+        runCatching {
+            val table = readActiveTable()
+            table.put(serverKey, categoryRoot)
+            preferences.edit().putString(KEY_ACTIVE_CATEGORY, table.toString()).apply()
+        }
+    }
+
     override fun clearServer(serverKey: String) {
         if (serverKey.isBlank()) return
         runCatching {
             val table = readTable()
             table.remove(serverKey)
-            preferences.edit().putString(KEY_DIR_MEMORY, table.toString()).apply()
+            val active = readActiveTable()
+            active.remove(serverKey)
+            preferences.edit()
+                .putString(KEY_DIR_MEMORY, table.toString())
+                .putString(KEY_ACTIVE_CATEGORY, active.toString())
+                .apply()
         }
+    }
+
+    // 读"最后看的分类"表：同样容错，坏数据当空表
+    private fun readActiveTable(): JSONObject {
+        val raw = preferences.getString(KEY_ACTIVE_CATEGORY, "").orEmpty()
+        if (raw.isBlank()) return JSONObject()
+        return runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
     }
 
     // 读整张表：坏数据（不是合法 JSON）当作空表，不要让一次解析失败永久瘫痪记忆功能

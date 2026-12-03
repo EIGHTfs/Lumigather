@@ -31,7 +31,18 @@ interface DirMemoryStore {
      */
     fun writeLastPath(serverKey: String, categoryRoot: String, relativePath: String)
 
-    /** 清掉某服务器的全部记录（用户改/清服务器地址时用）。 */
+    /**
+     * 读某服务器**上次看的分类**（返回分类根绝对路径）；没有记录返回 null。
+     *
+     * 与 [readLastPath] 分开存：那张表是「分类 → 路径」的二维结构，
+     * 往里塞一个"最后看的分类"字段会破坏它的同质性（哪一条算特殊？）。
+     */
+    fun readActiveCategory(serverKey: String): String?
+
+    /** 记"当前在看哪个分类"。启动恢复时会写回同一个值，无害且幂等。 */
+    fun writeActiveCategory(serverKey: String, categoryRoot: String)
+
+    /** 清掉某服务器的全部记录（含"最后看的分类"）。 */
     fun clearServer(serverKey: String)
 }
 
