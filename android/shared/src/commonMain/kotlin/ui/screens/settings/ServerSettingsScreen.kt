@@ -92,6 +92,7 @@ fun ServerSettingsScreen(
                     host = state.addressHost,
                     port = state.addressPort,
                     errorMessage = state.addressError,
+                    schemeHint = state.addressSchemeHint,
                     onToggleScheme = onToggleScheme,
                     onHostChange = onHostChange,
                     onPortChange = onPortChange,
@@ -207,6 +208,8 @@ private fun AddressField(
     host: String,
     port: String,
     errorMessage: String?,
+    // 协议相关的环境说明（目前只有 https 那条）；为 null 时不占位
+    schemeHint: String?,
     onToggleScheme: () -> Unit,
     onHostChange: (String) -> Unit,
     onPortChange: (String) -> Unit,
@@ -250,6 +253,12 @@ private fun AddressField(
         if (errorMessage != null) {
             Spacer(modifier = Modifier.height(metrics.spacingXs))
             Text(text = errorMessage, color = colors.textSecondary, fontSize = metrics.fontMicro)
+        }
+        // 与错误提示同一套位置与字号，但字色更弱：它是"环境说明"而不是"这次填错了"，
+        // 两者同时出现时（比如端口也填错）用户能一眼分出轻重
+        if (schemeHint != null) {
+            Spacer(modifier = Modifier.height(metrics.spacingXs))
+            Text(text = schemeHint, color = colors.textFaint, fontSize = metrics.fontMicro)
         }
     }
 }

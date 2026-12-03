@@ -401,6 +401,15 @@ data class HomeUiState(
     val addressSaveEnabled: Boolean
         get() = addressHost.isNotBlank() && ServerAddressRules.isPortValid(addressPort)
 
+    // 协议是 https 时给一句环境说明；http 时为空（不常驻噪音）。
+    // 只是说明，不影响能否保存 —— 是否真的启用了 TLS 只有服务端知道。
+    val addressSchemeHint: String?
+        get() = if (addressScheme == ServerAddressRules.SCHEME_HTTPS) {
+            ServerAddressRules.HINT_HTTPS_DEFAULT_OFF
+        } else {
+            null
+        }
+
     // 设置页「账号」块的一行摘要。有效期按勾选状态给"30 天/3 天"，不显示精确时间：
     // 那个时刻是客户端推算的，显示成精确时间反而会让人以为很准。
     val authSummary: String

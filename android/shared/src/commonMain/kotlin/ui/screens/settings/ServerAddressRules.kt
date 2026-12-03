@@ -43,6 +43,11 @@ object ServerAddressRules {
     // 所以这里不再提协议头，只说主机的判据（不能空、不能带空格/斜杠）
     const val MESSAGE_INVALID = "主机名不能为空，且不能包含空格或斜杠"
 
+    // https 的环境说明：写成条件式（"默认未启用"而不是"没有 TLS"）——
+    // 服务端将来反代加了证书，这句话仍然成立，不用回来改文案。
+    // 它只是说明，不阻止保存：用户可能真的配了 TLS，客户端无权替他判断。
+    const val HINT_HTTPS_DEFAULT_OFF = "本服务端默认未启用 https，若连不上请切回 http 或确认已配置 TLS"
+
     // 带路径的地址单独一条提示：它不是"格式不标准"，而是"能存下但一定连不上"，
     // 单独说清怎么改（只填主机和端口）比笼统说格式错更有用
     const val MESSAGE_PATH_NOT_ALLOWED = "地址里不要带路径（如 /gallery），只填主机和端口"
