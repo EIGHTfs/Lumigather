@@ -250,6 +250,35 @@ class BrowseController(
         }
     }
 
+    /**
+     * 只重新拉分类列表（改完分类显示名/颜色后刷新左栏）。
+     *
+     * 与 [loadCategory] 的区别：不动目录栈、不动选中分类、不重拉图片 ——
+     * 用户只是改了个名字，把整页内容重建一遍反而会让他丢失当前浏览位置。
+     *
+     * 张数会沿用旧值：`loadCategories()` 不带张数（它故意不取，8 个分类各一次扫盘要十几秒），
+     * 而左栏一直显示"未知"会让用户以为分类空了。
+     */
+    suspend fun reloadCategoriesOnly() {
+        val activeRepository = repositoryProvider() ?: return
+        val previousCounts = channel.state.categories.associate { category ->
+            category.name to (category.imageCount to category.countState)
+        }
+        when (val result = activeRepository.loadCategories()) {
+            is ApiResult.Ok -> channel.mutate { state ->
+                val merged = result.value.map { category ->
+                    previousCounts[category.name]?.let { (imageCount, countState) ->
+                        category.copy(imageCount = imageCount, countState = countState)
+                    } ?: category
+                }
+                state.copy(categories = merged)
+            }
+
+            // 刷新失败保持旧值：用户刚保存成功，不该被一条刷新错误打断（数据其实已经写进服务端）
+            is ApiResult.Err -> Unit
+        }
+    }
+
     // 面包屑 = 分类名 + 栈里每一层；能否上级 = 栈非空
     private fun publishBreadcrumbs(categoryName: String) {
         val crumbs = listOf(categoryName) + pathStack

@@ -8,10 +8,7 @@ import androidx.compose.runtime.setValue
 import com.tencent.kuikly.compose.coil3.rememberAsyncImagePainter
 import com.tencent.kuikly.compose.foundation.Image
 import com.tencent.kuikly.compose.foundation.background
-import com.tencent.kuikly.compose.foundation.ExperimentalFoundationApi
 import com.tencent.kuikly.compose.foundation.border
-import com.tencent.kuikly.compose.foundation.clickable
-import com.tencent.kuikly.compose.foundation.combinedClickable
 import com.tencent.kuikly.compose.foundation.layout.Box
 import com.tencent.kuikly.compose.foundation.layout.aspectRatio
 import com.tencent.kuikly.compose.foundation.layout.fillMaxSize
@@ -23,6 +20,7 @@ import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.ui.layout.ContentScale
 import theme.AppTheme
+import ui.components.clickGestureModifier
 
 /** 图片格子的三种状态。三态都必须有视觉出口，缺一个就会在弱网/坏图上露白块。 */
 enum class ImageCellState { Loading, Ready, Failed }
@@ -93,7 +91,7 @@ fun ImageCellBlock(
                 color = colors.primary.copy(alpha = highlightAmount),
                 shape = shape,
             )
-            .then(gestureModifier(onClick = onClick, onLongClick = onLongClick))
+            .then(clickGestureModifier(onClick = onClick, onLongClick = onLongClick))
     ) {
         // Image 必须无条件挂在树里：Kuikly 的 AsyncImagePainter 靠「被 Image 绘制」才发起加载。
         // 若按状态条件渲染（只有 Ready 才挂 Image），会形成死锁 —— 不挂 Image 就不加载，
@@ -140,24 +138,6 @@ fun ImageCellBlock(
             )
         }
     }
-}
-
-/**
- * 点按 / 长按的组合手势。
- *
- * 为什么走 `combinedClickable`：Kuikly 的 `Clickable.kt` 里只有它把 `onLongClick` 接到了
- * `detectTapGestures(onLongPress = ...)`；`Modifier.clickable` 没有长按参数，
- * 而 `pointerInput { detectTapGestures(...) }` 虽然底层存在，直接用会丢掉 clickable 的
- * indication/语义（无障碍节点上的"长按"动作）。
- *
- * 只在确实需要长按时才升到 combinedClickable：它带 `@ExperimentalFoundationApi`，
- * 普通点击继续走稳定的 `clickable`，把实验面收窄到真正用到的那类卡片。
- */
-@OptIn(ExperimentalFoundationApi::class)
-private fun gestureModifier(onClick: (() -> Unit)?, onLongClick: (() -> Unit)?): Modifier = when {
-    onLongClick == null && onClick == null -> Modifier
-    onLongClick == null -> Modifier.clickable(onClick = onClick ?: {})
-    else -> Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
 }
 
 // 激活描边宽度是常规分隔线的 2 倍：1px 在浅色底上几乎看不出"这张被选中了"

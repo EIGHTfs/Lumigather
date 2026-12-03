@@ -48,6 +48,8 @@ fun LeftSidebar(
     state: HomeUiState,
     // 唯一的内容切换入口：分类行与「收藏 / 游客」行都调它（一个值决定看什么，互斥天然成立）
     onSelectFilter: (ContentFilter) -> Unit,
+    // 长按分类 → 打开编辑表单（显示名 + 颜色）
+    onEditCategory: (String) -> Unit,
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -90,6 +92,7 @@ fun LeftSidebar(
         CategoryList(
             state = state,
             onSelectFilter = onSelectFilter,
+            onEditCategory = onEditCategory,
             modifier = Modifier.weight(1f),
         )
         SidebarFooter(state = state)
@@ -229,6 +232,7 @@ private fun SearchIcon() {
 private fun CategoryList(
     state: HomeUiState,
     onSelectFilter: (ContentFilter) -> Unit,
+    onEditCategory: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val metrics = AppTheme.metrics
@@ -264,6 +268,8 @@ private fun CategoryList(
                 selected = state.filter == ContentFilter.Category(category.name),
                 countState = category.countState,
                 onClick = { onSelectFilter(ContentFilter.Category(category.name)) },
+                // 长按与点击互不干扰：点按仍是"切换到这个分类"，长按才进编辑
+                onLongClick = { onEditCategory(category.name) },
             )
         }
     }

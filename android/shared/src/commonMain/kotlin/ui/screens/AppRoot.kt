@@ -52,6 +52,7 @@ import ui.screens.main.HomeScreen
 import ui.screens.settings.ServerAddressStore
 import ui.screens.settings.ServerSettingsScreen
 import ui.screens.settings.createServerAddressStore
+import ui.screens.sidebar.CategoryEditSheet
 import ui.screens.sidebar.LeftSidebar
 import ui.screens.sidebar.RightSidebar
 import ui.screens.state.HomeStateHolder
@@ -152,6 +153,22 @@ fun AppRoot(
         onDismiss = stateHolder::closeLoginSheet,
         // 服务端没设密码时，弹层要告诉用户"空密码也能登"，否则会对着输入框猜该填什么
         noPasswordServer = state.auth.noPassword,
+    )
+
+    // 分类编辑弹层同样放在两套界面之外：它从主界面的左栏长按打开，
+    // 但保存后要刷新分类列表，与设置页共享同一个状态层。
+    val editingCategory = state.categories.firstOrNull { category -> category.name == state.categoryEditName }
+    CategoryEditSheet(
+        visible = state.categoryEditOpen,
+        // 标题用"当前显示名"：改名前先让用户确认在改哪一个
+        title = editingCategory?.label?.ifBlank { editingCategory.name }.orEmpty(),
+        label = state.categoryEditLabel,
+        selectedColor = state.categoryEditColor,
+        state = state.categoryEditState,
+        onLabelChange = stateHolder::updateCategoryEditLabel,
+        onColorSelect = stateHolder::selectCategoryEditColor,
+        onSave = { scope.launch { stateHolder.saveCategoryEdit() } },
+        onDismiss = stateHolder::closeCategoryEdit,
     )
 }
 
@@ -287,6 +304,8 @@ private fun MainScaffold(
                 state = state,
                 // 分类行与虚拟视图行共用同一个入口（筛选值只有一个）
                 onSelectFilter = { filter -> scope.launch { stateHolder.selectFilter(filter) } },
+                // 长按分类 → 编辑显示名/颜色（未登录时状态层会先弹登录，不开表单）
+                onEditCategory = stateHolder::openCategoryEdit,
                 onQueryChange = stateHolder::updateSearchQuery,
                 onClose = stateHolder::closeSidebars,
                 modifier = Modifier

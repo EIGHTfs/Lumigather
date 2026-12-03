@@ -56,6 +56,12 @@ private const val BODY_REMEMBER = "remember"
 // 改密请求体的额外字段：只有"服务端已设过密码"时才带（首次设置密码不需要旧密码）
 private const val BODY_OLD_PASSWORD = "oldPassword"
 
+// 站点配置写入用的字段名（与 routes/lumigather.js 解构出来的键逐字一致）
+private const val CATEGORIES_FIELD = "categories"
+private const val CATEGORY_FIELD_NAME = "name"
+private const val CATEGORY_FIELD_LABEL = "label"
+private const val CATEGORY_FIELD_COLOR = "color"
+
 // 登出没有请求体语义，但后端要求 POST；发一个空 JSON 对象最省事且合法。
 private const val EMPTY_JSON_BODY = "{}"
 
@@ -115,6 +121,35 @@ class ApiClient(
     // GET /api/lumigather：站点标题、分类、分类→路径映射、每行图数。
     suspend fun fetchSiteConfig(): ApiResult<SiteConfig> =
         getJson(ENDPOINT_SITE_CONFIG, emptyMap(), ::parseSiteConfig)
+
+    /**
+     * POST /api/lumigather（需鉴权）：保存分类列表。
+     *
+     * **服务端对 categories 是整体替换**（`routes/lumigather.js:57` 的
+     * `if (Array.isArray(categories)) cfg.categories = categories`），所以调用方必须传**完整数组**，
+     * 不能只传被改的那一项 —— 否则其余分类会从配置里消失。
+     *
+     * 只提交 `name/label/color` 三项：服务端 `categories` 里就存这三项，
+     * 其余字段（rootPath/imageCount 等）是客户端按 directories 合成的，回传反而会污染配置。
+     * `name` 原样回传 —— 它是 `directories[].category` 的锚点，改了所有目录会失联。
+     *
+     * 其它配置项（title/directories/fsRoot…）一概不带：服务端用 `!== undefined` 守卫，
+     * 没提到的字段保持原值。
+     */
+    suspend fun saveSiteCategories(categories: List<CategoryView>, token: String): ApiResult<Unit> {
+        val array = JSONArray()
+        categories.forEach { category ->
+            array.put(
+                JSONObject().apply {
+                    put(CATEGORY_FIELD_NAME, category.name)
+                    put(CATEGORY_FIELD_LABEL, category.label)
+                    put(CATEGORY_FIELD_COLOR, category.color)
+                },
+            )
+        }
+        val body = JSONObject().put(CATEGORIES_FIELD, array).toString()
+        return writeJson(ENDPOINT_SITE_CONFIG, body, token, isDelete = false) { _ -> Unit }
+    }
 
 
     // GET /api/images?root=...&recursive=...&offset=...&limit=...：一页图片。

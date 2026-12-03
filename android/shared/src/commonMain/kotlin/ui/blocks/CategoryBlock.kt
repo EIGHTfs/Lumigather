@@ -32,6 +32,8 @@ fun CategoryBlock(
     selected: Boolean = false,
     countState: CountState = CountState.UNKNOWN,
     onClick: (() -> Unit)? = null,
+    // 长按分类 → 打开编辑表单（显示名 + 颜色）。不传就是原来的纯点击行为
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
@@ -43,6 +45,7 @@ fun CategoryBlock(
         // 选中信号交给尾部胶囊变主色，不再额外挂圆点（避免同一行两处重复强调）
         showSelectionDot = false,
         onClick = onClick,
+        onLongClick = onLongClick,
         // 色标用 6dp 小圆点而不是色块：分类名才是信息主体，色块会把视线抢走
         leading = {
             Box(
