@@ -63,6 +63,28 @@ jobs:
         working-directory: android
         run: bash gradlew :shared:testDebugUnitTest --no-daemon --no-watch-fs
 
+      # 门禁：所有底部弹层必须走 AppBottomSheet 外壳。
+      #
+      # 为什么需要这条：ModalBottomSheet 的 dismissOnDrag 默认 false、签名里也没有 shape 参数，
+      # 直接用它会得到"直角 + 不可拖"的弹层；而编译不会报错、单测也覆盖不到 UI 默认值。
+      # 曾经三处弹层各写一遍，结果三个都是直角、都不能拖。收口到外壳后，
+      # 只要有人绕过外壳新写一个弹层，这条检查就会红。
+      #
+      # 判据：除 AppBottomSheet.kt 自身外，任何 .kt 都不允许直接出现 ModalBottomSheet(
+      - name: Guard - bottom sheets must use AppBottomSheet
+        run: |
+          set +e
+          offenders=$(grep -rn "ModalBottomSheet(" --include="*.kt" android/shared/src \
+            | grep -v "AppBottomSheet.kt" \
+            | grep -v "^\s*//")
+          set -e
+          if [ -n "$offenders" ]; then
+            echo "::error::以下位置直接使用了 ModalBottomSheet，必须改用 AppBottomSheet 外壳（圆角/可拖拽/统一底色都在外壳里）"
+            echo "$offenders"
+            exit 1
+          fi
+          echo "OK: 没有绕过 AppBottomSheet 的弹层"
+
       - name: Assemble release APK
         working-directory: android
         run: bash gradlew :app:assembleRelease --no-daemon --no-watch-fs
