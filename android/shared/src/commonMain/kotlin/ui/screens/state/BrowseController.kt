@@ -12,6 +12,7 @@
 package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiResult
+import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.DirPage
 import com.eightfs.lumigather.data.DEFAULT_COUNT_CONCURRENCY
@@ -65,20 +66,22 @@ class BrowseController(
 
             is ApiResult.Ok -> {
                 val categories = result.value
-                val firstCategory = categories.firstOrNull()
+                // 启动恢复：优先回到上次看的那个分类；没有记忆/记忆失效就用第一个
+                val initialCategoryName = resolveInitialCategoryName(categories)
                 channel.mutate {
                     it.copy(
                         isLoadingCategories = false,
                         categories = categories,
                         serverTitle = activeRepository.title,
-                        // 拉到分类就默认看第一个：筛选值是"分类"这一支，界面立刻有内容可看
-                        filter = ContentFilter.Category(firstCategory?.name.orEmpty()),
+                        // 筛选值是"分类"这一支；选谁由上面的恢复逻辑决定
+                        filter = ContentFilter.Category(initialCategoryName.orEmpty()),
                     )
                 }
                 // 能拉到分类说明这台服务器可用：让设置态知道"现在有地址可退回了"
                 onServerReady()
-                if (firstCategory == null) return
-                loadCategory(firstCategory.name)
+                if (initialCategoryName == null) return
+                // 切到该分类会自动带出它上次停留的目录层（restorePathFromMemory）
+                loadCategory(initialCategoryName)
                 fillCategoryCounts(categories.map { it.name })
             }
         }
@@ -112,6 +115,31 @@ class BrowseController(
     }
 
     /**
+     * 启动时该看哪个分类：优先上次看的那个，其次第一个。
+     *
+     * 匹配用**分类根的绝对路径**而不是分类名：分类可以改名，改名后记忆不该失效。
+     * 记忆的分类不存在（被删 / 换了服务器 / 目录映射改过）→ 回退第一个，并把第一个的
+     * rootPath 写回去纠正记忆 —— 否则每次启动都要重新判断一次"这条记忆是坏的"。
+     */
+    private fun resolveInitialCategoryName(categories: List<CategoryView>): String? {
+        val fallback = categories.firstOrNull()?.name ?: return null
+        val store = dirMemory ?: return fallback
+
+        val rememberedRoot = runCatching { store.readActiveCategory(serverKeyProvider()) }.getOrNull()
+        val matched = rememberedRoot?.let { root ->
+            categories.firstOrNull { category -> category.rootPath == root }
+        }
+        if (matched != null) return matched.name
+
+        // 有记忆但命中不了：把记忆纠正成第一个（没有记忆则是首次启动，不必写）
+        if (rememberedRoot != null) {
+            val fallbackRoot = categories.first().rootPath
+            runCatching { store.writeActiveCategory(serverKeyProvider(), fallbackRoot) }
+        }
+        return fallback
+    }
+
+    /**
      * 用记忆里的路径预填目录栈；返回是否真的预填了。
      *
      * 返回 false 表示"这次是正常进分类"（没有记忆 / 记忆是根 / 读失败）——
@@ -140,7 +168,13 @@ class BrowseController(
         val store = dirMemory ?: return
         if (rootPath.isEmpty()) return
         // 存储只是增强：写失败（磁盘满/权限）不能让导航崩，下次不记得位置是可接受的降级
-        runCatching { store.writeLastPath(serverKeyProvider(), rootPath, currentRelativePath()) }
+        runCatching {
+            val key = serverKeyProvider()
+            store.writeLastPath(key, rootPath, currentRelativePath())
+            // 同一个快照里记下"当前在看哪个分类"：下次启动直接回到它，
+            // 而它的目录层由上一行的 writeLastPath 提供，两处配合才完整
+            store.writeActiveCategory(key, rootPath)
+        }
     }
 
     /** 进入子文件夹（name 是目录名，层级由栈累积成相对路径）。 */

@@ -91,12 +91,23 @@ private class DirTransport : HttpTransport {
 private class FakeDirMemoryStore(
     private val table: MutableMap<String, MutableMap<String, String>> = mutableMapOf(),
     private val failOnWrite: Boolean = false,
+    private val activeCategories: MutableMap<String, String> = mutableMapOf(),
 ) : DirMemoryStore {
     var writeCalls: Int = 0
         private set
 
     override fun readLastPath(serverKey: String, categoryRoot: String): String =
         table[serverKey]?.get(categoryRoot).orEmpty()
+
+    override fun readActiveCategory(serverKey: String): String? =
+        activeCategories[serverKey]?.takeIf { it.isNotBlank() }
+
+    override fun writeActiveCategory(serverKey: String, categoryRoot: String) {
+        if (failOnWrite) throw IllegalStateException("disk full")
+        activeCategories[serverKey] = categoryRoot
+    }
+
+    fun activeCategoryOf(serverKey: String): String? = activeCategories[serverKey]
 
     override fun writeLastPath(serverKey: String, categoryRoot: String, relativePath: String) {
         if (failOnWrite) throw IllegalStateException("disk full")
@@ -106,6 +117,7 @@ private class FakeDirMemoryStore(
 
     override fun clearServer(serverKey: String) {
         table.remove(serverKey)
+        activeCategories.remove(serverKey)
     }
 
     fun valueOf(serverKey: String, categoryRoot: String): String =
@@ -222,6 +234,82 @@ class DirMemoryTest {
         // 存储抛异常被吞掉：导航照常完成
         assertEquals(listOf("崩坏3", "Mods"), stateHolder.state.breadcrumbs)
         assertTrue(stateHolder.state.gridEntries.isNotEmpty() || stateHolder.state.breadcrumbs.size == 2)
+    }
+
+    @Test
+    fun startupRestoresLastCategoryAndItsDirectoryLayer() = runBlocking {
+        val store = FakeDirMemoryStore(
+            table = mutableMapOf("http://server.test" to mutableMapOf("$ROOT_A" to "Mods/.Mods")),
+            activeCategories = mutableMapOf("http://server.test" to ROOT_A),
+        )
+        val stateHolder = holder(store)
+
+        stateHolder.bootstrap()
+
+        // 上次看的是崩坏3 且停在 Mods/.Mods：启动后两者都该回来
+        assertEquals(ContentFilter.Category("崩坏3"), stateHolder.state.filter)
+        assertEquals(listOf("崩坏3", "Mods", ".Mods"), stateHolder.state.breadcrumbs)
+    }
+
+    @Test
+    fun startupFallsBackToFirstCategoryWhenRememberedOneIsGone() = runBlocking {
+        val store = FakeDirMemoryStore(
+            activeCategories = mutableMapOf("http://server.test" to "/root/removed"),
+        )
+        val stateHolder = holder(store)
+
+        stateHolder.bootstrap()
+
+        assertEquals(ContentFilter.Category("崩坏3"), stateHolder.state.filter, "失效时回第一个分类")
+        assertEquals(ROOT_A, store.activeCategoryOf("http://server.test"), "并把记忆纠正成第一个")
+    }
+
+    @Test
+    fun startupWithoutMemoryUsesFirstCategory() = runBlocking {
+        val stateHolder = holder(FakeDirMemoryStore())
+
+        stateHolder.bootstrap()
+
+        assertEquals(ContentFilter.Category("崩坏3"), stateHolder.state.filter)
+        assertEquals(listOf("崩坏3"), stateHolder.state.breadcrumbs, "首次启动应停在根目录")
+    }
+
+    @Test
+    fun twoServersRememberTheirOwnLastCategory() = runBlocking {
+        val store = FakeDirMemoryStore()
+        val first = holder(store, address = "http://nas-a.test:8081")
+        first.bootstrap()
+        first.selectFilter(ContentFilter.Category("原神"))
+        assertEquals(ROOT_B, store.activeCategoryOf("http://nas-a.test:8081"))
+
+        // 另一台服务器没有记忆 → 启动仍是第一个分类，不受 A 的记忆影响
+        val second = holder(store, address = "http://nas-b.test:8081")
+        second.bootstrap()
+
+        assertEquals(ContentFilter.Category("崩坏3"), second.state.filter, "另一台服务器该用第一个分类")
+    }
+
+    @Test
+    fun switchingCategoryUpdatesTheRememberedCategory() = runBlocking {
+        val store = FakeDirMemoryStore()
+        val stateHolder = holder(store)
+        stateHolder.bootstrap()
+
+        stateHolder.selectFilter(ContentFilter.Category("原神"))
+
+        assertEquals(ROOT_B, store.activeCategoryOf("http://server.test"), "下次启动应回到原神")
+    }
+
+    @Test
+    fun writeFailureDoesNotBreakStartup() = runBlocking {
+        // 存储写就抛：启动仍要正常选出分类并加载
+        val store = FakeDirMemoryStore(failOnWrite = true)
+        val stateHolder = holder(store)
+
+        stateHolder.bootstrap()
+
+        assertEquals(ContentFilter.Category("崩坏3"), stateHolder.state.filter)
+        assertTrue(stateHolder.state.categories.isNotEmpty(), "分类列表应正常加载")
     }
 
     @Test
