@@ -10,6 +10,7 @@
 package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiClient
+import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.ApiResult
 import ui.screens.settings.ServerAddressRules
 import ui.screens.settings.ServerAddressStore
@@ -23,6 +24,8 @@ class SettingsController(
     private val onUnauthorized: () -> Unit,
     private val onAddressCommitted: (String) -> Unit,
     private val onReloadRequired: suspend () -> Unit,
+    // 目录位置记忆：换服务器时清掉旧服务器的记录（路径体系完全不同，留着只会占地方）
+    private val dirMemoryStoreProvider: (() -> DirMemoryStore)? = null,
 ) {
 
     // 运行中打开设置：预填当前地址，方便用户只改端口这类小改动。
@@ -79,6 +82,12 @@ class SettingsController(
      *
      * "立即生效"是这个功能的重点：改完地址要求用户重启应用，等于把配置藏起来。
      */
+    // 清某服务器的目录记忆：存储只是增强，清失败不影响换地址本身
+    private fun clearDirMemoryFor(serverKey: String) {
+        if (serverKey.isEmpty()) return
+        runCatching { dirMemoryStoreProvider?.invoke()?.clearServer(serverKey) }
+    }
+
     suspend fun saveAddress() {
         val draft = channel.state.addressDraft
         val normalized = ServerAddressRules.normalize(draft)
@@ -87,7 +96,14 @@ class SettingsController(
             return
         }
 
+        // 先记下旧地址的 key：换服务器后旧服务器的目录记忆一律作废
+        // （两台的路径体系完全不同，留着既占地方、也可能在同名 rootPath 上造成误解）
+        val previousServerKey = runCatching {
+            ServerAddressRules.normalize(addressStore.read()).orEmpty()
+        }.getOrDefault("")
+
         addressStore.write(normalized)
+        clearDirMemoryFor(previousServerKey)
         channel.mutate {
             it.copy(
                 settingsOpen = false,
