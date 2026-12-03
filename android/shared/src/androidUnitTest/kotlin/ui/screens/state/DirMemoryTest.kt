@@ -225,7 +225,10 @@ class DirMemoryTest {
     }
 
     @Test
-    fun changingAddressClearsOldServerMemory() = runBlocking {
+    fun changingAddressKeepsOldServerMemory() = runBlocking {
+        // 换地址**不清**旧服务器的记忆：隔离靠 serverKey 已经成立（各记一份互不干扰），
+        // 保留的收益是切回旧地址时能直接停在上次的位置。
+        // （曾经在这里清过，理由是"占地方/同名 rootPath 误解"——前者量级可忽略，后者被 serverKey 隔离本身挡住。）
         val store = FakeDirMemoryStore()
         val stateHolder = holder(store)
         stateHolder.bootstrap()
@@ -237,6 +240,6 @@ class DirMemoryTest {
         stateHolder.updateAddressDraft("http://other.test:8081")
         stateHolder.saveAddress()
 
-        assertFalse(store.hasServer(oldKey), "换服务器应清掉旧服务器的目录记忆")
+        assertTrue(store.hasServer(oldKey), "换地址应保留旧服务器的目录记忆，切回去才能停在原处")
     }
 }

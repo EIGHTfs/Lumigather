@@ -451,7 +451,6 @@ class HomeStateHolder(
         onAddressCommitted = ::handleAddressCommitted,
         onReloadRequired = { reloadAfterAddressChange() },
         // 换服务器时清掉旧服务器的目录记忆（与浏览子状态机共用同一个 store）
-        dirMemoryStoreProvider = { dirMemoryStoreProvider?.invoke() ?: createDirMemoryStore() },
     )
 
     // 登录子状态机：登录态、token 恢复、冷却、401 清理、退出登录。
