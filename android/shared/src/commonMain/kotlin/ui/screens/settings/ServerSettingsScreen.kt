@@ -11,6 +11,9 @@ package ui.screens.settings
 
 import androidx.compose.runtime.Composable
 import com.tencent.kuikly.compose.foundation.background
+import com.tencent.kuikly.compose.foundation.text.KeyboardOptions
+import com.tencent.kuikly.compose.ui.text.input.KeyboardType
+import com.tencent.kuikly.compose.ui.text.input.ImeAction
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
 import com.tencent.kuikly.compose.foundation.layout.Box
 import com.tencent.kuikly.compose.foundation.layout.Column
@@ -46,7 +49,10 @@ import ui.screens.state.UpdateUiState
 @Composable
 fun ServerSettingsScreen(
     state: HomeUiState,
-    onAddressChange: (String) -> Unit,
+    // 地址栏三段：协议点一下切换、主机与端口各自输入
+    onToggleScheme: () -> Unit,
+    onHostChange: (String) -> Unit,
+    onPortChange: (String) -> Unit,
     onTestConnection: () -> Unit,
     onSave: () -> Unit,
     onLogin: () -> Unit,
@@ -82,9 +88,13 @@ fun ServerSettingsScreen(
         item {
             AppCard {
                 AddressField(
-                    address = state.addressDraft,
+                    scheme = state.addressScheme,
+                    host = state.addressHost,
+                    port = state.addressPort,
                     errorMessage = state.addressError,
-                    onAddressChange = onAddressChange,
+                    onToggleScheme = onToggleScheme,
+                    onHostChange = onHostChange,
+                    onPortChange = onPortChange,
                 )
             }
         }
@@ -114,7 +124,9 @@ fun ServerSettingsScreen(
                     text = "保存并进入",
                     onClick = onSave,
                     modifier = Modifier.weight(1f),
-                    enabled = !isTesting,
+                    // 主机为空或端口越界时直接禁用：这类输入归一也会通过（端口范围不在归一里），
+                    // 放它走到底只会存进一个连不上的地址
+                    enabled = !isTesting && state.addressSaveEnabled,
                 )
             }
         }
@@ -191,9 +203,13 @@ private fun SettingsHeader(canClose: Boolean, onClose: () -> Unit) {
  */
 @Composable
 private fun AddressField(
-    address: String,
+    scheme: String,
+    host: String,
+    port: String,
     errorMessage: String?,
-    onAddressChange: (String) -> Unit,
+    onToggleScheme: () -> Unit,
+    onHostChange: (String) -> Unit,
+    onPortChange: (String) -> Unit,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
@@ -202,27 +218,32 @@ private fun AddressField(
         Text(text = "服务器地址", color = colors.textFaint, fontSize = metrics.fontCaption)
         Spacer(modifier = Modifier.height(metrics.spacingXs))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(metrics.radiusPill))
-                .background(colors.container)
-                .padding(horizontal = metrics.spacingMd, vertical = metrics.spacingSm),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
         ) {
-            if (address.isEmpty()) {
-                Text(
-                    text = "http://服务器地址:8081",
-                    color = colors.textGhost,
-                    fontSize = metrics.fontSubtitle,
-                )
-            }
-            BasicTextField(
-                value = address,
-                onValueChange = onAddressChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                textStyle = TextStyle(color = colors.textPrimary, fontSize = metrics.fontSubtitle),
-                cursorBrush = SolidColor(colors.primary),
+            // 协议只有两种，点一下换一个就够 —— 不值得为它开一个下拉菜单
+            AppPillButton(
+                text = scheme.removeSuffix(SCHEME_SUFFIX),
+                onClick = onToggleScheme,
+                variant = PillVariant.Secondary,
+                size = PillSize.Compact,
+            )
+            // 主机占满剩余宽度：域名可能很长（sa6400.local、nas.lan.example.com）
+            AddressSegment(
+                value = host,
+                placeholder = HOST_PLACEHOLDER,
+                onValueChange = onHostChange,
+                modifier = Modifier.weight(1f),
+            )
+            // 端口固定宽度：5 位数字，再宽就是浪费主机名的位置
+            AddressSegment(
+                value = port,
+                placeholder = ServerAddressRules.PORT_DEFAULT,
+                onValueChange = onPortChange,
+                modifier = Modifier.width(metrics.spacingLg * PORT_FIELD_WIDTH_RATIO),
+                numeric = true,
             )
         }
 
@@ -230,6 +251,42 @@ private fun AddressField(
             Spacer(modifier = Modifier.height(metrics.spacingXs))
             Text(text = errorMessage, color = colors.textSecondary, fontSize = metrics.fontMicro)
         }
+    }
+}
+
+/** 一段地址输入框（主机 / 端口共用）：胶囊底 + 占位提示，端口走数字键盘。 */
+@Composable
+private fun AddressSegment(
+    value: String,
+    placeholder: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    numeric: Boolean = false,
+) {
+    val colors = AppTheme.colors
+    val metrics = AppTheme.metrics
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(metrics.radiusPill))
+            .background(colors.container)
+            .padding(horizontal = metrics.spacingMd, vertical = metrics.spacingSm),
+    ) {
+        if (value.isEmpty()) {
+            Text(text = placeholder, color = colors.textGhost, fontSize = metrics.fontSubtitle)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle = TextStyle(color = colors.textPrimary, fontSize = metrics.fontSubtitle),
+            cursorBrush = SolidColor(colors.primary),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+                imeAction = ImeAction.Done,
+            ),
+        )
     }
 }
 
@@ -271,14 +328,24 @@ private fun SettingsHint() {
     val metrics = AppTheme.metrics
 
     Text(
-        text = "保存后会立即用新地址重新加载分类，不需要重启应用。地址只填到端口即可；" +
-            "若服务端部署在子路径下（例如 /lumigather），把子路径一起写上。",
+        text = "保存后会立即用新地址重新加载分类，不需要重启应用。" +
+            "只填主机和端口，不要带路径（例如 /gallery）：服务端没有子路径部署，" +
+            "带路径的地址能存下但每个请求都会 404。",
         color = colors.textFaint,
         fontSize = metrics.fontMicro,
     )
 }
 
 private const val IDLE_MESSAGE = "填好地址后可以先点「测试连接」确认能通"
+
+// 协议头在按钮上只显示协议名（http / https），"://" 是拼装时补的
+private const val SCHEME_SUFFIX = "://"
+
+// 主机框占位提示：把常见的两种形态都举出来（IP 与域名）
+private const val HOST_PLACEHOLDER = "10.0.0.2 或 nas.local"
+
+// 端口框宽度 = spacingLg 的 2 倍（48dp）：够显示 5 位数字且不挤占主机名的宽度
+private const val PORT_FIELD_WIDTH_RATIO = 2f
 private const val TESTING_MESSAGE = "正在连接服务器…"
 
 /**

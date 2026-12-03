@@ -177,6 +177,13 @@ data class HomeUiState(
     // 是否停在设置界面。未配置地址时它为 true，这是冷启动的第一屏。
     val settingsOpen: Boolean = false,
     // 设置界面的输入草稿。与"已保存地址"分开：用户可能改了又取消。
+    // 地址栏是三段式编辑的：协议 / 主机 / 端口。三者是真源，
+    // addressDraft 由它们拼出来（存储格式仍然是完整 URL，消费方不受影响）
+    val addressScheme: String = ServerAddressRules.SCHEME_HTTP,
+    val addressHost: String = "",
+    val addressPort: String = ServerAddressRules.PORT_DEFAULT,
+    // 已存地址里带的子路径：只用于识别"存了个连不上的地址"，用户一编辑就丢弃
+    val addressPath: String = "",
     val addressDraft: String = "",
     // 输入校验/保存提示（中文，可直接上屏）
     val addressError: String? = null,
@@ -389,6 +396,11 @@ data class HomeUiState(
             changePasswordNew.isNotEmpty() &&
             changePasswordConfirm == changePasswordNew
 
+    // 地址能不能保存：主机非空 + 端口在 1-65535。
+    // 带路径的历史地址不单独判 —— 它由保存链路的 normalize 拒绝并给出提示文案。
+    val addressSaveEnabled: Boolean
+        get() = addressHost.isNotBlank() && ServerAddressRules.isPortValid(addressPort)
+
     // 设置页「账号」块的一行摘要。有效期按勾选状态给"30 天/3 天"，不显示精确时间：
     // 那个时刻是客户端推算的，显示成精确时间反而会让人以为很准。
     val authSummary: String
@@ -558,6 +570,19 @@ class HomeStateHolder(
 
     fun updateAddressDraft(address: String) {
         settings.updateAddressDraft(address)
+    }
+
+    // 地址栏三段：主机 / 端口各自更新，协议点一下切换（只动这一段）
+    fun updateAddressHost(host: String) {
+        settings.updateAddressHost(host)
+    }
+
+    fun updateAddressPort(port: String) {
+        settings.updateAddressPort(port)
+    }
+
+    fun toggleAddressScheme() {
+        settings.toggleAddressScheme()
     }
 
     suspend fun testAddress() {

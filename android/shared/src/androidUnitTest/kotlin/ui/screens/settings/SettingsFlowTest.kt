@@ -14,6 +14,7 @@ import ui.screens.state.ConnectionTestState
 import ui.screens.state.HomeStateHolder
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -76,8 +77,13 @@ private class RoutingTransport(
 class ServerAddressRulesTest {
 
     @Test
-    fun keepsSubPathAndStripsTrailingSlashAndSpaces() {
-        assertEquals("$SAMPLE_BASE_URL/lumigather", ServerAddressRules.normalize("  http://server.test/lumigather///  "))
+    fun rejectsSubPathButToleratesTrailingSlashes() {
+        // 行为已变更：服务端路由全部挂在根（没有 basePath 概念），带路径的 baseUrl 会让每个请求
+        // 变成 /lumigather/api/... 而全部 404。现在**拒绝**带路径的地址，不再"帮忙保留"——
+        // 保留它等于让用户存下一个必然连不上的地址，之后只能看到"离线"却找不到原因。
+        assertNull(ServerAddressRules.normalize("  http://server.test/lumigather///  "))
+        // 尾部斜杠不是路径，照常归一到主机+端口
+        assertEquals("$SAMPLE_BASE_URL", ServerAddressRules.normalize("  http://server.test///  "))
     }
 
     @Test

@@ -30,19 +30,85 @@ class SettingsController(
     // 侧栏的开合不在这里改 —— 那是侧栏子状态机的字段，由 facade 在调用本方法前后收栏。
     fun openSettings() {
         val savedAddress = addressStore.read()
+        // 已存地址拆成三段回填；拆不出来（没有协议头/方括号不闭合）就留空让用户重填，
+        // 但**不覆盖**原值 —— 原值仍在 addressDraft 里，用户不动它就不会被改坏
+        val parsed = ServerAddressRules.parse(savedAddress)
         channel.mutate {
             it.copy(
                 settingsOpen = true,
                 addressDraft = savedAddress,
-                addressError = null,
+                addressScheme = parsed?.scheme ?: ServerAddressRules.SCHEME_HTTP,
+                addressHost = parsed?.host.orEmpty(),
+                // 原地址没写端口时给默认值：端口框需要一个可编辑的起点，而服务端默认就是 8081
+                addressPort = parsed?.port?.takeIf { port -> port.isNotEmpty() }
+                    ?: ServerAddressRules.PORT_DEFAULT,
+                addressPath = parsed?.path.orEmpty(),
+                // 历史里若存过带路径的地址（能存下但一定连不上）：先提示，用户改一下就好
+                addressError = if (!parsed?.path.isNullOrEmpty()) {
+                    ServerAddressRules.MESSAGE_PATH_NOT_ALLOWED
+                } else {
+                    null
+                },
                 testState = ConnectionTestState.Idle,
                 hasSavedAddress = savedAddress.isNotBlank(),
             )
         }
     }
 
+    /**
+     * 直接给一整串地址（旧入口，测试也用它）。
+     *
+     * 现在界面上已经不用它了，但保留有两个理由：一是冷启动/外部注入时给的是完整地址；
+     * 二是既有用例按"给地址 → 保存"的粒度断言行为，改成三段粒度反而会丢失覆盖。
+     * 能拆就顺手把三段同步好，拆不出来就只留 draft —— 让保存链路的归一去报错。
+     */
     fun updateAddressDraft(address: String) {
-        channel.mutate { it.copy(addressDraft = address, addressError = null) }
+        val parsed = ServerAddressRules.parse(address)
+        channel.mutate {
+            if (parsed == null) {
+                it.copy(addressDraft = address, addressError = null)
+            } else {
+                it.copy(
+                    addressDraft = address,
+                    addressScheme = parsed.scheme,
+                    addressHost = parsed.host,
+                    addressPort = parsed.port.ifEmpty { ServerAddressRules.PORT_DEFAULT },
+                    addressPath = parsed.path,
+                    addressError = null,
+                )
+            }
+        }
+    }
+
+    // 三段里任何一段变了都走这里：重算完整地址写进 addressDraft（存储与校验链路不用改）
+    fun updateAddressHost(host: String) = applyAddressParts(host = host)
+
+    fun updateAddressPort(port: String) = applyAddressParts(port = port)
+
+    // 点一下换协议：只改这一段，主机与端口原样保留
+    fun toggleAddressScheme() = applyAddressParts(
+        scheme = if (channel.state.addressScheme == ServerAddressRules.SCHEME_HTTPS) {
+            ServerAddressRules.SCHEME_HTTP
+        } else {
+            ServerAddressRules.SCHEME_HTTPS
+        },
+    )
+
+    private fun applyAddressParts(scheme: String? = null, host: String? = null, port: String? = null) {
+        channel.mutate { current ->
+            val nextScheme = scheme ?: current.addressScheme
+            val nextHost = host ?: current.addressHost
+            val nextPort = port ?: current.addressPort
+            current.copy(
+                addressScheme = nextScheme,
+                addressHost = nextHost,
+                addressPort = nextPort,
+                // 用户一动就丢弃旧地址里的子路径：那条路径正是"连不上"的原因，留着会一直被拒
+                addressPath = "",
+                addressDraft = ServerAddressRules.format(nextScheme, nextHost, nextPort, ""),
+                addressError = null,
+            )
+        }
     }
 
     /**
@@ -52,6 +118,16 @@ class SettingsController(
      */
     suspend fun testAddress() {
         val draft = channel.state.addressDraft
+        // 端口单独一框，所以先单独判它：把「端口填错」和「地址格式不对」分开说，用户才知道改哪个框
+        if (!ServerAddressRules.isPortValid(channel.state.addressPort)) {
+            channel.mutate {
+                it.copy(
+                    addressError = ServerAddressRules.MESSAGE_PORT_INVALID,
+                    testState = ConnectionTestState.Idle,
+                )
+            }
+            return
+        }
         val normalized = ServerAddressRules.normalize(draft)
         if (normalized == null) {
             channel.mutate {
@@ -82,6 +158,12 @@ class SettingsController(
      */
     suspend fun saveAddress() {
         val draft = channel.state.addressDraft
+        // 端口非法时归一也会通过（normalize 不判端口范围），所以这里必须先单独拦一次，
+        // 否则会把一个连不上的端口存进去，用户之后只能看到"离线"
+        if (!ServerAddressRules.isPortValid(channel.state.addressPort)) {
+            channel.mutate { it.copy(addressError = ServerAddressRules.MESSAGE_PORT_INVALID) }
+            return
+        }
         val normalized = ServerAddressRules.normalize(draft)
         if (normalized == null) {
             channel.mutate { it.copy(addressError = ServerAddressRules.errorMessageFor(draft)) }
