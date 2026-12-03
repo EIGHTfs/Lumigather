@@ -19,13 +19,16 @@ import com.eightfs.lumigather.data.AppUpdateClient
 import com.eightfs.lumigather.data.AppUpdatePlatform
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.CategoryView
+import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.ImageItem
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.MediaSrc
 import com.eightfs.lumigather.data.createAppUpdatePlatform
+import com.eightfs.lumigather.data.createDirMemoryStore
 import com.eightfs.lumigather.data.currentEpochMillis
 import ui.screens.createDefaultHttpTransport
 import ui.screens.download.ImageDownloader
+import ui.screens.settings.ServerAddressRules
 import ui.screens.settings.ServerAddressStore
 
 /** 测试连接的四种结局。Testing 与 Idle 分开，是为了让按钮能在进行中禁用并可读地显示"连接中"。 */
@@ -418,6 +421,8 @@ class HomeStateHolder(
     // "版本比较 / 哈希不匹配 / 签名不匹配 / 网络失败"这些现实中难以复现的分支
     private val appUpdateClientProvider: (() -> AppUpdateClient)? = null,
     private val appUpdatePlatformProvider: (() -> AppUpdatePlatform)? = null,
+    // 目录位置记忆：默认走真实 SharedPreferences；单测注入内存实现
+    private val dirMemoryStoreProvider: (() -> DirMemoryStore)? = null,
 ) : StateChannel {
 
     private val mutableState = mutableStateOf(HomeUiState())
@@ -445,6 +450,8 @@ class HomeStateHolder(
         onUnauthorized = ::handleUnauthorized,
         onAddressCommitted = ::handleAddressCommitted,
         onReloadRequired = { reloadAfterAddressChange() },
+        // 换服务器时清掉旧服务器的目录记忆（与浏览子状态机共用同一个 store）
+        dirMemoryStoreProvider = { dirMemoryStoreProvider?.invoke() ?: createDirMemoryStore() },
     )
 
     // 登录子状态机：登录态、token 恢复、冷却、401 清理、退出登录。
@@ -464,6 +471,12 @@ class HomeStateHolder(
         onNeedsBootstrap = { bootstrap() },
         onServerNeedsSetup = authController::applyServerNeedsSetup,
         onServerReady = settings::markAddressSaved,
+        // 目录位置记忆：读/写都只发生在浏览子状态机内部，UI 不需要任何回调
+        dirMemoryStoreProvider = { dirMemoryStoreProvider?.invoke() ?: createDirMemoryStore() },
+        // 多服务器隔离的 key：规范化后的 baseUrl（换地址即换 key，旧记忆自然不命中）
+        serverKeyProvider = {
+            runCatching { ServerAddressRules.normalize(addressStore.read()).orEmpty() }.getOrDefault("")
+        },
     )
 
     // 压缩包子状态机：扫描压缩包、打开包内图片、合成序列帧 GIF（全部走服务端）

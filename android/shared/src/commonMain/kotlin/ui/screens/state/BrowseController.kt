@@ -12,6 +12,7 @@
 package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiResult
+import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.DirPage
 import com.eightfs.lumigather.data.DEFAULT_COUNT_CONCURRENCY
 import com.eightfs.lumigather.data.DEFAULT_PAGE_SIZE
@@ -24,6 +25,10 @@ class BrowseController(
     private val onNeedsBootstrap: suspend () -> Unit,
     private val onServerNeedsSetup: (needsSetup: Boolean) -> Unit,
     private val onServerReady: () -> Unit,
+    // 目录位置记忆：读/写都只发生在这一层（UI 不需要任何回调）
+    private val dirMemoryStoreProvider: (() -> DirMemoryStore)? = null,
+    // 当前服务器的规范化 key：多服务器隔离用，由 facade 注入（它才有地址存储）
+    private val serverKeyProvider: () -> String = { "" },
 ) {
 
     /**
@@ -33,6 +38,14 @@ class BrowseController(
      * 把栈本身放进状态会让页面有能力"改栈"，那正是层级导航最容易出 bug 的地方（栈与显示不同步）。
      */
     private val pathStack: MutableList<String> = mutableListOf()
+
+    /**
+     * 记忆存储延迟解析：它要 Android Context，而状态机的构造时机可能早于上下文安装
+     * （单测环境也根本没有 Context）。拿不到就当"这台机器没有记忆"，导航照常。
+     */
+    private val dirMemory: DirMemoryStore? by lazy {
+        runCatching { dirMemoryStoreProvider?.invoke() }.getOrNull()
+    }
 
     /**
      * 主链路：服务端状态 → 分类列表 → 第一个分类的第一页 → 后台补各分类张数。
@@ -79,9 +92,55 @@ class BrowseController(
      * 那不是靠这里补一句 `filter = ...` 解决的，而是靠"不允许第二个地方写它"。
      */
     suspend fun loadCategory(categoryName: String) {
-        // 切分类 = 回到该分类根目录：栈必须清空，否则会带着上一个分类的层级
+        // 切分类先清栈：否则会带着上一个分类的层级
         pathStack.clear()
+        val restored = restorePathFromMemory(categoryName)
         loadCurrentDir(categoryName)
+        if (!restored) return
+
+        // 记忆的路径可能已被删/改名。回退上限 **1 级**：每级都要一次 /api/dir，
+        // 深路径逐级退会明显拖慢切分类，而"删掉最内层目录"已是最常见的失效形态。
+        if (!currentLayerHasContent() && pathStack.isNotEmpty()) {
+            pathStack.removeAt(pathStack.lastIndex)
+            loadCurrentDir(categoryName)
+        }
+        // 回退 1 级仍无内容 → 回分类根（并让下面的写入把 "" 记回去）
+        if (!currentLayerHasContent() && pathStack.isNotEmpty()) {
+            pathStack.clear()
+            loadCurrentDir(categoryName)
+        }
+    }
+
+    /**
+     * 用记忆里的路径预填目录栈；返回是否真的预填了。
+     *
+     * 返回 false 表示"这次是正常进分类"（没有记忆 / 记忆是根 / 读失败）——
+     * 那种情况下不该做失效回退，否则空分类会被反复重试。
+     */
+    private fun restorePathFromMemory(categoryName: String): Boolean {
+        val store = dirMemory ?: return false
+        val rootPath = channel.state.categories.firstOrNull { it.name == categoryName }?.rootPath.orEmpty()
+        if (rootPath.isEmpty()) return false
+        val remembered = runCatching { store.readLastPath(serverKeyProvider(), rootPath) }.getOrDefault("")
+        if (remembered.isBlank()) return false
+        pathStack.clear()
+        // 记忆值与 pathStack 用同一种写法（斜杠连接的段），不需要任何转换
+        pathStack.addAll(remembered.split("/").filter { segment -> segment.isNotBlank() })
+        return pathStack.isNotEmpty()
+    }
+
+    // 当前层有没有内容：有子目录/图片（dirEntries 已包含这两类）或扫到压缩包都算
+    private fun currentLayerHasContent(): Boolean {
+        val current = channel.state
+        return current.dirEntries.isNotEmpty() || current.archives.isNotEmpty()
+    }
+
+    // 把"当前停在分类根下的哪一层"记下来。按用户导航次数调用，不需要节流。
+    private fun persistPathToMemory(rootPath: String) {
+        val store = dirMemory ?: return
+        if (rootPath.isEmpty()) return
+        // 存储只是增强：写失败（磁盘满/权限）不能让导航崩，下次不记得位置是可接受的降级
+        runCatching { store.writeLastPath(serverKeyProvider(), rootPath, currentRelativePath()) }
     }
 
     /** 进入子文件夹（name 是目录名，层级由栈累积成相对路径）。 */
@@ -242,6 +301,9 @@ class BrowseController(
                         totalCount = result.value.images.size,
                     )
                 }
+                // 写入挂在"拿到 Ok 之后"：恢复失效回退时，这里记下的是**回退后的真实路径**；
+                // 若写在 loadCategory 之后，就会把失效路径又写回去（下次还是错的那层）
+                persistPathToMemory(rootPath)
             }
 
             is ApiResult.Err -> channel.mutate {

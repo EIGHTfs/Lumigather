@@ -68,6 +68,7 @@ android/shared/src/androidUnitTest/kotlin/data/MediaSrcTest.kt : paths/hardcoded
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/SettingsFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/ChangePasswordTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/sidebar/CategoryEditTest.kt : paths/hardcoded-absolute-path
+android/shared/src/androidUnitTest/kotlin/ui/screens/state/DirMemoryTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/download/DetailActionsTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/auth/AuthFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/favorites/FavoriteFlowTest.kt : paths/hardcoded-absolute-path
