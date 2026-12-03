@@ -128,6 +128,26 @@ class ServerAddressFormTest {
     }
 
     @Test
+    fun httpsSchemeShowsEnvironmentHint() {
+        val store = RecordingAddressStore("http://nas.local:8081")
+        val stateHolder = holder(store)
+        stateHolder.openSettings()
+
+        // http 时不提示：这句话只在"用户主动切到 https"时才需要看，常驻就是噪音
+        assertNull(stateHolder.state.addressSchemeHint)
+
+        stateHolder.toggleAddressScheme()
+
+        assertEquals(
+            ServerAddressRules.HINT_HTTPS_DEFAULT_OFF,
+            stateHolder.state.addressSchemeHint,
+            "切到 https 后要出现环境说明",
+        )
+        // 它只是说明，不能影响能不能存：用户可能真的配了 TLS，客户端无权替他判断
+        assertTrue(stateHolder.state.addressSaveEnabled, "有提示不代表不能保存")
+    }
+
+    @Test
     fun invalidPortBlocksSaving() = runBlocking {
         val store = RecordingAddressStore("http://nas.local:8081")
         val stateHolder = holder(store)
