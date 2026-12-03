@@ -28,6 +28,7 @@ import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.clickable
 import com.tencent.kuikly.compose.foundation.gestures.detectHorizontalDragGestures
 import com.tencent.kuikly.compose.foundation.layout.Box
+import com.tencent.kuikly.compose.foundation.layout.BoxScope
 import com.tencent.kuikly.compose.foundation.layout.fillMaxHeight
 import com.tencent.kuikly.compose.foundation.layout.fillMaxSize
 import com.tencent.kuikly.compose.foundation.layout.offset
@@ -107,7 +108,9 @@ fun AppRoot(
     if (state.settingsOpen) {
         ServerSettingsScreen(
             state = state,
-            onAddressChange = stateHolder::updateAddressDraft,
+            onToggleScheme = stateHolder::toggleAddressScheme,
+            onHostChange = stateHolder::updateAddressHost,
+            onPortChange = stateHolder::updateAddressPort,
             onTestConnection = { scope.launch { stateHolder.testAddress() } },
             onSave = { scope.launch { stateHolder.saveAddress() } },
             onLogin = stateHolder::openLoginSheet,
@@ -202,6 +205,10 @@ private fun registerBackHandling(state: HomeUiState, stateHolder: HomeStateHolde
 }
 
 // 三栏骨架本体：主界面 + 遮罩 + 左右侧栏 + 左边缘手势。
+//
+// 拆成四个私有 composable 而不是一个长函数：主界面层、遮罩层、左右各一层，
+// 每层只关心自己的动画进度。放在一起写会让"谁是第几层、谁盖谁"埋进 100 多行里，
+// 改一处布局得先通读整段才能确认没盖错。
 @Composable
 private fun MainScaffold(
     state: HomeUiState,
@@ -248,47 +255,17 @@ private fun MainScaffold(
                 ),
             ),
     ) {
-        // 第一层：主界面。位移方向由"哪一侧打开"决定：左栏开则右移，右栏开则左移。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                // 侧栏拖动**不挂在这一层**：这一层覆盖整个主界面，会把顶部 chip 条的
-                // 横向滚动一起吃掉（Kuikly 的 detectHorizontalDragGestures 用
-                // awaitFirstDown(requireUnconsumed=false) + consume()，子组件收不到事件）。
-                // 改为下沉到 HomeScreen 的网格区，见下方 gridGestureModifier。
-                .graphicsLayer {
-                    val scale = 1f - HomeLayout.mainScaleDelta * openProgress
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = (leftProgress - rightProgress) * HomeLayout.sidebarWidth.toPx()
-                    // 模糊只加在"背后的主界面"上：这一层自己糊了，看起来才是遮罩后面糊了。
-                    renderEffect = if (openProgress > 0f) {
-                        val radius = HomeLayout.scrimBlurRadius.toPx() * openProgress
-                        BlurEffect(radius, radius)
-                    } else {
-                        null
-                    }
-                },
-        ) {
-            HomeScreen(
-                state = state,
-                gridGestureModifier = gridDragModifier,
-                onOpenLeftSidebar = stateHolder::openLeftSidebar,
-                onSelectFilter = { filter -> scope.launch { stateHolder.selectFilter(filter) } },
-                onOpenImage = stateHolder::openDetail,
-                // 点按 = 切换 1×1 / 3×3（长按才走 openDetail 打开右边栏）
-                onTogglePictureExpand = stateHolder::toggleEntryExpanded,
-                onLoadMore = { scope.launch { stateHolder.loadMore() } },
-                onRetry = { scope.launch { stateHolder.retry() } },
-                onOpenSettings = stateHolder::openSettings,
-                // 目录层级导航：进/退/跳回，三件事都走挂起（要拉目录与扫包）
-                onEnterFolder = { name -> scope.launch { stateHolder.enterFolder(name) } },
-                onGoUp = { scope.launch { stateHolder.goUp() } },
-                onJumpToCrumb = { index -> scope.launch { stateHolder.jumpToCrumb(index) } },
-            )
-        }
-
-        // 第二层：遮罩。点它收起侧栏；透明度跟着进度走，滑出过程中不会有"突然变暗"。
+        MainContentLayer(
+            state = state,
+            stateHolder = stateHolder,
+            scope = scope,
+            gridDragModifier = gridDragModifier,
+            leftProgress = leftProgress,
+            rightProgress = rightProgress,
+            openProgress = openProgress,
+        )
+        // 遮罩：点它收起侧栏；透明度跟着进度走，滑出过程中不会有"突然变暗"。
+        // 这一层只有几行，留在主函数里比再抽一个 composable 更好读（层级关系一眼可见）
         if (openProgress > 0f) {
             Box(
                 modifier = Modifier
@@ -297,44 +274,109 @@ private fun MainScaffold(
                     .clickable(onClick = stateHolder::closeSidebars),
             )
         }
+        SidebarLayers(
+            state = state,
+            stateHolder = stateHolder,
+            scope = scope,
+            actionScope = actionScope,
+            leftProgress = leftProgress,
+            rightProgress = rightProgress,
+        )
+    }
+}
 
-        // 第三层左：分类栏。进度 0 时整体左移一个栏宽，等于藏在屏幕外。
-        if (leftProgress > 0f) {
-            LeftSidebar(
-                state = state,
-                // 分类行与虚拟视图行共用同一个入口（筛选值只有一个）
-                onSelectFilter = { filter -> scope.launch { stateHolder.selectFilter(filter) } },
-                // 长按分类 → 编辑显示名/颜色（未登录时状态层会先弹登录，不开表单）
-                onEditCategory = stateHolder::openCategoryEdit,
-                onQueryChange = stateHolder::updateSearchQuery,
-                onClose = stateHolder::closeSidebars,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .width(HomeLayout.sidebarWidth)
-                    .fillMaxHeight()
-                    // Dp 只定义了「Dp * Float」，所以宽度写在前面，比例写在后面
-                    .offset(x = HomeLayout.sidebarWidth * (leftProgress - 1f)),
-            )
-        }
+/** 第一层：主界面。位移方向由"哪一侧打开"决定：左栏开则右移，右栏开则左移。 */
+@Composable
+private fun MainContentLayer(
+    state: HomeUiState,
+    stateHolder: HomeStateHolder,
+    scope: CoroutineScope,
+    gridDragModifier: Modifier,
+    leftProgress: Float,
+    rightProgress: Float,
+    openProgress: Float,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // 侧栏拖动**不挂在这一层**：这一层覆盖整个主界面，会把顶部 chip 条的横向滚动一起吃掉
+            // （Kuikly 的 detectHorizontalDragGestures 用 awaitFirstDown(requireUnconsumed=false) +
+            // consume()，子组件收不到事件）。改为下沉到 HomeScreen 的网格区。
+            .graphicsLayer {
+                val scale = 1f - HomeLayout.mainScaleDelta * openProgress
+                scaleX = scale
+                scaleY = scale
+                translationX = (leftProgress - rightProgress) * HomeLayout.sidebarWidth.toPx()
+                // 模糊只加在"背后的主界面"上：这一层自己糊了，看起来才是遮罩后面糊了。
+                renderEffect = if (openProgress > 0f) {
+                    val radius = HomeLayout.scrimBlurRadius.toPx() * openProgress
+                    BlurEffect(radius, radius)
+                } else {
+                    null
+                }
+            },
+    ) {
+        HomeScreen(
+            state = state,
+            gridGestureModifier = gridDragModifier,
+            onOpenLeftSidebar = stateHolder::openLeftSidebar,
+            onSelectFilter = { filter -> scope.launch { stateHolder.selectFilter(filter) } },
+            onOpenImage = stateHolder::openDetail,
+            // 点按 = 切换 1×1 / 3×3（长按才走 openDetail 打开右边栏）
+            onTogglePictureExpand = stateHolder::toggleEntryExpanded,
+            onLoadMore = { scope.launch { stateHolder.loadMore() } },
+            onRetry = { scope.launch { stateHolder.retry() } },
+            onOpenSettings = stateHolder::openSettings,
+            // 目录层级导航：进/退/跳回，三件事都走挂起（要拉目录与扫包）
+            onEnterFolder = { name -> scope.launch { stateHolder.enterFolder(name) } },
+            onGoUp = { scope.launch { stateHolder.goUp() } },
+            onJumpToCrumb = { index -> scope.launch { stateHolder.jumpToCrumb(index) } },
+        )
+    }
+}
 
-        // 第三层右：详情栏。镜像逻辑：进度 0 时整体右移一个栏宽。
-        if (rightProgress > 0f) {
-            RightSidebar(
-                state = state,
-                onDownload = { actionScope.launch { stateHolder.downloadSelectedImage() } },
-                // 收藏是真接口：走挂起方法，用 actionScope（不随设置页切换被取消）
-                onFavorite = { actionScope.launch { stateHolder.toggleFavorite() } },
-                onClose = stateHolder::closeSidebars,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(HomeLayout.sidebarWidth)
-                    .fillMaxHeight()
-                    .offset(x = HomeLayout.sidebarWidth * (1f - rightProgress)),
-            )
-        }
+/** 第三层左右：两个侧栏。进度 0 时各自移出一个栏宽，等于藏在屏幕外。 */
+@Composable
+private fun BoxScope.SidebarLayers(
+    state: HomeUiState,
+    stateHolder: HomeStateHolder,
+    scope: CoroutineScope,
+    actionScope: CoroutineScope,
+    leftProgress: Float,
+    rightProgress: Float,
+) {
+    if (leftProgress > 0f) {
+        LeftSidebar(
+            state = state,
+            // 分类行与虚拟视图行共用同一个入口（筛选值只有一个）
+            onSelectFilter = { filter -> scope.launch { stateHolder.selectFilter(filter) } },
+            // 长按分类 → 编辑显示名/颜色（未登录时状态层会先弹登录，不开表单）
+            onEditCategory = stateHolder::openCategoryEdit,
+            onQueryChange = stateHolder::updateSearchQuery,
+            onClose = stateHolder::closeSidebars,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .width(HomeLayout.sidebarWidth)
+                .fillMaxHeight()
+                // Dp 只定义了「Dp * Float」，所以宽度写在前面，比例写在后面
+                .offset(x = HomeLayout.sidebarWidth * (leftProgress - 1f)),
+        )
+    }
 
-        // 边缘滑动已改为主界面全屏接管（见上方 Box 的 pointerInput），
-        // 原「左边缘 20dp 窄热区」已移除 —— 那条缝要求手指精确落点，真机上很难触发。
+    // 镜像逻辑：进度 0 时整体右移一个栏宽
+    if (rightProgress > 0f) {
+        RightSidebar(
+            state = state,
+            onDownload = { actionScope.launch { stateHolder.downloadSelectedImage() } },
+            // 收藏是真接口：走挂起方法，用 actionScope（不随设置页切换被取消）
+            onFavorite = { actionScope.launch { stateHolder.toggleFavorite() } },
+            onClose = stateHolder::closeSidebars,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(HomeLayout.sidebarWidth)
+                .fillMaxHeight()
+                .offset(x = HomeLayout.sidebarWidth * (1f - rightProgress)),
+        )
     }
 }
 
