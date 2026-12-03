@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.clickable
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
+import com.tencent.kuikly.compose.foundation.layout.aspectRatio
 import com.tencent.kuikly.compose.foundation.layout.Box
 import com.tencent.kuikly.compose.foundation.layout.Column
 import com.tencent.kuikly.compose.foundation.layout.Row
@@ -24,12 +25,10 @@ import com.tencent.kuikly.compose.foundation.layout.Spacer
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.padding
-import com.tencent.kuikly.compose.foundation.layout.size
 import com.tencent.kuikly.compose.foundation.layout.width
 import com.tencent.kuikly.compose.foundation.shape.CircleShape
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
 import com.tencent.kuikly.compose.foundation.text.BasicTextField
-import com.tencent.kuikly.compose.material3.ModalBottomSheet
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
@@ -39,6 +38,7 @@ import com.tencent.kuikly.compose.ui.text.TextStyle
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
 import theme.AppTheme
 import ui.blocks.colorFromHex
+import ui.components.AppBottomSheet
 import ui.components.AppPillButton
 import ui.components.PillSize
 import ui.components.PillVariant
@@ -61,8 +61,8 @@ private val PRESET_CATEGORY_COLORS = listOf(
     "#34d399",
 )
 
-// 色板每行几个：8 个色值刚好两行，不用滚动
-private const val SWATCHES_PER_ROW = 4
+// 色块间距 = 4 倍发丝线（4dp）：要一行铺满 8 个，间距只能取最紧的一档
+private const val SWATCH_GAP_RULE_MULTIPLIER = 4
 
 // 拖拽手柄：宽度取 spacingLg 的 1.5 倍（=36），高度取 4 倍发丝线（=4）
 private const val HANDLE_WIDTH_RATIO = 1.5f
@@ -90,10 +90,9 @@ fun CategoryEditSheet(
     val isSubmitting = state is CategoryEditUiState.Submitting
     val isDone = state is CategoryEditUiState.Done
 
-    ModalBottomSheet(
+    AppBottomSheet(
         visible = visible,
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             SheetDragHandle(onDismiss = onDismiss)
@@ -103,7 +102,8 @@ fun CategoryEditSheet(
                     .fillMaxWidth()
                     .padding(horizontal = metrics.spacingLg)
                     .padding(bottom = metrics.spacingLg),
-                verticalArrangement = Arrangement.spacedBy(metrics.spacingMd),
+                // 留白比内容型弹层更松：弹层从底边升起，标题/表单/按钮之间要能看出分段
+                verticalArrangement = Arrangement.spacedBy(metrics.spacingLg),
             ) {
                 // 标题 = 分类当前显示名：改名前先让用户确认在改哪一个
                 Text(
@@ -232,26 +232,30 @@ private fun ColorRow(selectedColor: String, enabled: Boolean, onColorSelect: (St
         verticalArrangement = Arrangement.spacedBy(metrics.spacingXs),
     ) {
         Text(text = "颜色", color = colors.textFaint, fontSize = metrics.fontSubtitle)
-        PRESET_CATEGORY_COLORS.chunked(SWATCHES_PER_ROW).forEach { rowColors ->
-            Row(horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm)) {
-                rowColors.forEach { hex ->
-                    val isSelected = hex.equals(selectedColor, ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .size(metrics.spacingLg)
-                            .clip(CircleShape)
-                            .background(colorFromHex(hex, colors.textFaint))
-                            .then(if (enabled) Modifier.clickable { onColorSelect(hex) } else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        // 选中打勾：色块上没有文字，勾是唯一能表达"当前用的是这个"的标记
-                        if (isSelected) {
-                            Text(
-                                text = GLYPH_CHECKED,
-                                color = colors.surface,
-                                fontSize = metrics.fontCaption,
-                            )
-                        }
+        // 一行铺满：8 个色块按可用宽度均分（weight + 等比高度），单块比固定小方块明显更大更好点。
+        // 间距用 4 倍发丝线（比最小间距档更紧）：间距一大，每块就被压到 30dp 以下。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(metrics.thicknessRule * SWATCH_GAP_RULE_MULTIPLIER),
+        ) {
+            PRESET_CATEGORY_COLORS.forEach { colorHex ->
+                val isSelected = colorHex.equals(selectedColor, ignoreCase = true)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(1f)
+                        .clip(CircleShape)
+                        .background(colorFromHex(colorHex, colors.textFaint))
+                        .then(if (enabled) Modifier.clickable { onColorSelect(colorHex) } else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // 选中打勾：色块上没有文字，勾是唯一能表达"当前用的是这个"的标记
+                    if (isSelected) {
+                        Text(
+                            text = GLYPH_CHECKED,
+                            color = colors.surface,
+                            fontSize = metrics.fontCaption,
+                        )
                     }
                 }
             }

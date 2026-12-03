@@ -27,7 +27,6 @@ import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
 import com.tencent.kuikly.compose.foundation.text.BasicTextField
-import com.tencent.kuikly.compose.material3.ModalBottomSheet
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
@@ -35,6 +34,7 @@ import com.tencent.kuikly.compose.ui.graphics.SolidColor
 import com.tencent.kuikly.compose.ui.text.TextStyle
 import com.tencent.kuikly.compose.ui.text.input.PasswordVisualTransformation
 import theme.AppTheme
+import ui.components.AppBottomSheet
 import ui.components.AppPillButton
 import ui.components.PillSize
 import ui.components.PillVariant
@@ -62,10 +62,9 @@ fun ChangePasswordSheet(
     val metrics = AppTheme.metrics
     val isSubmitting = state is ChangePasswordUiState.Submitting
 
-    ModalBottomSheet(
+    AppBottomSheet(
         visible = visible,
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
     ) {
         Column(
             modifier = Modifier

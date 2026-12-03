@@ -96,6 +96,10 @@ internal object RawRadius {
     val control: Dp = 10.dp
     val card: Dp = 16.dp
     val panel: Dp = 20.dp
+
+    // 底部弹层：比面板再大一级。弹层是从屏幕底边整幅升起的浮层，
+    // 顶角用面板的 20 会看着像"贴底的普通卡片"，撑不起它的层级
+    val sheet: Dp = 28.dp
     val pill: Dp = 999.dp
 }
 
