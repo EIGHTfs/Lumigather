@@ -32,10 +32,12 @@ import com.tencent.kuikly.compose.foundation.text.BasicTextField
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
+import com.tencent.kuikly.compose.ui.unit.Dp
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.ui.graphics.SolidColor
 import com.tencent.kuikly.compose.ui.text.TextStyle
 import theme.AppTheme
+import theme.Metrics
 import ui.components.AppCard
 import ui.components.AppIconButton
 import ui.components.AppPillButton
@@ -177,7 +179,9 @@ private fun SettingsHeader(canClose: Boolean, onClose: () -> Unit) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = "连接服务器", color = colors.textPrimary, fontSize = metrics.fontDisplay)
-            Spacer(modifier = Modifier.height(metrics.spacingXs))
+            // 标题→说明单独给一档（spacingSm），不跟卡片间距（spacingMd）共用：
+            // 说明文字在当前宽度下会折成两行，8dp 时第二行会顶到标题下缘，看起来像标题的续行。
+            Spacer(modifier = Modifier.height(metrics.spacingSm))
             Text(
                 text = "填拾光集服务端在局域网里的地址，填完可以先测试再保存",
                 color = colors.textFaint,
@@ -240,12 +244,12 @@ private fun AddressField(
                 onValueChange = onHostChange,
                 modifier = Modifier.weight(1f),
             )
-            // 端口固定宽度：5 位数字，再宽就是浪费主机名的位置
+            // 端口固定宽度：按「5 位数字 + 两侧内边距 + 光标余量」算出来，再宽就是挤占主机名
             AddressSegment(
                 value = port,
                 placeholder = ServerAddressRules.PORT_DEFAULT,
                 onValueChange = onPortChange,
-                modifier = Modifier.width(metrics.spacingLg * PORT_FIELD_WIDTH_RATIO),
+                modifier = Modifier.width(portFieldWidth(metrics)),
                 numeric = true,
             )
         }
@@ -309,6 +313,13 @@ private fun ConnectionStatusCard(state: HomeUiState) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
+    // 空闲态只是"引导话术"，不是连接结果：卡片底 + 圆点会给它功能块的重量，看着像能点的区块。
+    // 改成左侧一道发丝竖线 + 弱色文字，明确"这是一句提示"；三种结果态仍留在卡片里（它们是要看结论的）。
+    if (state.testState is ConnectionTestState.Idle) {
+        ConnectionIdleHint(text = IDLE_MESSAGE)
+        return
+    }
+
     val (dotColor, message) = when (val testState = state.testState) {
         ConnectionTestState.Idle -> colors.textGhost to IDLE_MESSAGE
         ConnectionTestState.Testing -> colors.primary to TESTING_MESSAGE
@@ -327,6 +338,33 @@ private fun ConnectionStatusCard(state: HomeUiState) {
             Spacer(modifier = Modifier.width(metrics.spacingSm))
             Text(text = message, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
         }
+    }
+}
+
+/**
+ * 空闲态提示：左侧发丝竖线 + 弱色文字，没有任何底色。
+ *
+ * 竖线高度取一档间距（16dp，正好是一行 13sp 文字的高度）：提示通常只有一行，
+ * 线跟着文字走就够；用固定高度而不是撑满行高，是为了将来文案折成两行时线不会变成一根长条。
+ */
+@Composable
+private fun ConnectionIdleHint(text: String) {
+    val colors = AppTheme.colors
+    val metrics = AppTheme.metrics
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = metrics.spacingXs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(metrics.thicknessRule)
+                .height(metrics.spacingMd)
+                .clip(RoundedCornerShape(metrics.radiusPill))
+                .background(colors.rule),
+        )
+        Spacer(modifier = Modifier.width(metrics.spacingSm))
+        Text(text = text, color = colors.textFaint, fontSize = metrics.fontSubtitle)
     }
 }
 
@@ -353,8 +391,16 @@ private const val SCHEME_SUFFIX = "://"
 // 主机框占位提示：把常见的两种形态都举出来（IP 与域名）
 private const val HOST_PLACEHOLDER = "10.0.0.2 或 nas.local"
 
-// 端口框宽度 = spacingLg 的 2 倍（48dp）：够显示 5 位数字且不挤占主机名的宽度
-private const val PORT_FIELD_WIDTH_RATIO = 2f
+// 端口框宽度：按「5 位数字 + 两侧内边距 + 光标余量」算，而不是按"差不多"估。
+// 上一版取 spacingLg × 2 = 48dp，扣掉两侧各 spacingMd(16dp) 的内边距后，正文区只剩 16dp ≈ 2 位数字，
+// 默认值 8081 被裁得看不出前两位，看图的人把它读成了 308 —— 宽度不足会直接导致读错数值，不是好不好看。
+// 算式：5 位数字在 13sp 下约 38dp + 两侧内边距 32dp + 光标手柄外溢约 6dp ≈ 76dp；
+// 取 spacingLg × 3 + spacingSm = 84dp，留 8dp 余量：容得下 5 位，也不至于把主机名挤没。
+internal fun portFieldWidth(metrics: Metrics): Dp =
+    metrics.spacingLg * PORT_FIELD_WIDTH_UNITS + metrics.spacingSm
+
+// 3 档大间距：见上面算式，84dp 是"5 位数字够用 + 余量"能凑出的最紧一档
+private const val PORT_FIELD_WIDTH_UNITS = 3f
 private const val TESTING_MESSAGE = "正在连接服务器…"
 
 /**

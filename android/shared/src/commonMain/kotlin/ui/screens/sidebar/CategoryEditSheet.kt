@@ -33,10 +33,13 @@ import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
+import com.tencent.kuikly.compose.ui.graphics.Color
 import com.tencent.kuikly.compose.ui.graphics.SolidColor
 import com.tencent.kuikly.compose.ui.text.TextStyle
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
+import kotlin.math.pow
 import theme.AppTheme
+import theme.Colors
 import ui.blocks.colorFromHex
 import ui.components.AppBottomSheet
 import ui.components.AppPillButton
@@ -249,11 +252,13 @@ private fun ColorRow(selectedColor: String, enabled: Boolean, onColorSelect: (St
                         .then(if (enabled) Modifier.clickable { onColorSelect(colorHex) } else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // 选中打勾：色块上没有文字，勾是唯一能表达"当前用的是这个"的标记
+                    // 选中打勾：色块上没有文字，勾是唯一能表达"当前用的是这个"的标记。
+                    // 勾色按色块亮度选（浅块用主文字色、深块用表面色）：固定用表面色时，
+                    // 黄/绿这类浅块上的勾几乎看不见。
                     if (isSelected) {
                         Text(
                             text = GLYPH_CHECKED,
-                            color = colors.surface,
+                            color = checkGlyphColorFor(colorHex, colors),
                             fontSize = metrics.fontCaption,
                         )
                     }
@@ -265,3 +270,84 @@ private fun ColorRow(selectedColor: String, enabled: Boolean, onColorSelect: (St
 
 // 选中标记：不引图标库，用字符
 private const val GLYPH_CHECKED = "✓"
+
+/**
+ * 勾色：在主题的两个极端色里选与色块对比更高的那个 —— 主文字色（深）或表面色（近白）。
+ *
+ * 为什么不用一个固定阈值判断"浅色块/深色块"：真正的判据是"哪个颜色看得更清"，
+ * 而这取决于色块与两个候选色各自的对比度。直接把两个对比度算出来比大小，
+ * 既不需要为不同的色板调阈值，也能自动适配主题换色（颜色都从 theme 取，不重复写色值）。
+ *
+ * 色串不合法时退回主文字色：宁可勾偏深，也不要出现一个看不见的勾。
+ */
+internal fun checkGlyphColorFor(hexColor: String, colors: Colors): Color {
+    val swatchLuminance = relativeLuminanceOf(hexColor) ?: return colors.textPrimary
+    val inkContrast = contrastRatio(swatchLuminance, relativeLuminanceOfColor(colors.textPrimary))
+    val surfaceContrast = contrastRatio(swatchLuminance, relativeLuminanceOfColor(colors.surface))
+    return if (inkContrast >= surfaceContrast) colors.textPrimary else colors.surface
+}
+
+/** 十六进制色串的相对亮度（WCAG 定义）；格式不对返回 null 交给调用方兜底 */
+internal fun relativeLuminanceOf(hexColor: String): Double? {
+    // 只取末尾 6 位：既接受 `rrggbb` 也接受带井号的写法，省掉对前缀字符的显式处理
+    val cleaned = hexColor.trim().takeLast(HEX_RGB_LENGTH)
+    if (cleaned.length != HEX_RGB_LENGTH) return null
+
+    val red = cleaned.substring(0, HEX_CHANNEL_LENGTH).toIntOrNull(HEX_RADIX) ?: return null
+    val green = cleaned.substring(HEX_CHANNEL_LENGTH, HEX_CHANNEL_LENGTH * 2).toIntOrNull(HEX_RADIX) ?: return null
+    val blue = cleaned.substring(HEX_CHANNEL_LENGTH * 2, HEX_CHANNEL_LENGTH * 3).toIntOrNull(HEX_RADIX) ?: return null
+
+    return relativeLuminanceOfChannels(
+        red = red / MAX_CHANNEL_VALUE,
+        green = green / MAX_CHANNEL_VALUE,
+        blue = blue / MAX_CHANNEL_VALUE,
+    )
+}
+
+/** 主题色转相对亮度：Compose 的通道分量已是 0..1 的 sRGB，直接线性化 */
+private fun relativeLuminanceOfColor(color: Color): Double = relativeLuminanceOfChannels(
+    red = color.red.toDouble(),
+    green = color.green.toDouble(),
+    blue = color.blue.toDouble(),
+)
+
+/** 相对亮度 = 线性化后的三通道加权和（权重取人眼敏感度） */
+private fun relativeLuminanceOfChannels(red: Double, green: Double, blue: Double): Double =
+    LUMA_WEIGHT_RED * linearize(red) +
+        LUMA_WEIGHT_GREEN * linearize(green) +
+        LUMA_WEIGHT_BLUE * linearize(blue)
+
+/** sRGB 传输函数反解：低亮段接近线性，其余走幂函数 */
+private fun linearize(channel: Double): Double =
+    if (channel <= SRGB_LINEAR_LIMIT) {
+        channel / SRGB_LINEAR_DIVISOR
+    } else {
+        ((channel + SRGB_GAMMA_OFFSET) / SRGB_GAMMA_SCALE).pow(SRGB_GAMMA_EXPONENT)
+    }
+
+/** 对比度 = (较亮 + 0.05) / (较暗 + 0.05)，与 WCAG 的对比度定义一致 */
+private fun contrastRatio(luminanceA: Double, luminanceB: Double): Double {
+    val lighter = maxOf(luminanceA, luminanceB)
+    val darker = minOf(luminanceA, luminanceB)
+    return (lighter + CONTRAST_BIAS) / (darker + CONTRAST_BIAS)
+}
+
+private const val HEX_RGB_LENGTH = 6
+private const val HEX_CHANNEL_LENGTH = 2
+private const val HEX_RADIX = 16
+private const val MAX_CHANNEL_VALUE = 255.0
+
+// 相对亮度权重（WCAG 2.x）：绿权重最高，蓝最低
+private const val LUMA_WEIGHT_RED = 0.2126
+private const val LUMA_WEIGHT_GREEN = 0.7152
+private const val LUMA_WEIGHT_BLUE = 0.0722
+
+// sRGB 传输函数参数
+private const val SRGB_LINEAR_LIMIT = 0.03928
+private const val SRGB_LINEAR_DIVISOR = 12.92
+private const val SRGB_GAMMA_OFFSET = 0.055
+private const val SRGB_GAMMA_SCALE = 1.055
+private const val SRGB_GAMMA_EXPONENT = 2.4
+
+// 对比度公式的常数项，避免亮度接近 0 时除零
+private const val CONTRAST_BIAS = 0.05
