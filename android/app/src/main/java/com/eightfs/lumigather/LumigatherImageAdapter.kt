@@ -14,6 +14,7 @@ package com.eightfs.lumigather
 import android.content.Context
 import com.eightfs.lumigather.data.ImageCachePolicy
 import com.eightfs.lumigather.data.ImageDiskCache
+import com.eightfs.lumigather.data.ImageFetcher
 import ui.screens.settings.SETTINGS_PREFERENCES_NAME
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -31,16 +32,13 @@ import com.tencent.kuikly.core.render.android.adapter.HRImageLoadOption
 import com.tencent.kuikly.core.render.android.adapter.IKRImageAdapter
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
 import java.nio.ByteBuffer
-import java.net.URL
 import java.util.concurrent.Executors
 
 // 下载并发数：网格一屏 9~12 格，4 个并发既能让首屏较快铺满，又不会把 NAS 的带宽与磁盘压满。
 private const val DOWNLOAD_THREAD_COUNT = 4
 
 // 连接/读超时：局域网内正常 1 秒内连通；大图几 MB，读取给到 20 秒。
-private const val CONNECT_TIMEOUT_MS = 10_000
 private const val READ_TIMEOUT_MS = 20_000
 
 // 内存缓存占可用堆的比例。图片网格最容易吃内存，1/8 是 Android 官方推荐量级。
@@ -62,13 +60,8 @@ private const val SCHEME_FILE_PREFIX = "file://"
 private const val GIF_CONTENT_TYPE_PREFIX = "image/gif"
 private const val GIF_EXTENSION = ".gif"
 private const val BASE64_PAYLOAD_SEPARATOR = ","
-private val HTTP_OK_RANGE = 200..299
 
 // 条件请求与"资源已不存在"的状态码
-private const val HEADER_IF_NONE_MATCH = "If-None-Match"
-private const val HEADER_ETAG = "ETag"
-private const val HTTP_FORBIDDEN = 403
-private const val HTTP_NOT_FOUND = 404
 
 // 缓存上限的存储键（MB）。界面上暂时没有入口，将来加设置项时读同一个键。
 private const val KEY_IMAGE_CACHE_LIMIT_MB = "image_cache_limit_mb"
@@ -93,6 +86,10 @@ class LumigatherImageAdapter(
         cacheDir = File(context.cacheDir, IMAGE_CACHE_DIRECTORY),
         limitMbProvider = { readCacheLimitMb() },
     )
+
+    // 取字节（条件请求 + 缓存协商）抽在 ImageFetcher 里，那边能用本地 HTTP 服务器单测；
+    // 这个适配器只剩"解码 + 内存缓存 + Drawable 包装"。
+    private val imageFetcher = ImageFetcher(diskCache = diskCache)
 
     // 键是「地址 + 目标尺寸」：同一张图在缩略图与大图两种尺寸下是不同的位图，不能共用键。
     private val memoryCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(cacheSizeBytes()) {
@@ -197,59 +194,11 @@ class LumigatherImageAdapter(
     // 一次下载的结果：字节 + 是否动图
     private class DownloadedPayload(val bytes: ByteArray, val isGif: Boolean)
 
-    /**
-     * 取图：先看 L2 缓存，再发**条件请求**。
-     *
-     * 为什么不直接用 Cache-Control: max-age —— 那会让客户端一小时内完全不发请求，
-     * 服务端换了图也看不到。这里每次都问一次"变了没"：没变就 304（零字节），代价极小。
-     *
-     * 四种结局：
-     * - 304（且确实带了 ETag）→ 用磁盘字节，动图判定从 meta 里的 contentType 读
-     * - 2xx → 用新字节，顺手存盘（带响应 ETag 与 contentType）
-     * - 404/403 → 文件已经没了，删掉本地缓存并显示占位（留着只会一直显示旧图）
-     * - 其它/网络异常 → 有缓存就用旧字节（比空白好），没有才返回 null
-     */
+    // 取图：HTTP + 缓存协商都在 ImageFetcher 里（那边有本地服务器单测覆盖）。
+    // 这里只把 contentType 交给 isGifImage —— 判动图是展示层的判断，不属于取字节的职责。
     private fun download(url: String): DownloadedPayload? {
-        val cached = diskCache.get(url)
-        val connection = runCatching { URL(url).openConnection() as HttpURLConnection }.getOrNull()
-            ?: return cached?.toPayload(url)
-
-        return try {
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
-            connection.requestMethod = "GET"
-            connection.instanceFollowRedirects = true
-            if (cached != null && cached.etag.isNotBlank()) {
-                connection.setRequestProperty(HEADER_IF_NONE_MATCH, cached.etag)
-            }
-
-            val responseCode = connection.responseCode
-            when {
-                ImageCachePolicy.isFresh(responseCode, etagMatches = cached != null) ->
-                    cached?.toPayload(url)
-
-                responseCode in HTTP_OK_RANGE -> {
-                    val contentType = connection.contentType.orEmpty()
-                    val bytes = connection.inputStream.use { stream -> stream.readBytes() }
-                    val etag = connection.getHeaderField(HEADER_ETAG).orEmpty()
-                    // 存盘失败不影响这次显示：缓存是增强
-                    diskCache.put(url = url, bytes = bytes, etag = etag, contentType = contentType)
-                    DownloadedPayload(bytes = bytes, isGif = isGifImage(url, contentType))
-                }
-
-                responseCode == HTTP_FORBIDDEN || responseCode == HTTP_NOT_FOUND -> {
-                    diskCache.delete(url)
-                    null
-                }
-
-                else -> cached?.toPayload(url)
-            }
-        } catch (failure: Exception) {
-            // 单张图失败是常态（文件被删、临时断网）。有缓存就用旧字节，没有才让格子显示占位。
-            cached?.toPayload(url)
-        } finally {
-            connection.disconnect()
-        }
+        val fetched = imageFetcher.fetch(url) ?: return null
+        return DownloadedPayload(bytes = fetched.bytes, isGif = isGifImage(url, fetched.contentType))
     }
 
     // 缓存命中 → 交给解码层。动图判定必须用 meta 里的 contentType：
