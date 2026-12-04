@@ -115,10 +115,10 @@ class ArchiveGifUrlTest {
         assertEquals(1, seqEntries.size, "有 gifUrl 的包应只产出一个条目，实际：${stateHolder.pictures().map { it.item.name }}")
         // name 用包名，让用户看出这是"某个包合成出来的动图"
         assertEquals("seq.zip", seqEntries.single().item.name)
-        // absoluteUrl 必须是 gifUrl 拼上基址后的绝对地址（客户端只做拼接，不做改写）
+        // loadableUrl 必须是 gifUrl 拼上基址后的绝对地址（客户端只做拼接，不做改写）
         assertEquals(
             "http://server.test" + SEQ_ZIP_GIF_URL,
-            seqEntries.single().item.absoluteUrl,
+            seqEntries.single().item.url.loadableUrl,
         )
     }
 

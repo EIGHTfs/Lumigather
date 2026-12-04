@@ -70,7 +70,7 @@ data class SiteConfig(
  *
  * [relativeUrl] 是后端 url 字段的原始值，形如 "/api/media?file=%2F..."，是**相对路径且已做过
  * URL 编码**。所以：拼绝对地址只能在 baseUrl 前面补，绝不能重新编码 file 参数（会变双重编码）。
- * [absoluteUrl] 由仓库层填好后交给 UI，UI 不必也不应该自己拼。
+ * [url] 由仓库层填好后交给 UI（它带着"这张图从哪来"的信息），UI 不必也不应该自己拼地址。
  */
 data class ImageItem(
     val name: String = "",
@@ -78,7 +78,9 @@ data class ImageItem(
     val relativeUrl: String = "",
     val sizeText: String = "",
     val modifiedIso: String = "",
-    val absoluteUrl: String = ""
+    // 图片身份：服务端文件 / 压缩包内图 / 本机图。默认值让"只填了几个字段"的构造点仍能编译，
+    // 但真实数据一定走仓库层或状态层，那里的构造会给出明确的来源类型。
+    val url: ImageRef = ImageRef.File(""),
 ) {
     // 详情页"格式"一行要展示的扩展名，例如 "loading-logo.f0c3ebe.png" -> "PNG"。
     // 没有扩展名时回退成空串，让 UI 自己决定是否隐藏该行。

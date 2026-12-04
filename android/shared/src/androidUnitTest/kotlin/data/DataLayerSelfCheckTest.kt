@@ -95,23 +95,23 @@ class DataLayerSelfCheckTest {
         val firstImage = firstPage.images.firstOrNull()
             ?: throw AssertionError("${firstCategory.name} 第一页没有图片，无法验证媒体地址")
         println("第一张图    : ${firstImage.name} (${firstImage.sizeText}, ${firstImage.extensionText}, ${firstImage.modifiedDateText})")
-        println("媒体地址    : ${firstImage.absoluteUrl}")
+        println("媒体地址    : ${firstImage.url.loadableUrl}")
 
         // 相对地址必须被拼成绝对地址；没拼的话这里会看到 /api/media 开头。
         assertTrue(
-            firstImage.absoluteUrl.startsWith(baseUrl),
-            "媒体地址没有拼上 baseUrl：${firstImage.absoluteUrl}"
+            firstImage.url.loadableUrl.startsWith(baseUrl),
+            "媒体地址没有拼上 baseUrl：${firstImage.url.loadableUrl}"
         )
         // 二次编码会让 %2F 变成 %252F，服务端直接 404。
         assertTrue(
-            !firstImage.absoluteUrl.contains("%252F"),
-            "媒体地址出现二次编码：${firstImage.absoluteUrl}"
+            !firstImage.url.loadableUrl.contains("%252F"),
+            "媒体地址出现二次编码：${firstImage.url.loadableUrl}"
         )
 
         // 第五步：真去取一次这张图，验证 200 + image/*（对齐验收第 3 条，不靠肉眼）。
         // 单独建一个传输层：媒体地址不在 /api 接口表里，不该为它往 ApiClient 上加口子。
         val mediaResponse = OkHttpHttpTransport().get(
-            firstImage.absoluteUrl, emptyMap(), DEFAULT_REQUEST_TIMEOUT_MS
+            firstImage.url.loadableUrl, emptyMap(), DEFAULT_REQUEST_TIMEOUT_MS
         )
         println("媒体响应    : HTTP ${mediaResponse.statusCode}, Content-Type=${mediaResponse.contentType}")
         assertEquals(HTTP_STATUS_OK, mediaResponse.statusCode, "媒体地址取图失败")

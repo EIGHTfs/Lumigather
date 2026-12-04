@@ -347,7 +347,7 @@ class RepositoryTest {
         val page = (repository.loadPage("$SAMPLE_ROOT_PATH", offset = 0) as ApiResult.Ok).value
         val image = page.images.single()
         // UI 拿到的必须是可直接加载的绝对地址，且不能是双重编码。
-        assertEquals("$SAMPLE_BASE_URL/api/media?file=%2Froot%2Fhonkai%2Fa.png", image.absoluteUrl)
+        assertEquals("$SAMPLE_BASE_URL/api/media?file=%2Froot%2Fhonkai%2Fa.png", image.url.loadableUrl)
         assertEquals("PNG", image.extensionText)
         assertEquals("2023-08-18", image.modifiedDateText)
     }

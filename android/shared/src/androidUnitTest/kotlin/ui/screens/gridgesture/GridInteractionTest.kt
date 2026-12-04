@@ -109,7 +109,7 @@ private fun HomeStateHolder.pictures(): List<GridEntry.Picture> =
     state.gridEntries.filterIsInstance<GridEntry.Picture>()
 
 private fun HomeStateHolder.keyOf(name: String): String =
-    pictures().first { it.item.name == name }.item.absoluteUrl
+    pictures().first { it.item.name == name }.item.url.loadableUrl
 
 class GridInteractionTest {
 

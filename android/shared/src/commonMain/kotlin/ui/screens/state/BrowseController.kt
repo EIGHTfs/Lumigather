@@ -322,7 +322,7 @@ class BrowseController(
                 // 否则会留下一张"看不见的图"仍在放大集合里，界面表现为下次进目录莫名放大
                 val expandedKey = channel.state.expandedEntryKey
                 val stillPresent = expandedKey != null && entries.any { entry ->
-                    entry is GridEntry.Picture && entry.item.absoluteUrl == expandedKey
+                    entry is GridEntry.Picture && entry.item.url.key == expandedKey
                 }
                 channel.mutate {
                     it.copy(

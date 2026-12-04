@@ -14,6 +14,7 @@ import com.eightfs.lumigather.data.ApiError
 import com.eightfs.lumigather.data.ApiResult
 import com.eightfs.lumigather.data.FavoriteEntry
 import com.eightfs.lumigather.data.FavoriteRequest
+import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.MediaSrc
 import com.eightfs.lumigather.data.UploadedEntry
@@ -148,7 +149,7 @@ class FavoriteController(
         // 不去重的话网格里会出现两张一模一样的图、计数也会虚高。
         val uniqueEntries = entries.distinctBy { it.src }
         val images = uniqueEntries.map { entry ->
-            entry.toImageItem(activeRepository.resolveMediaUrl(entry.src))
+            entry.toImageItem(ImageRef.File(activeRepository.resolveMediaUrl(entry.src)))
         }
         channel.mutate {
             it.copy(
@@ -181,7 +182,7 @@ class FavoriteController(
     private fun applyGuest(entries: List<UploadedEntry>, activeRepository: LumigatherRepository) {
         val images = entries.map { entry ->
             // 上传项的 url 与 src 都是相对地址（/uploads/xxx）；优先用 url（服务端明确给的可加载地址）
-            entry.toImageItem(activeRepository.resolveMediaUrl(entry.url.ifBlank { entry.src }))
+            entry.toImageItem(ImageRef.File(activeRepository.resolveMediaUrl(entry.url.ifBlank { entry.src })))
         }
         channel.mutate { it.copy(guestImages = images, guestLoading = false) }
     }

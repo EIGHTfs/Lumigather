@@ -157,7 +157,7 @@ class ArchiveFlowTest {
             "网格里不该有非图片条目（这个目录没有子目录）",
         )
         // 包内图的 URL 必须是 /api/zip/img 且带 path/file 两个参数
-        val url = pictures.first().item.absoluteUrl
+        val url = pictures.first().item.url.loadableUrl
         assertTrue(url.contains("/api/zip/img"), "实际：$url")
         assertTrue(
             url.contains("path=" + UrlBuilder.percentEncode("$SAMPLE_ROOT_PATH/pack-0.zip")),

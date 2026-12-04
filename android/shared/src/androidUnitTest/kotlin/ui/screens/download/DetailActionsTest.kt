@@ -8,6 +8,7 @@
 
 package ui.screens.download
 
+import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.ApiClient
 import com.eightfs.lumigather.data.HttpRawResponse
 import com.eightfs.lumigather.data.HttpTransport
@@ -61,7 +62,7 @@ private val sampleImage = ImageItem(
     relativeUrl = "/api/media?file=%2Froot%2Fa%2FBroyna.webp",
     sizeText = "137.2 KB",
     modifiedIso = "2024-04-21T10:00:00Z",
-    absoluteUrl = "$SAMPLE_BASE_URL/api/media?file=%2Froot%2Fa%2FBroyna.webp",
+    url = ImageRef.File("$SAMPLE_BASE_URL/api/media?file=%2Froot%2Fa%2FBroyna.webp"),
 )
 
 private fun holderWith(downloader: ImageDownloader): HomeStateHolder =
@@ -102,7 +103,7 @@ class DetailActionsTest {
         assertTrue(state is DownloadUiState.Done, "成功应落到 Done，实际 $state")
         assertEquals("已保存到相册", (state as DownloadUiState.Done).message)
         // 传给下载器的必须是已物化的绝对地址，而不是相对路径
-        assertEquals(listOf(sampleImage.absoluteUrl), downloader.requestedUrls)
+        assertEquals(listOf(sampleImage.url.loadableUrl), downloader.requestedUrls)
     }
 
     @Test
@@ -157,7 +158,7 @@ class DetailActionsTest {
         holder.downloadSelectedImage()
 
         // 换一张图：上一张的"已保存到相册"不能跟着显示到新图上
-        holder.openDetail(sampleImage.copy(name = "other.png", absoluteUrl = "$SAMPLE_BASE_URL/api/media?file=other"))
+        holder.openDetail(sampleImage.copy(name = "other.png", url = ImageRef.File("$SAMPLE_BASE_URL/api/media?file=other")))
 
         assertEquals(DownloadUiState.Idle, holder.state.downloadState)
         assertNull(holder.state.actionHint)

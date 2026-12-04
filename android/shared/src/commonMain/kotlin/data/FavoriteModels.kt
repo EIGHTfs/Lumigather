@@ -54,25 +54,25 @@ data class FavoriteMutation(
 /**
  * 收藏条目 → 网格/详情栏能直接用的图片模型。
  *
- * [absoluteUrl] 由调用方传入（拼接规则在 ApiClient，数据层不持有 baseUrl）：
- * 这样 UI 拿到的就是"可直接加载"的地址，不必自己拼 —— 与图片列表的契约保持一致。
+ * [url] 由调用方传入（拼接规则在 ApiClient，数据层不持有 baseUrl）：
+ * 这样 UI 拿到的就是"可直接加载"的引用，不必自己拼 —— 与图片列表的契约保持一致。
  * 收藏没有"修改时间"（只有 addedAt 时间戳），所以 modifiedIso 留空，详情页会显示占位符。
  */
-fun FavoriteEntry.toImageItem(absoluteUrl: String): ImageItem = ImageItem(
+fun FavoriteEntry.toImageItem(ref: ImageRef): ImageItem = ImageItem(
     name = name.ifBlank { title },
     path = if (dir.isBlank()) name else "$dir/$name",
     relativeUrl = src,
     sizeText = size,
     modifiedIso = "",
-    absoluteUrl = absoluteUrl,
+    url = ref,
 )
 
 /** 游客上传条目 → 图片模型。上传项的 url 本身就是可加载的相对地址（`/uploads/xxx`）。 */
-fun UploadedEntry.toImageItem(absoluteUrl: String): ImageItem = ImageItem(
+fun UploadedEntry.toImageItem(ref: ImageRef): ImageItem = ImageItem(
     name = name.ifBlank { id },
     path = src,
     relativeUrl = url.ifBlank { src },
     sizeText = "",
     modifiedIso = "",
-    absoluteUrl = absoluteUrl,
+    url = ref,
 )
