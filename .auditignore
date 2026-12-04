@@ -42,6 +42,12 @@ android/shared/src/commonMain/kotlin/ui/screens/state/HomeUiState.kt : java/max-
 # （报 155 行，起点是被报的那行 `) {`），属规则误报，不是真的超长函数。
 # 该类里最长的方法是 saveAddress（约 30 行），职责也只有"设置域"一件事。
 android/shared/src/commonMain/kotlin/ui/screens/state/SettingsController.kt : java/max-function-length
+
+# 同款误报：审计把 `class ImageDiskCache(\n  ...构造参数...\n) {` 的**类体**识别成一个函数
+# （报 134 行，起点正是那行 `) {`）。类内最长的方法是 get / put，各约 25-28 行。
+# 这个类的职责就是"图片缓存的文件读写"一件事；把 meta 处理单独拆出去会让
+# "原子写数据 + 原子写 meta"这对必须同生共死的操作分散到两处，反而更容易写错。
+android/shared/src/androidMain/kotlin/data/ImageDiskCache.kt : java/max-function-length
 # 状态层按职责拆分后新增的两个子状态机：它们各自就是「一个功能」的合理粒度
 # （登录 213 行、浏览 213 行），类体由多个小方法组成，再拆就变成把一个功能再切碎。
 android/shared/src/commonMain/kotlin/ui/screens/state/AuthController.kt : java/max-function-length

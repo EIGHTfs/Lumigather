@@ -15,7 +15,9 @@ import java.lang.ref.WeakReference
 // 配置文件与键名。改这两个字符串等于让已安装用户的地址失效，改动前必须想清楚迁移。
 // 文件名用 internal 而不是 private：登录态（AuthTokenStore）与它共用同一个设置文件，
 // 两处各写一份字面量迟早会漂移，"一处清理、另一处还在读旧文件"是最难查的一类残留。
-internal const val SETTINGS_PREFERENCES_NAME = "lumigather_settings_v1"
+// public 而不是 internal：app 模块（图片缓存读上限）也要读同一个文件 ——
+// 这是跨模块共享的存储约定，不是某个模块的内部细节
+const val SETTINGS_PREFERENCES_NAME = "lumigather_settings_v1"
 private const val KEY_SERVER_ADDRESS = "server_base_url"
 
 /**
