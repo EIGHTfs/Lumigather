@@ -15,6 +15,7 @@ package ui.screens.state
 import com.eightfs.lumigather.data.ApiError
 import com.eightfs.lumigather.data.ApiResult
 import com.eightfs.lumigather.data.ArchiveEntry
+import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.ImageItem
 import com.eightfs.lumigather.data.LumigatherRepository
 
@@ -111,7 +112,7 @@ class ArchiveController(
                     relativeUrl = "",
                     sizeText = "",
                     modifiedIso = "",
-                    absoluteUrl = activeRepository.resolveMediaUrl(gifUrl),
+                    url = ImageRef.File(activeRepository.resolveMediaUrl(gifUrl)),
                 ),
             )
         }
@@ -124,7 +125,12 @@ class ArchiveController(
                 relativeUrl = "",
                 sizeText = "",
                 modifiedIso = "",
-                absoluteUrl = activeRepository.zipImageUrl(entry.path, archiveImage.name),
+                // 包内图带着「包 + 条目」：判重靠这两个字段，不靠 url（url 是编码后的查询串）
+                url = ImageRef.Archive(
+                    zipPath = entry.path,
+                    entry = archiveImage.name,
+                    url = activeRepository.zipImageUrl(entry.path, archiveImage.name),
+                ),
             )
         }
     }

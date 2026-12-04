@@ -129,7 +129,7 @@ private fun PreviewImage(image: ImageItem) {
     val metrics = AppTheme.metrics
 
     Image(
-        painter = rememberAsyncImagePainter(model = image.absoluteUrl),
+        painter = rememberAsyncImagePainter(model = image.url.loadableUrl),
         contentDescription = image.name,
         contentScale = ContentScale.Fit,
         modifier = Modifier

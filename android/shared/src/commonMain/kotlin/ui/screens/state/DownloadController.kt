@@ -35,7 +35,7 @@ class DownloadController(
         // 外层兜一层 catch 是防御性的：接口约定"实现不抛异常"，但平台实现可能有漏网的异常类型，
         // 一旦抛出来没有兜底，状态就会永久停在"保存中…"、按钮永久禁用 —— 那是最难受的一种坏。
         val nextState = try {
-            when (val result = imageDownloader.saveToGallery(image.absoluteUrl, image.name)) {
+            when (val result = imageDownloader.saveToGallery(image.url.loadableUrl, image.name)) {
                 is DownloadResult.Success -> DownloadUiState.Done("已保存到相册")
                 is DownloadResult.AlreadySaved -> DownloadUiState.Done("相册里已有这张图，未重复保存")
                 is DownloadResult.Failure -> DownloadUiState.Failed(result.message)

@@ -124,6 +124,11 @@ class LumigatherImageAdapter(
 
         // 其余来源共用一个解码入口，目标尺寸从 option 透传下去（而不是藏在字段里，
         // 那样多线程并发时会互相覆盖，采样率算错）。
+        //
+        // TODO(本地模式)：本机图片走 content:// 时，分支加在这里 ——
+        //   用 context.contentResolver.openInputStream(uri) 拿流再解码，
+        //   而不是当 http 地址下载（option.isWebUrl() 为 false 时不会走到上面的下载分支）。
+        //   届时还要考虑：content uri 的权限可能随时被撤销，失败要回落占位图而不是抛。
         val bitmap = when {
             option.isBase64() -> decodeBase64(option.src)
             option.isAssets() -> decodeAssets(option.src, option)

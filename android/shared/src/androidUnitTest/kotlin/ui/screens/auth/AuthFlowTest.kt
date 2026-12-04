@@ -8,6 +8,7 @@
 
 package ui.screens.auth
 
+import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.ApiClient
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.HttpRawResponse
@@ -342,7 +343,7 @@ class SessionBoundaryTest {
             com.eightfs.lumigather.data.ImageItem(
                 name = "a.png",
                 relativeUrl = "/api/media?file=%2Fa.png",
-                absoluteUrl = "$SAMPLE_BASE_URL/api/media?file=%2Fa.png",
+                url = ImageRef.File("$SAMPLE_BASE_URL/api/media?file=%2Fa.png"),
             ),
         )
 

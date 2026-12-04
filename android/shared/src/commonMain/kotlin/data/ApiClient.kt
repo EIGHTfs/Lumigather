@@ -285,7 +285,7 @@ class ApiClient(
     // 相对地址 → 绝对地址；已是绝对地址则原样返回。
     fun resolveUrl(relativeOrAbsolute: String): String = joinUrl(baseUrl, relativeOrAbsolute)
 
-    // 取某张图可直接加载的地址。UI 通常用不到它（仓库层已把 absoluteUrl 填进模型），
+    // 取某张图可直接加载的地址。UI 通常用不到它（仓库层已把 url 填进模型），
     // 保留给自检与"模型没走仓库"的兜底场景。
     fun mediaUrl(item: ImageItem): String = mediaUrlOf(baseUrl, item)
 

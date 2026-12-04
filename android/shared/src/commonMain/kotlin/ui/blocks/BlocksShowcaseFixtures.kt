@@ -1,5 +1,6 @@
 package ui.blocks
 
+import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.ImageItem
 
 /**
@@ -38,5 +39,5 @@ internal val SAMPLE_IMAGE = ImageItem(
     relativeUrl = "/api/media?file=%2Fvolume6%2FGame.Patch%20N%20MOD%2FmiHoYo%2Floading-logo.png",
     sizeText = "2.4 MB",
     modifiedIso = "2026-03-15T10:20:30Z",
-    absoluteUrl = SAMPLE_MEDIA_URL,
+    url = ImageRef.File(SAMPLE_MEDIA_URL),
 )

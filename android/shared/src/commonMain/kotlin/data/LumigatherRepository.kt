@@ -5,7 +5,7 @@
 //    UI 不该自己配对。这里合成 [CategoryView]，并且把"某分类没有配路径"这种脏数据显式标出来
 //    （[CategoryView.rootIsFallback]），而不是悄悄回落到全局根 —— 悄悄回落的表现就是
 //    "所有分类看到同一批图"。
-// 2) 图片地址已经物化。[ImageItem.absoluteUrl] 在这里填好，UI 拿到就能直接加载。
+// 2) 图片地址已经物化。[ImageItem.url] 在这里填好（同时标明来源），UI 拿到就能直接加载。
 // 3) 张数单独取。分类列表能一次拿到，但每个分类的图片张数要各自请求一次
 //    （实测 8 个分类串行合计约 14 秒），所以首屏先出列表、张数后台补齐 —— 见 refreshCategoryCounts。
 
@@ -229,16 +229,16 @@ class LumigatherRepository(private val api: ApiClient) {
 
     // 把服务端相对地址物化成绝对地址：UI 不必也不应该自己拼。
     private fun withAbsoluteUrls(page: PagedImages): PagedImages =
-        page.copy(images = page.images.map { it.copy(absoluteUrl = api.resolveUrl(it.relativeUrl)) })
+        page.copy(images = page.images.map { it.copy(url = ImageRef.File(api.resolveUrl(it.relativeUrl))) })
 
     // 目录层级同理，且要多处理一支：subdirs[].leafImages。
     // 那些是「没有子目录的层次直接摊开显示的图」，会原样进网格，漏物化就全是空白格。
     private fun withAbsoluteUrls(page: DirPage): DirPage = page.copy(
-        images = page.images.map { it.copy(absoluteUrl = api.resolveUrl(it.relativeUrl)) },
+        images = page.images.map { it.copy(url = ImageRef.File(api.resolveUrl(it.relativeUrl))) },
         subdirs = page.subdirs.map { subdir ->
             subdir.copy(
                 leafImages = subdir.leafImages.map {
-                    it.copy(absoluteUrl = api.resolveUrl(it.relativeUrl))
+                    it.copy(url = ImageRef.File(api.resolveUrl(it.relativeUrl)))
                 },
             )
         },

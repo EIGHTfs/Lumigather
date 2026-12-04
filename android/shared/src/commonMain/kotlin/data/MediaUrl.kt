@@ -52,6 +52,6 @@ fun joinUrl(baseUrl: String, relativeOrAbsolute: String): String {
  * 取某张图可直接加载的绝对地址。
  *
  * 这个函数只是 [joinUrl] 的语义别名：让调用点读起来是"要媒体地址"，而不是"拼一次 URL"。
- * 真正给 UI 用的值已经由仓库层写进 [ImageItem.absoluteUrl]，这里保留给自检与兜底场景。
+ * 真正给 UI 用的值已经由仓库层写进 [ImageItem.url]，这里保留给自检与兜底场景。
  */
 fun mediaUrlOf(baseUrl: String, item: ImageItem): String = joinUrl(baseUrl, item.relativeUrl)

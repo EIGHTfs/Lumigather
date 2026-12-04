@@ -8,6 +8,7 @@
 
 package ui.screens.favorites
 
+import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.ApiClient
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.HttpRawResponse
@@ -69,7 +70,7 @@ private val selectedImage = ImageItem(
     path = "$SAMPLE_ROOT_PATH/a.png",
     relativeUrl = "/api/media?file=%2Fa.png",
     sizeText = "1.0 KB",
-    absoluteUrl = "$SAMPLE_BASE_URL/api/media?file=%2Fa.png",
+    url = ImageRef.File("$SAMPLE_BASE_URL/api/media?file=%2Fa.png"),
 )
 
 private class FixedAddressStore(private val address: String = "$SAMPLE_BASE_URL") : ServerAddressStore {

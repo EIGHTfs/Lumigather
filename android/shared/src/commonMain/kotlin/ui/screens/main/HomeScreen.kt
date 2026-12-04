@@ -299,7 +299,7 @@ private fun ImageGrid(
             count = state.gridEntries.size,
             span = { index ->
                 val entry = state.gridEntries[index]
-                if (entry is GridEntry.Picture && state.isExpanded(entry.item.absoluteUrl)) {
+                if (entry is GridEntry.Picture && state.isExpanded(entry.item.url.key)) {
                     GridItemSpan(maxLineSpan)
                 } else {
                     GridItemSpan(SINGLE_CELL_SPAN)
@@ -308,9 +308,9 @@ private fun ImageGrid(
         ) { index ->
             when (val entry = state.gridEntries[index]) {
                 is GridEntry.Picture -> {
-                    val entryKey = entry.item.absoluteUrl
+                    val entryKey = entry.item.url.key
                     ImageCellBlock(
-                        imageUrl = entry.item.absoluteUrl,
+                        imageUrl = entry.item.url.loadableUrl,
                         name = entry.item.name,
                         sizeText = entry.item.sizeText,
                         highlighted = state.isExpanded(entryKey),
