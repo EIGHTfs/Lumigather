@@ -27,13 +27,6 @@ export function fmtSize(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
 
-/** 文本 → 可作为 id 的短串（保留中文；空结果用时间戳兜底，保证非空） */
-export function slugify(text) {
-  return text.toLowerCase().trim()
-    .replace(/[^\w\u4e00-\u9fa5]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "cat-" + Date.now().toString(36);
-}
-
 /** 判断一个值是否「图片引用」：<link rel="icon"> 只吃图片/URL。
  *  Emoji 塞进 href 会坏图，所以 Emoji 一律判 false，由调用方只用于顶部栏文字图标。 */
 export function isImageRef(value) {

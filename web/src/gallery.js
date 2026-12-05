@@ -15,22 +15,6 @@ import { escapeHTML } from "./util.js";
 import { t } from "./i18n.js";
 import { openLightbox } from "./lightbox.js";
 
-/** 按当前分类/目录/搜索词过滤图片池 */
-export function getFiltered() {
-  let list = [...state.apiImages, ...state.userImages];
-  if (state.activeFilter !== "all") list = list.filter(p => p.cat === state.activeFilter);
-  if (state.activeDir)             list = list.filter(p => p.dirId === state.activeDir);
-  if (state.searchQuery) {
-    const q = state.searchQuery.toLowerCase();
-    list = list.filter(p =>
-      (p.title || "").toLowerCase().includes(q) ||
-      (p.cat || "").toLowerCase().includes(q) ||
-      (p.name || "").toLowerCase().includes(q)
-    );
-  }
-  return list;
-}
-
 /** 当前文件夹的内容：直接子文件夹（分组/折叠后）+ 直接图片 */
 /* dsh-skip-func-length：既有渲染主流程，拆分易引入独立回归，待独立重构 */
 export function arrangeLayer() { // dsh-skip-complexity
