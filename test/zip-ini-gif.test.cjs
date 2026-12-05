@@ -118,7 +118,7 @@ ok("规则模块：mod 合成 / 图包合成 两条规则各自成立", () => {
   assert.strictEqual(R.shouldSynthDir(), false, "目录不应合成 GIF");
 });
 ok("前端门控改走规则模块（压缩包 shouldSynthZip / 目录 shouldSynthDir）", () => {
-  const ui = fs.readFileSync(path.join(ROOT, "server", "public", "app.js"), "utf8");
+  const ui = fs.readFileSync(path.join(ROOT, "web", "app.js"), "utf8");
   assert.ok(ui.includes("GifRule.shouldSynthZip("), "压缩包门控未接规则模块");
   assert.ok(ui.includes("GifRule.shouldSynthDir("), "目录分支未接规则模块");
   assert.ok(!/useGif\s*=\s*isSeq\s*&&/.test(ui), "仍残留旧的内联 useGif 门控");
