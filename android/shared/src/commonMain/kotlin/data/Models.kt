@@ -88,6 +88,20 @@ data class ImageItem(
 ) {
     // 详情页"格式"一行要展示的扩展名，例如 "loading-logo.f0c3ebe.png" -> "PNG"。
     // 没有扩展名时回退成空串，让 UI 自己决定是否隐藏该行。
+    /**
+     * 尺寸文案（`1920×1080`）；任一维度缺失或非法返回空串（由界面决定占位符）。
+     *
+     * 为什么中间不写空格（`1920 × 1080`）：右栏统计区三等分后每列约 80dp，
+     * 带空格是 11 个字符，单行会被截断；去掉两侧空格后 9 个字符能完整放下。
+     * 乘号保留（`×` 而不是字母 x），视觉上仍是"宽乘高"。
+     */
+    val dimensionText: String
+        get() = if (width != null && height != null && width > 0 && height > 0) {
+            "$width×$height"
+        } else {
+            ""
+        }
+
     val extensionText: String
         get() {
             val dotIndex = name.lastIndexOf(EXTENSION_SEPARATOR)
