@@ -33,7 +33,7 @@ const { spawn, execSync } = require("child_process");
 //
 // 历史：早期 framework/ 是平铺的，本文件可能放 framework/ 也可能被拼到 lib/，
 // 于是靠 try 同目录、catch 向上找 "../framework" 兜底。
-// 现在 framework/ 按功能分子目录（core/route/http/store/...），兄弟模块既不同级、
+// 现在 framework/ 按功能分子目录（core/framework/http/store/...），兄弟模块既不同级、
 // 也不在祖先链上（本文件在 update/，marker-manifest 在 store/），故改为：
 // 按已知相对路径逐个试，再用祖先链兜底——无论本文件落在哪都能找到。
 function _findRequireSibling() {
@@ -75,7 +75,7 @@ function _frameworkSearchDirs() {
         .filter((e) => e.isDirectory()).map((e) => e.name);
     } catch (_) { names = []; }
     // 认定 framework 根：含这些特征子目录的那一层
-    if (names.includes("core") || names.includes("route") || names.includes("http")) {
+    if (names.includes("core") || names.includes("framework") || names.includes("http")) {
       for (const n of names) dirs.push(path.join(dir, n));
       dirs.push(dir);
       break;
