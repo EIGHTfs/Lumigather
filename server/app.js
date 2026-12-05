@@ -31,7 +31,7 @@ const {
   readBody,
   appLog,
   auth: fwAuth,
-} = require("./core/index.js");
+} = require("./infra/index.js");
 
 
 
