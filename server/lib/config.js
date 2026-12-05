@@ -11,7 +11,7 @@
 
 const fs = require("fs");
 const path = require("path");
-// 环境变量统一读口：新名 LUMIGATHER_* 优先，旧名 GALLERY_* 兼容回退（见 lib/env.js）
+// 环境变量统一读口：前缀 LUMIGATHER_*（见 lib/env.js）
 const { env, envInt } = require("./env");
 
 // 站点配置跟随数据根：以包方式安装时落到 <数据根>/server/config.json，不写进 node_modules

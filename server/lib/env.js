@@ -1,10 +1,9 @@
 // ============================================================
-// 环境变量读取：新名 LUMIGATHER_* 优先，旧名 GALLERY_* 兼容回退
+// 环境变量读取：统一前缀 LUMIGATHER_*
 //
-// 项目更名后两套名字并存一段时间：
-//   · 新部署写 .env / 系统环境用 LUMIGATHER_* 即可；
-//   · 老部署的 .env、外部脚本、监控仍用 GALLERY_*，必须继续生效（否则升级即静默失效）。
-// 统一在这里做「新优先、旧回退」，调用点不再各写一遍 || 表达式。
+// 只认一套名字：调用方写 env("DATA_DIR") 就只读 LUMIGATHER_DATA_DIR。
+// 不加任何旧前缀回退 —— 两套名字并存会让「设置了却没生效」变成静默问题，
+// 也让变量名散落在多处、改名时靠 grep 逐个找必然漏。
 //
 // .env 装载也放在本模块（它只管环境变量，不依赖配置内容）：
 //   每行 KEY=VALUE，# 开头为注释；不覆盖已存在的真实环境变量（真实 env 优先级最高）。
@@ -16,15 +15,14 @@
 const fs = require("fs");
 const path = require("path");
 
-const NEW_PREFIX = "LUMIGATHER_";
-const OLD_PREFIX = "GALLERY_";
+const PREFIX = "LUMIGATHER_";
 
 // 本文件位于 <项目根>/server/lib/env.js
 const DOTENV = path.join(path.resolve(__dirname, "..", ".."), ".env");
 
 /**
  * 装载项目根 .env（幂等，只读一次）。
- * 键名两套都认：LUMIGATHER_*（新）与 GALLERY_*（旧）；加载后由 env() 决定优先顺序。
+ * 键名为 LUMIGATHER_*；不覆盖已在真实环境变量里的键。
  */
 function loadDotEnvOnce() {
   if (loadDotEnvOnce.__done) return;
@@ -47,15 +45,13 @@ function loadDotEnvOnce() {
 }
 
 /**
- * 读一个环境变量：先看新名，再看旧名。
+ * 读一个环境变量。
  * @param {string} name 不带前缀的名字（如 "INDEX_CACHE_MB"）
- * @returns {string|undefined} 两套名字都没有时返回 undefined
+ * @returns {string|undefined} 未设置时返回 undefined
  */
 function env(name) {
   loadDotEnvOnce();
-  const v = process.env[NEW_PREFIX + name];
-  if (v !== undefined) return v;
-  return process.env[OLD_PREFIX + name];
+  return process.env[PREFIX + name];
 }
 
 /**
@@ -70,4 +66,4 @@ function envInt(name) {
   return Number.isFinite(n) ? n : undefined;
 }
 
-module.exports = { env, envInt, loadDotEnvOnce, NEW_PREFIX, OLD_PREFIX, DOTENV };
+module.exports = { env, envInt, loadDotEnvOnce, PREFIX, DOTENV };

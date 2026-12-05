@@ -30,36 +30,4 @@ function writeJson(filePath, data) {
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + "\n");
 }
 
-/**
- * 迁移旧位置的 JSON 文件到 json/ 目录。
- * @param {string} name 文件名
- * @returns {string} 目标路径
- */
-function migrateRuntimeJson(name) {
-  ensureJsonDir();
-  const dest = jsonFile(name);
-  if (fs.existsSync(dest)) return dest;
-
-  const legacyPaths = [
-    // 历史落点（迁移来源）：<数据根>/server/、<数据根>/server/json/、<数据根>/
-    path.join(DATA_ROOT, "server", name),
-    path.join(DATA_ROOT, "server", "json", name),
-    path.join(DATA_ROOT, name),
-  ];
-
-  for (const src of legacyPaths) {
-    if (!src || src === dest || !fs.existsSync(src)) continue;
-    try {
-      fs.renameSync(src, dest);
-      return dest;
-    } catch (_) { /* 跨设备 rename 失败，尝试 copy */ }
-    try {
-      fs.copyFileSync(src, dest);
-      fs.unlinkSync(src);
-      return dest;
-    } catch (_) { /* copy 也失败，跳过此路径 */ }
-  }
-  return dest;
-}
-
-module.exports = { DATA_ROOT, JSON_DIR, jsonFile, readJson, writeJson, ensureJsonDir, migrateRuntimeJson };
+module.exports = { DATA_ROOT, JSON_DIR, jsonFile, readJson, writeJson, ensureJsonDir };

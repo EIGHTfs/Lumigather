@@ -175,27 +175,28 @@ test("loader 抛错时不污染缓存（下次仍会回源）", () => {
   cleanup(file);
 });
 
-test("旧前缀 GALLERY_INDEX_CACHE* 仍兼容，且新名优先", () => {
+test("旧前缀 GALLERY_INDEX_CACHE* 不再生效", () => {
   // reset() 会清掉显式设置，让读取重新跟随环境变量（见 lib/index-cache.js）
   cache.reset();
   delete process.env.LUMIGATHER_INDEX_CACHE;
   delete process.env.LUMIGATHER_INDEX_CACHE_MB;
 
-  // 只设旧名：关闭开关与上限都必须生效（老部署 .env 的写法）
+  // 只设旧前缀：必须完全不生效（仍启用、上限为默认值）
   process.env.GALLERY_INDEX_CACHE = "0";
   process.env.GALLERY_INDEX_CACHE_MB = "16";
-  assert.strictEqual(cache.isEnabled(), false, "旧名关闭开关必须生效");
-  assert.strictEqual(cache.stats().limitBytes, 16 * 1024 * 1024, "旧名上限必须生效");
+  assert.strictEqual(cache.isEnabled(), true, "旧前缀不得关闭缓存");
+  assert.notStrictEqual(cache.stats().limitBytes, 16 * 1024 * 1024, "旧前缀不得改变上限");
 
-  // 两套名字同时存在：新名优先
-  process.env.LUMIGATHER_INDEX_CACHE = "1";
+  // 只设新前缀：正常生效
+  delete process.env.GALLERY_INDEX_CACHE;
+  delete process.env.GALLERY_INDEX_CACHE_MB;
+  process.env.LUMIGATHER_INDEX_CACHE = "0";
   process.env.LUMIGATHER_INDEX_CACHE_MB = "64";
-  assert.strictEqual(cache.isEnabled(), true, "新名开启应覆盖旧名的关闭");
-  assert.strictEqual(cache.stats().limitBytes, 64 * 1024 * 1024, "新名上限优先于旧名");
+  cache.reset();
+  assert.strictEqual(cache.isEnabled(), false, "新前缀关闭开关必须生效");
+  assert.strictEqual(cache.stats().limitBytes, 64 * 1024 * 1024, "新前缀上限必须生效");
 
   delete process.env.LUMIGATHER_INDEX_CACHE;
   delete process.env.LUMIGATHER_INDEX_CACHE_MB;
-  delete process.env.GALLERY_INDEX_CACHE;
-  delete process.env.GALLERY_INDEX_CACHE_MB;
   cache.reset();
 });

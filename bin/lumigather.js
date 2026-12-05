@@ -44,8 +44,8 @@ function parseArgs(argv) {
 
 /**
  * 计算要注入子进程/当前进程的环境变量（纯函数，不写 process.env）。
- * 数据根优先级与 server/lib/paths.js 一致：LUMIGATHER_DATA_DIR → GALLERY_DATA_DIR → DATA_DIR；
- * 都没设置时才用 <home>/.lumigather（包安装态的默认落点）。
+ * 数据根优先级与 server/lib/paths.js 一致：只认 LUMIGATHER_DATA_DIR；
+ * 未设置时用 <home>/.lumigather（包安装态的默认落点）。
  * @param {{args?:object, env?:object, home?:string}} opts
  * @returns {{LUMIGATHER_DATA_DIR:string, PORT?:string}}
  */
@@ -54,7 +54,7 @@ function buildEnv(opts) {
   const env = o.env || process.env;
   const home = o.home || os.homedir();
   const args = o.args || { port: null };
-  const explicit = env.LUMIGATHER_DATA_DIR || env.GALLERY_DATA_DIR || env.DATA_DIR || "";
+  const explicit = env.LUMIGATHER_DATA_DIR || "";
   const dataDir = String(explicit).trim()
     ? String(explicit).trim()
     : path.join(home, DEFAULT_DATA_DIRNAME);
@@ -124,7 +124,7 @@ function helpText(root, dataDir) {
     "",
     "项目根: " + root,
     "数据目录: " + dataDir,
-    "          可用环境变量 LUMIGATHER_DATA_DIR 覆盖（旧名 GALLERY_DATA_DIR 仍兼容）",
+    "          可用环境变量 LUMIGATHER_DATA_DIR 覆盖",
   ].join("\n");
 }
 

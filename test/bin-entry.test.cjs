@@ -61,8 +61,8 @@ test("buildEnv：数据根默认落 home，显式设置优先，端口按需注�
   assert.strictEqual(explicit.LUMIGATHER_DATA_DIR, "/data/new");
   assert.strictEqual(explicit.PORT, "8123");
 
-  const legacy = bin.buildEnv({ args: bin.parseArgs([]), env: { GALLERY_DATA_DIR: "/data/old" }, home: "/h" });
-  assert.strictEqual(legacy.LUMIGATHER_DATA_DIR, "/data/old", "旧名应兼容");
+  const legacyIgnored = bin.buildEnv({ args: bin.parseArgs([]), env: { GALLERY_DATA_DIR: "/data/old" }, home: "/h" });
+  assert.strictEqual(legacyIgnored.LUMIGATHER_DATA_DIR, path.join("/h", ".lumigather"), "旧前缀必须被忽略，落到默认数据根");
 
   const both = bin.buildEnv({
     args: bin.parseArgs([]),

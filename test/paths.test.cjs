@@ -43,15 +43,16 @@ test("未设环境变量时数据根 = 项目根", () => {
   });
 });
 
-test("LUMIGATHER_DATA_DIR 优先于 DATA_DIR", () => {
+test("只认 LUMIGATHER_DATA_DIR：DATA_DIR 被忽略", () => {
   withEnv({ LUMIGATHER_DATA_DIR: "/tmp/probe-lumigather", DATA_DIR: "/tmp/probe-generic" }, () => {
     assert.strictEqual(fresh().dataRoot(), "/tmp/probe-lumigather");
   });
 });
 
-test("只设 DATA_DIR 时采用它", () => {
+test("只设 DATA_DIR 时被忽略，落项目根", () => {
   withEnv({ LUMIGATHER_DATA_DIR: undefined, GALLERY_DATA_DIR: undefined, DATA_DIR: "/tmp/probe-generic" }, () => {
-    assert.strictEqual(fresh().dataRoot(), "/tmp/probe-generic");
+    const p = fresh();
+    assert.strictEqual(p.dataRoot(), p.PROJECT_ROOT, "通用名 DATA_DIR 不再参与解析");
   });
 });
 
@@ -72,15 +73,16 @@ test("相对路径会被解析成绝对路径", () => {
   });
 });
 
-test("旧名 GALLERY_DATA_DIR 仍兼容（新名优先）", () => {
-  // 更名过渡期：老部署 .env 里还是旧前缀，必须继续生效；两套都写时以新名为准。
+test("旧前缀 GALLERY_DATA_DIR 被忽略", () => {
+  // 只认 LUMIGATHER_ 前缀；旧前缀即使设置了也不能影响数据根，否则「改了却没生效」会变静默问题。
   withEnv({ LUMIGATHER_DATA_DIR: undefined, GALLERY_DATA_DIR: "/tmp/probe-legacy", DATA_DIR: undefined }, () => {
-    assert.strictEqual(fresh().dataRoot(), "/tmp/probe-legacy", "只设旧名时仍应生效");
+    const p = fresh();
+    assert.strictEqual(p.dataRoot(), p.PROJECT_ROOT, "旧前缀必须被忽略");
   });
   withEnv(
     { LUMIGATHER_DATA_DIR: "/tmp/probe-new", GALLERY_DATA_DIR: "/tmp/probe-legacy", DATA_DIR: undefined },
     () => {
-      assert.strictEqual(fresh().dataRoot(), "/tmp/probe-new", "两套名字同时存在时新名优先");
+      assert.strictEqual(fresh().dataRoot(), "/tmp/probe-new", "两套同时存在时只取新前缀");
     },
   );
 });
