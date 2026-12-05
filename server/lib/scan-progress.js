@@ -73,10 +73,16 @@ function bumpScan(key, progress) {
   entry.latestDirs = progress.dirs;
   if (progress.currentPath) entry.latestPath = progress.currentPath;
 
-  // 三者先到先发：每 N 个目录 / 心跳到期。（第三个"开始/结束"由 startScan/endScan 强制发布）
-  const byDirs = entry.latestDirs - entry.publishedDirs >= PROGRESS_EVERY_DIRS;
-  const byHeartbeat = now() - entry.publishedAt >= PROGRESS_HEARTBEAT_MS;
-  if (!byDirs && !byHeartbeat) return;
+    // 发布条件（先到先发）：
+    //   ① **首个目录必须立刻发布** —— 否则小规模扫描（几十个目录、几百毫秒扫完）永远等不到
+    //      "每 50 个目录"或"2 秒心跳"，进度自始至终停在 0，表现成「进度功能没生效」。
+    //   ② 每 N 个目录发布一次（降低推送频率）
+    //   ③ 心跳到期发布（长扫描里目录涨得慢时也要有动静）
+    //   "开始/结束"两帧由 startScan/endScan 强制发布，不经过这里。
+    const isFirstPublish = entry.publishedDirs === 0 && entry.latestDirs > 0;
+    const byDirs = entry.latestDirs - entry.publishedDirs >= PROGRESS_EVERY_DIRS;
+    const byHeartbeat = now() - entry.publishedAt >= PROGRESS_HEARTBEAT_MS;
+    if (!isFirstPublish && !byDirs && !byHeartbeat) return;
 
   entry.scanned = entry.latestScanned;
   entry.dirs = entry.latestDirs;
