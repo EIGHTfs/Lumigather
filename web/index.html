@@ -146,7 +146,7 @@
           <div class="section-header">
             <h3>🔄 自动更新</h3>
           </div>
-          <p class="settings-hint">服务端代码自动更新 + 优雅重启。github 模式定时从 GitHub 拉取（服务端无需 .git），开发机推送代码后自动同步。模式与间隔见下方；github 模式的仓库/分支/Token 在 server/config.json 手改（githubRepo / githubBranch / githubToken，Token 仅私有仓库需要）。</p>
+          <p class="settings-hint">服务端代码自动更新 + 优雅重启。github 模式定时从 GitHub 拉取（服务端无需 .git），开发机推送代码后自动同步。模式与间隔见下方；github 模式的仓库/分支/凭据属于**部署配置**，由部署方在服务端配置文件维护（详见部署文档）。</p>
           <p class="settings-hint" style="margin:8px 0;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
               <input type="checkbox" id="autoUpdateToggle"> 启用自动更新
