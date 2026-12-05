@@ -10,6 +10,9 @@ import com.tencent.kuikly.compose.foundation.Image
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.border
 import com.tencent.kuikly.compose.foundation.layout.Box
+import com.tencent.kuikly.compose.foundation.layout.size
+import com.tencent.kuikly.compose.foundation.shape.CircleShape
+import com.tencent.kuikly.compose.ui.graphics.Color
 import com.tencent.kuikly.compose.foundation.layout.aspectRatio
 import com.tencent.kuikly.compose.foundation.layout.fillMaxSize
 import com.tencent.kuikly.compose.foundation.layout.padding
@@ -51,6 +54,9 @@ fun ImageCellBlock(
     onLongClick: (() -> Unit)? = null,
     // 激活态（放大中的那张）：发亮描边。颜色取主题 primary，不新造色值
     highlighted: Boolean = false,
+    isFavorite: Boolean = false,
+    // null = 不显示收藏按钮（压缩包合成 GIF 没有 relativeUrl，收藏不了）
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
@@ -73,7 +79,8 @@ fun ImageCellBlock(
 
     Box(
         modifier = modifier
-            .aspectRatio(1f)
+            // 高度由调用方给（瀑布流按原图比例算），这里**不能**再写 aspectRatio：
+            // 内外都设比例会互相覆盖，最终高度取决于挂载顺序，出现"某些格子高矮不对"
             .clip(shape)
             .background(colors.container)
             // 激活描边：**无条件挂上**，只让宽度/透明度随 highlightAmount 变。
@@ -124,13 +131,37 @@ fun ImageCellBlock(
             ImageCellState.Ready -> Unit
         }
 
+        // 收藏按钮：右下角圆形热区，点它只切收藏、不触发卡片本身的放大。
+        // 事件冒泡：子级用同一套 clickGestureModifier（内部是 clickable/detectTapGestures），
+        // 按下即被消费，父级的组合手势收不到 —— 真机需确认这一条（Kuikly 的手势消费行为）。
+        if (onToggleFavorite != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(metrics.thicknessRule * FAVORITE_BUTTON_MARGIN_RULE_MULTIPLIER)
+                    .size(metrics.spacingLg * FAVORITE_BUTTON_SIZE_RATIO)
+                    .clip(CircleShape)
+                    // 半透明底：心形压在任意图上都要看得见，纯色块会显得很重
+                    .background(colors.surface.copy(alpha = FAVORITE_BUTTON_SCRIM_ALPHA))
+                    .then(clickGestureModifier(onClick = onToggleFavorite, onLongClick = null)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (isFavorite) GLYPH_FAVORITE_ON else GLYPH_FAVORITE_OFF,
+                    color = if (isFavorite) FAVORITE_ON_COLOR else FAVORITE_OFF_COLOR,
+                    fontSize = metrics.fontTitle,
+                )
+            }
+        }
+
         if (sizeText.isNotBlank() && phase == ImageCellState.Ready) {
             Text(
                 text = sizeText,
                 color = colors.textSecondary,
                 fontSize = metrics.fontMicro,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    // 左下：右下角让给收藏按钮，两者不能叠在一起
+                    .align(Alignment.BottomStart)
                     .padding(metrics.spacingXs)
                     .clip(shape)
                     .background(colors.surface)
@@ -141,4 +172,17 @@ fun ImageCellBlock(
 }
 
 // 激活描边宽度是常规分隔线的 2 倍：1px 在浅色底上几乎看不出"这张被选中了"
+// 收藏按钮的产品色（设计参考取色）：未收藏灰 #a4afb3、已收藏红 #FA3A3A。
+// 刻意不进 Colors 语义色：它是品牌红/灰，换肤时也不该跟着变；而且只有这一处用，
+// 按 Colors 自己的约定（"单个组件的特殊色由组件自己组合"）留在组件内更合适。
+private val FAVORITE_OFF_COLOR = Color(0xFFA4AFB3)
+private val FAVORITE_ON_COLOR = Color(0xFFFA3A3A)
+
+// 收藏按钮：36dp 热区（spacingLg 24 × 1.5）、距边 4dp、心形两态用字形
+private const val FAVORITE_BUTTON_SIZE_RATIO = 1.5f
+private const val FAVORITE_BUTTON_MARGIN_RULE_MULTIPLIER = 4
+private const val FAVORITE_BUTTON_SCRIM_ALPHA = 0.72f
+private const val GLYPH_FAVORITE_ON = "♥"
+private const val GLYPH_FAVORITE_OFF = "♡"
+
 private const val HIGHLIGHT_BORDER_SCALE = 2

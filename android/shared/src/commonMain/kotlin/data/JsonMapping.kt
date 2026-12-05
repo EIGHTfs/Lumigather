@@ -76,6 +76,8 @@ private object Field {
     const val HAS_INI = "hasIni"
     const val SPEED = "speed"
     const val GIF_URL = "gifUrl"
+    const val WIDTH = "width"
+    const val HEIGHT = "height"
 }
 
 internal fun parseSiteConfig(json: JSONObject): SiteConfig = SiteConfig(
@@ -118,7 +120,11 @@ private fun parseImageItem(json: JSONObject): ImageItem = ImageItem(
     path = json.optString(Field.PATH, ""),
     relativeUrl = json.optString(Field.URL, ""),
     sizeText = json.optString(Field.SIZE, ""),
-    modifiedIso = json.optString(Field.MODIFIED, "")
+    modifiedIso = json.optString(Field.MODIFIED, ""),
+    // 服务端对坏图/不支持格式给 null；这里把"缺失"与"≤0"都归一成 null，
+    // 让下游只有一个判据（比例计算里再兜一次底）
+    width = json.optInt(Field.WIDTH, 0).takeIf { it > 0 },
+    height = json.optInt(Field.HEIGHT, 0).takeIf { it > 0 },
 )
 
 internal fun parseServerStatus(json: JSONObject): ServerStatus = ServerStatus(

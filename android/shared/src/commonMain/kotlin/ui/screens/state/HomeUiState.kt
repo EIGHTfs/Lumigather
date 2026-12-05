@@ -737,6 +737,11 @@ class HomeStateHolder(
         favorite.toggleFavorite()
     }
 
+    /** 收藏/取消收藏网格里的某张图（卡片右下角心形按钮）。 */
+    suspend fun toggleFavorite(image: ImageItem) {
+        favorite.toggleFavorite(image)
+    }
+
     // ---- 应用更新：全部转发给更新子状态机 ----
 
     /** 当前安装版本名（界面显示「当前版本 x.y.z」）。 */

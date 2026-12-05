@@ -66,8 +66,18 @@ class FavoriteController(
      * 3) 已有一次增删在飞 → 直接返回（防连点，服务端没有幂等保护）。
      */
     suspend fun toggleFavorite() {
+        val image = channel.state.selectedImage ?: return
+        toggleFavorite(image)
+    }
+
+    /**
+     * 收藏/取消收藏**指定那张图**（卡片右下角的心形走这条）。
+     *
+     * 与上面无参版本共用同一套前置判断与增删逻辑：登录判断只有一份，
+     * "已有一次增删在飞就返回"也只有一份（服务端没有幂等保护，连点会产生两次相反请求）。
+     */
+    suspend fun toggleFavorite(image: com.eightfs.lumigather.data.ImageItem) {
         val current = channel.state
-        val image = current.selectedImage ?: return
         if (!current.auth.loggedIn) {
             onRequestLogin()
             return

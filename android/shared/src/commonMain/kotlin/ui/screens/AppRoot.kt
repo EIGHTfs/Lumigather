@@ -259,6 +259,7 @@ private fun MainScaffold(
             state = state,
             stateHolder = stateHolder,
             scope = scope,
+            actionScope = actionScope,
             gridDragModifier = gridDragModifier,
             leftProgress = leftProgress,
             rightProgress = rightProgress,
@@ -291,6 +292,8 @@ private fun MainContentLayer(
     state: HomeUiState,
     stateHolder: HomeStateHolder,
     scope: CoroutineScope,
+    // 收藏这类"用户主动发起、不该被视图切换取消"的动作走 actionScope（与右侧栏收藏一致）
+    actionScope: CoroutineScope,
     gridDragModifier: Modifier,
     leftProgress: Float,
     rightProgress: Float,
@@ -331,6 +334,8 @@ private fun MainContentLayer(
             onEnterFolder = { name -> scope.launch { stateHolder.enterFolder(name) } },
             onGoUp = { scope.launch { stateHolder.goUp() } },
             onJumpToCrumb = { index -> scope.launch { stateHolder.jumpToCrumb(index) } },
+            // 卡片收藏：用 actionScope（不随设置页/侧栏切换被取消）
+            onToggleFavorite = { item -> actionScope.launch { stateHolder.toggleFavorite(item) } },
         )
     }
 }
