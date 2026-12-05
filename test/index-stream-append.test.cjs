@@ -21,9 +21,9 @@ const store = require("../server/lib/index-store");
 const CATEGORY = "__index_stream_append_test__";
 let passed = 0;
 
-function test(name, fn) {
+async function test(name, fn) {
   try {
-    fn();
+    await fn();
     passed += 1;
     console.log(`  ok  ${name}`);
   } catch (error) {
@@ -80,12 +80,14 @@ function cleanup() {
 cleanup();
 console.log("index stream append");
 
-test("首次扫描：文件不存在时先写 header，且扫完条目已落盘", () => {
+(async () => {
+
+await test("首次扫描：文件不存在时先写 header，且扫完条目已落盘", async () => {
   const root = makeTree();
   try {
     assert.strictEqual(fs.existsSync(jsonlFile()), false, "前提：还没有索引文件");
 
-    store.walkWithIndex(CATEGORY, root, { persist: true });
+    await store.walkWithIndex(CATEGORY, root, { persist: true });
 
     assert.ok(fs.existsSync(jsonlFile()), "扫描后索引文件应存在");
     const firstLine = fs.readFileSync(jsonlFile(), "utf8").split("\n")[0];
@@ -100,12 +102,12 @@ test("首次扫描：文件不存在时先写 header，且扫完条目已落盘"
   }
 });
 
-test("只扫一半（skipDirs 跳过 b、c）时，文件里已经有扫过的那部分", () => {
+await test("只扫一半（skipDirs 跳过 b、c）时，文件里已经有扫过的那部分", async () => {
   cleanup();
   const root = makeTree();
   try {
     // skipDirs 让遍历不下钻 b、c —— 等价于"扫到一半中断"后文件里应有的状态
-    store.walkWithIndex(CATEGORY, root, {
+    await store.walkWithIndex(CATEGORY, root, {
       persist: true,
       skipDirs: [path.join(root, "b"), path.join(root, "c")],
     });
@@ -117,7 +119,7 @@ test("只扫一半（skipDirs 跳过 b、c）时，文件里已经有扫过的�
     assert.ok(!keys.includes(bKey), "没扫的 b 不该出现");
 
     // 接着扫全量：b、c 被追加进来，a 仍在
-    store.walkWithIndex(CATEGORY, root, { persist: true });
+    await store.walkWithIndex(CATEGORY, root, { persist: true });
     const keysAfter = readKeys(jsonlFile());
     assert.ok(keysAfter.includes(aKey), "续扫后 a 仍在");
     assert.ok(keysAfter.includes(bKey), "续扫后 b 已补上");
@@ -126,11 +128,11 @@ test("只扫一半（skipDirs 跳过 b、c）时，文件里已经有扫过的�
   }
 });
 
-test("同一目录多次追加 → 读回的是最后一条", () => {
+await test("同一目录多次追加 → 读回的是最后一条", async () => {
   cleanup();
   const root = makeTree();
   try {
-    store.walkWithIndex(CATEGORY, root, { persist: true });
+    await store.walkWithIndex(CATEGORY, root, { persist: true });
 
     // 改 a 目录的 mtime，让它下次必须重扫 → 追加一行新条目
     const aDir = path.join(root, "a");
@@ -138,7 +140,7 @@ test("同一目录多次追加 → 读回的是最后一条", () => {
     fs.utimesSync(aDir, bumped, bumped);
     fs.writeFileSync(path.join(aDir, "a-2.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 
-    store.walkWithIndex(CATEGORY, root, { persist: true });
+    await store.walkWithIndex(CATEGORY, root, { persist: true });
 
     const aKey = store.dirKey(aDir);
     const entry = store.readDirEntryJsonl(CATEGORY, aKey);
@@ -150,7 +152,7 @@ test("同一目录多次追加 → 读回的是最后一条", () => {
   }
 });
 
-test("膨胀到唯一目录数 2 倍以上时被压缩（行数回落）", () => {
+await test("膨胀到唯一目录数 2 倍以上时被压缩（行数回落）", async () => {
   cleanup();
   const root = makeTree();
   try {
@@ -162,7 +164,7 @@ test("膨胀到唯一目录数 2 倍以上时被压缩（行数回落）", () =>
       const aDir = path.join(root, "a");
       const stamp = new Date(Date.now() - (100 - round) * 60_000);
       fs.utimesSync(aDir, stamp, stamp);
-      store.walkWithIndex(CATEGORY, root, { persist: true });
+      await store.walkWithIndex(CATEGORY, root, { persist: true });
       history.push(countLines(jsonlFile()));
     }
 
@@ -189,11 +191,11 @@ test("膨胀到唯一目录数 2 倍以上时被压缩（行数回落）", () =>
   }
 });
 
-test("persist=false 时完全不碰磁盘", () => {
+await test("persist=false 时完全不碰磁盘", async () => {
   cleanup();
   const root = makeTree();
   try {
-    store.walkWithIndex(CATEGORY, root, { persist: false });
+    await store.walkWithIndex(CATEGORY, root, { persist: false });
     assert.strictEqual(fs.existsSync(jsonlFile()), false, "不落盘模式不该创建索引文件");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -202,3 +204,4 @@ test("persist=false 时完全不碰磁盘", () => {
 
 cleanup();
 console.log(`\n通过 ${passed} 条`);
+})();
