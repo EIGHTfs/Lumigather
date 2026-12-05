@@ -31,7 +31,7 @@ function apiGetConfig(req, res, ctx) {
 // GET /api/index-cache —— 索引缓存统计（免鉴权：只含计数与上限，不含任何路径或条目内容）
 // 用途：让调用方（含自动化巡检）能直接读出「缓存是否真在生效」，不必用耗时间接推断。
 // 契约：ok / enabled / hit / miss / hitRate / stale / evict / invalidate / entries / bytes / limitBytes
-// enabled=false 表示已用 LUMIGATHER_INDEX_CACHE=0（旧名 GALLERY_INDEX_CACHE 亦可）关闭，
+// enabled=false 表示已用 LUMIGATHER_INDEX_CACHE=0 关闭，
 // 此时 hit/miss 不增长属正常现象。
 // 为什么放在本系专属路由：index-cache 这个 lib 只有本系才有（templates/_lumigather/server/lib/），
 // 挂在共用级 routes-auth.js 会让其它系也拿到一条指向不存在模块的公开端点（必然 500）。

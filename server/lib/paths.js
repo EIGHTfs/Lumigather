@@ -16,7 +16,7 @@
 "use strict";
 
 const path = require("path");
-// 环境变量统一读口：新名优先、旧名回退（见 lib/env.js）
+// 环境变量统一读口：前缀 LUMIGATHER_*（见 lib/env.js）
 const { env } = require("./env");
 
 /** 代码所在的项目根（server/lib/ 上两级） */

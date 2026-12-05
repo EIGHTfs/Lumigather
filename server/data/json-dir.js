@@ -1,6 +1,6 @@
 // JSON 目录存储：读/写/迁移运行态 JSON 文件
 //
-// 数据根统一由 lib/paths.js 的 dataRoot() 解析（新名 → 旧名兼容 → 默认），本模块不再自己读环境变量：
+// 数据根统一由 lib/paths.js 的 dataRoot() 解析（LUMIGATHER_DATA_DIR → 项目根），本模块不再自己读环境变量：
 // 配置（<数据根>/server/config.json）与 json 目录（<数据根>/json）必须落在同一个根下，
 // 否则会出现「配置写一处、任务/清单 JSON 写另一处」的分裂。
 "use strict";
