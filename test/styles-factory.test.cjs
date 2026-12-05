@@ -1,9 +1,7 @@
-// 样式工厂（T43）自检：注册表顺序、<link> 注入、品牌替换、资源版本化
+// 样式契约自检：样式表由前端自己按层叠顺序写好，服务端只做「本地资源 ?v=<内容哈希>」与品牌替换。
 //
-// 用法：node test/styles-factory.test.cjs（或 node --test test/*.test.cjs 全量跑）
-//
-// 为什么这些断言重要：改成 9 个 <link> 后，层叠顺序只由 config/styles-manifest.js 决定，
-// 顺序错了不会报错、只会样式悄悄变样 —— 所以顺序必须有断言，且要有「反向验证」证明断言真的在拦。
+// 为什么这些断言重要：层叠顺序一旦写错不会报错、只会样式悄悄变样；而 ?v= 不生效会让
+// 浏览器继续用旧 CSS（改了看不到变化）。两件事都必须有机器判据。
 "use strict";
 
 const test = require("node:test");
@@ -12,16 +10,11 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const PUBLIC = path.join(ROOT, "web");
+const WEB = path.join(ROOT, "web");
 
-const manifest = require(path.join(ROOT, "server", "config", "styles-manifest.js"));
-const {
-  STYLES_PLACEHOLDER,
-  renderStyleLinks,
-  createHtmlTransform,
-} = require(path.join(ROOT, "server", "config", "styles-factory.js"));
+const { createHtmlTransform } = require(path.join(ROOT, "server", "config", "styles-factory.js"));
 
-// 层叠契约：base 的 Reset 必须先于 themes 的 :root，其余按原单文件行序
+// 层叠契约：base 的 Reset 必须先于 themes 的 :root，其余按页面结构自上而下
 const EXPECTED_ORDER = [
   "styles/base.css",
   "styles/themes/dark.css",
@@ -34,56 +27,44 @@ const EXPECTED_ORDER = [
   "styles/toast.css",
 ];
 
-test("注册表共 9 项且顺序与层叠契约完全一致", function () {
-  assert.strictEqual(manifest.length, 9);
-  assert.deepStrictEqual(manifest, EXPECTED_ORDER);
+test("index.html 的 9 条样式 link 顺序与层叠契约完全一致", function () {
+  const html = fs.readFileSync(path.join(WEB, "index.html"), "utf8");
+  const hrefs = Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g))
+    .map(function (m) { return m[1]; });
+  assert.strictEqual(hrefs.length, 9, "index.html 应手写 9 条样式 link");
+  assert.deepStrictEqual(hrefs, EXPECTED_ORDER.map(function (rel) { return "/" + rel; }));
 });
 
-test("注册表里每个样式文件都真实存在（防「清单有、文件没搬」）", function () {
-  for (const rel of manifest) {
-    assert.ok(fs.existsSync(path.join(PUBLIC, rel)), "缺少样式文件: " + rel);
+test("9 个样式文件真实存在（防清单有、文件没搬）", function () {
+  for (const rel of EXPECTED_ORDER) {
+    assert.ok(fs.existsSync(path.join(WEB, rel)), "缺少样式文件: " + rel);
   }
 });
 
-test("注入后得到 9 个 link，href 前缀与顺序都与注册表一致，且各带内容哈希", function () {
-  const transform = createHtmlTransform({ publicDir: PUBLIC, manifest: manifest });
-  const out = transform("<head>" + STYLES_PLACEHOLDER + "</head>", "/index.html");
-
-  const hrefs = Array.from(out.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)).map(function (m) {
-    return m[1];
-  });
-  assert.strictEqual(hrefs.length, 9, "应注入 9 条 <link>");
-  assert.deepStrictEqual(
-    hrefs.map(function (h) { return h.replace(/\?v=.*$/, ""); }),
-    EXPECTED_ORDER.map(function (r) { return "/" + r; }),
-  );
+test("服务端按 href 给 9 条 link 追加内容哈希", function () {
+  const html = fs.readFileSync(path.join(WEB, "index.html"), "utf8");
+  const out = createHtmlTransform({ publicDir: WEB })(html, "/index.html");
+  const hrefs = Array.from(out.matchAll(/<link rel="stylesheet" href="([^"]+)"/g))
+    .map(function (m) { return m[1]; });
+  assert.strictEqual(hrefs.length, 9);
   for (const href of hrefs) {
     assert.match(href, /^\/styles\/.+\.css\?v=[0-9a-f]{8}$/, "href 应带 8 位内容哈希: " + href);
   }
-  assert.ok(out.indexOf(STYLES_PLACEHOLDER) < 0, "占位符应被消费掉");
 });
 
-test("反向验证：调换注册表顺序会被上面那条断言拦下（证明测试真的在保护顺序）", function () {
-  const swapped = manifest.slice();
+test("反向验证：调换层叠顺序会被上面那条断言拦下", function () {
+  const swapped = EXPECTED_ORDER.slice();
   const first = swapped[0];
   swapped[0] = swapped[1];
   swapped[1] = first; // base 与 themes/dark 互换 —— 正是「Reset 与 :root 倒序」这种事故
-
   assert.throws(function () {
     assert.deepStrictEqual(swapped, EXPECTED_ORDER);
   }, "调换顺序后断言必须失败，否则这条测试形同虚设");
-
-  // 同时证明渲染顺序跟着注册表走，而不是渲染函数里写死的
-  const reversed = manifest.slice().reverse();
-  const links = renderStyleLinks(PUBLIC, reversed);
-  const hrefs = Array.from(links.matchAll(/href="([^"]+)"/g)).map(function (m) { return m[1]; });
-  assert.strictEqual(hrefs[0].replace(/\?v=.*$/, ""), "/styles/toast.css");
 });
 
 test("品牌占位符三种写法都替换，未知 key 保留原样", function () {
   const transform = createHtmlTransform({
-    publicDir: PUBLIC,
-    manifest: manifest,
+    publicDir: WEB,
     brand: { title: "站点标题", icon: "favicon.png", displayTitle: "显示名" },
   });
   const out = transform(
@@ -98,7 +79,7 @@ test("品牌占位符三种写法都替换，未知 key 保留原样", function 
 });
 
 test("本地 js/css 引用补内容哈希，外链与 data URI 不动", function () {
-  const transform = createHtmlTransform({ publicDir: PUBLIC, manifest: manifest });
+  const transform = createHtmlTransform({ publicDir: WEB });
   const out = transform(
     '<script src="./app.js"></script>'
       + '<link rel="stylesheet" href="https://cdn.example.com/x.css">'
@@ -113,14 +94,14 @@ test("本地 js/css 引用补内容哈希，外链与 data URI 不动", function
 });
 
 test("非 HTML 请求原样返回（不改写 CSS/JS 内容）", function () {
-  const transform = createHtmlTransform({ publicDir: PUBLIC, manifest: manifest });
+  const transform = createHtmlTransform({ publicDir: WEB });
   const css = "body { color: red; } /* @brand:title */";
   assert.strictEqual(transform(css, "/styles/base.css"), css);
 });
 
-test("index.html 已去掉 style.css 引用、保留 @styles 占位、且无 @frag 残留", function () {
-  const html = fs.readFileSync(path.join(PUBLIC, "index.html"), "utf8");
-  assert.ok(html.indexOf("style.css") < 0, "index.html 不应再引用 style.css");
-  assert.ok(html.indexOf(STYLES_PLACEHOLDER) >= 0, "index.html 必须保留 @styles 占位");
+test("index.html 不再有 @styles 占位与 style.css 引用（服务端不再注入样式）", function () {
+  const html = fs.readFileSync(path.join(WEB, "index.html"), "utf8");
+  assert.ok(html.indexOf("@styles") < 0, "index.html 不应再有 @styles 占位");
+  assert.ok(html.indexOf("style.css") < 0, "index.html 不应再引用合并式 style.css");
   assert.ok(html.indexOf("@frag") < 0, "index.html 不应再有 @frag 指令");
 });

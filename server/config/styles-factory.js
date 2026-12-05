@@ -1,26 +1,16 @@
-// 样式工厂 + HTML 二次处理（服务端注入）
+// HTML 二次处理（transformHtml 钩子）
 //
-// 职责边界：样式清单与顺序由 config/styles-manifest.js 决定；本模块只把清单变成 <link>，
-// 不做任何 CSS 文本拼接（少一个文件不会报错，只会悄悄缺一块样式，必须靠清单测试兜住）。
-//
-// 注入发生在服务端返回 HTML 文本之前（框架的 transformHtml 钩子），把 <!-- @styles -->
-// 换成 <link> 列表。放在服务端而不是前端 JS：前端插 <link> 会先渲染一帧无样式页面（FOUC）。
-//
-// 同一个钩子里还负责两件事，它们都必须发生在浏览器解析 head 之前：
+// 职责只有两件，都必须在浏览器解析 head 之前完成：
 //   1. @brand:key 占位符替换（标题/图标/logo 文案来自品牌链）
-//   2. 本地 .js / .css 引用加 ?v=<内容哈希> —— 静态资源 Cache-Control 是 max-age=3600，
-//      不带内容版本号时浏览器会继续用旧脚本/旧样式
+//   2. 本地 .js / .css 引用追加 ?v=<内容哈希>（静态资源缓存是 max-age，不带版本号时浏览器会继续用旧文件）
+//
+// 边界：本模块**不知道前端有哪些文件**。它按响应 HTML 里实际出现的 <script src> / <link href>
+// 逐个版本化；样式表由 web/index.html 自己按层叠顺序写好，服务端不参与生成、不维护清单。
 "use strict";
 
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-
-/** 样式占位符：index.html 的 <head> 里写这一行，注入后变成 9 个 <link> */
-const STYLES_PLACEHOLDER = "<!-- @styles -->";
-
-/** 服务端 URL 前缀：静态根挂在站点根，故清单里的 styles/x.css → /styles/x.css */
-const STYLES_URL_PREFIX = "/styles/";
 
 /** 哈希取前 8 位：够短能看清，够长不易撞 */
 const HASH_LENGTH = 8;
@@ -63,21 +53,6 @@ function contentHash(filePath) {
 }
 
 /**
- * 按注册表生成 <link> 列表（顺序 = 数组顺序 = 层叠顺序）。
- * 每个 href 带 ?v=<内容哈希>：改哪个文件就只让哪个文件的缓存失效。
- * @param {string} publicDir 静态根绝对路径（<项目根>/web）
- * @param {string[]} manifest 注册表（相对 publicDir 的路径）
- * @returns {string} 每行一个 <link>
- */
-function renderStyleLinks(publicDir, manifest) {
-  return manifest.map(function (rel) {
-    const hash = contentHash(path.join(publicDir, rel));
-    const href = STYLES_URL_PREFIX + rel.replace(/^styles\//, "");
-    return '  <link rel="stylesheet" href="' + href + (hash ? "?v=" + hash : "") + '" />';
-  }).join("\n");
-}
-
-/**
  * 给本地 .js / .css 引用加 ?v=<内容哈希>：静态资源缓存是 max-age，不带内容版本号时
  * 浏览器会继续用旧文件。只处理能解析到 publicDir 下真实文件的引用，外链/data:/blob: 原样保留。
  */
@@ -112,34 +87,25 @@ function applyBrand(html, brand) {
 /**
  * 创建 HTML 二次处理函数（挂给框架的 transformHtml）。
  * @param {object} opts
- * @param {string} opts.publicDir 静态根
- * @param {string[]} opts.manifest 样式注册表
+ * @param {string} opts.publicDir 静态根（<项目根>/web）
  * @param {object} [opts.brand] 品牌配置
  * @returns {(html: string, pathname: string) => string}
  */
 function createHtmlTransform(opts) {
   const publicDir = opts.publicDir;
-  const manifest = opts.manifest || [];
   const brand = opts.brand || null;
 
   return function transformHtml(html, pathname) {
     if (typeof html !== "string") return html;
     // 只处理 HTML（CSS / JS / 图片等静态资源原样返回；"/" 视作 index.html）
     if (pathname !== "/" && !/\.html$/i.test(pathname)) return html;
-    let out = html;
-    if (out.indexOf(STYLES_PLACEHOLDER) >= 0) {
-      out = out.replace(STYLES_PLACEHOLDER, renderStyleLinks(publicDir, manifest));
-    }
-    out = applyBrand(out, brand);
+    let out = applyBrand(html, brand);
     out = versionizeAssets(out, publicDir);
     return out;
   };
 }
 
 module.exports = {
-  STYLES_PLACEHOLDER,
-  STYLES_URL_PREFIX,
-  renderStyleLinks,
   versionizeAssets,
   applyBrand,
   createHtmlTransform,

@@ -180,11 +180,8 @@ if (!fs.existsSync(path.join(__dirname, "config.schema.json"))) {
   process.exit(1);
 }
 
-// 样式加载：浏览器各自请求 web/styles/ 下的 9 个 CSS，顺序由 config/styles-manifest.js
-// 决定，服务端只负责在返回 HTML 前按清单生成 <link>（见 config/styles-factory.js）。
-// 约束：注入发生在 <head>（首帧即有样式，不出现 FOUC），且 9 条 <link> 必须各自可 200 ——
-// 少一条不会报错，只会让页面悄悄缺块样式，靠注入后的链接计数 + 实测兜住。
-const styleManifest = require("./config/styles-manifest");
+// HTML 二次处理：品牌占位符替换 + 本地 js/css 引用追加 ?v=<内容哈希>（见 config/styles-factory.js）。
+// 样式表由 web/index.html 自己按层叠顺序写好，服务端不维护「有哪些 CSS」的清单。
 const { createHtmlTransform } = require("./config/styles-factory");
 
 createServer({
@@ -193,7 +190,6 @@ createServer({
   publicDir: PUBLIC,
   transformHtml: createHtmlTransform({
     publicDir: PUBLIC,
-    manifest: styleManifest,
     brand: readBrand(__dirname),
   }),
   routes: [

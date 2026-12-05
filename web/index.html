@@ -3,11 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <!-- 品牌由服务端注入（环境变量 → 项目根 .env → 清单 brand 段 → 内置默认）；图标只留一条，键名 BRAND_ICON -->
+  <!-- 品牌由服务端注入（环境变量 → 项目根 .env → 内置默认）；图标只留一条，键名 BRAND_ICON -->
   <title><!-- @brand:title --></title>
   <link rel="icon" type="image/png" href="@brand:icon@" />
-  <!-- 样式由服务端按 config/styles-manifest.js 注入 9 条 <link>（顺序即层叠顺序，勿手写 <link> 覆盖） -->
-  <!-- @styles -->
+  <!-- 样式表按层叠顺序手写：base 的 Reset 必须先于 themes/dark 的 :root 变量；服务端只按 href 追加 ?v=<内容哈希> -->
+  <link rel="stylesheet" href="/styles/base.css" />
+  <link rel="stylesheet" href="/styles/themes/dark.css" />
+  <link rel="stylesheet" href="/styles/topbar.css" />
+  <link rel="stylesheet" href="/styles/sidebar.css" />
+  <link rel="stylesheet" href="/styles/gallery.css" />
+  <link rel="stylesheet" href="/styles/lightbox.css" />
+  <link rel="stylesheet" href="/styles/settings.css" />
+  <link rel="stylesheet" href="/styles/upload.css" />
+  <link rel="stylesheet" href="/styles/toast.css" />
 </head>
 <body>
   <div class="app">
