@@ -18,6 +18,10 @@ data class FavoriteEntry(
     val size: String = "",
     val root: String = "",
     val addedAt: Long = 0L,
+    // 像素尺寸：服务端读列表时会按本地文件补（收藏 json 本身不存这两个字段），
+    // 老记录/读不出时为 null —— 界面回落到正方形与占位符
+    val width: Int? = null,
+    val height: Int? = null,
 )
 
 /** 一条游客上传。`url` 与 `src` 在服务端都是相对地址（`/uploads/xxx`）。 */
@@ -65,6 +69,10 @@ fun FavoriteEntry.toImageItem(ref: ImageRef): ImageItem = ImageItem(
     sizeText = size,
     modifiedIso = "",
     url = ref,
+    // 带上尺寸：收藏网格才能与其他分类一样按原图比例排（等宽不等高），
+    // 详情页的「尺寸」也不再是占位符
+    width = width,
+    height = height,
 )
 
 /** 游客上传条目 → 图片模型。上传项的 url 本身就是可加载的相对地址（`/uploads/xxx`）。 */

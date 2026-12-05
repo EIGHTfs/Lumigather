@@ -153,6 +153,10 @@ internal fun parseFavoriteEntry(json: JSONObject): FavoriteEntry = FavoriteEntry
     size = json.optString(Field.SIZE, ""),
     root = json.optString(Field.ROOT, ""),
     addedAt = json.optLong(Field.ADDED_AT, 0L),
+    // 服务端在列表响应里补齐的尺寸（收藏 json 里没有这两个字段）；
+    // 缺失/≤0 一律归一成 null，与图片条目的判据保持一致
+    width = json.optInt(Field.WIDTH, 0).takeIf { it > 0 },
+    height = json.optInt(Field.HEIGHT, 0).takeIf { it > 0 },
 )
 
 /** 游客上传条目 → 模型。同样规范化 src（服务端下发的是 /uploads/xxx 相对地址）。 */
