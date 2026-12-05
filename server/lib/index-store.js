@@ -651,6 +651,9 @@ async function walkWithIndex(category, root, opts) {
   const skipDirs = new Set((options.skipDirs || []).map((p) => path.resolve(String(p))));
   const images = [];
   let dirsSeen = 0;
+  // 已产出图片数的累计器：供进度上报用（外层 images 是在 entryOf 返回后才 push，
+  // 在 entryOf 里读 images.length 会永远读到上一轮的旧值）
+  let imagesSoFar = 0;
   let hits = 0;
   let scans = 0;
 
@@ -690,8 +693,15 @@ async function walkWithIndex(category, root, opts) {
       }
     }
     scans++;
-    // 进度：每完成一个目录报一次（节流在 scan-progress 里做，这里只提供事实）
-    bumpScan(scanSlotKey, { scanned: images.length, dirs: dirsSeen, currentPath: abs });
+    // 进度：每完成一个目录报一次（节流在 scan-progress 里做，这里只提供事实）。
+    //
+    // 两个数量都取「此刻已确认」的值，不能用外层变量：
+    //   · dirs 用 dirsSeen —— 调用点已先 ++，代表"已处理的目录数"；
+    //   · scanned 用累计已产出的图片数 —— 外层 images 数组要等 entryOf 返回后才 push，
+    //     在 entryOf 里读它是**上一轮**的旧值（第一轮恒为 0），进度会一直停在 0。
+    //     故这里用 imagesSoFar 累计器：扫到一个目录就把该目录的图片数加进去。
+    imagesSoFar += Array.isArray(scanned.images) ? scanned.images.length : 0;
+    bumpScan(scanSlotKey, { scanned: imagesSoFar, dirs: dirsSeen, currentPath: abs });
     return entry;
   }
 

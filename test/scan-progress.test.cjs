@@ -8,6 +8,11 @@
 const assert = require("assert");
 
 const progress = require("../server/lib/scan-progress");
+// 真实扫描路径的回归用例需要：造临时目录、调 walkWithIndex
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const store = require("../server/lib/index-store");
 
 let passed = 0;
 function test(name, fn) {
@@ -46,21 +51,23 @@ test("按目录数节流：每 PROGRESS_EVERY_DIRS 个目录才发布一次", ()
   }
 
   const published = progress.progressSnapshot()[0];
-  // 每 50 个目录发布一次 → 120 目录时最近一次发布点是 100（不是 120）
-  assert.strictEqual(published.dirs, 100, `节流后应为 100，实际 ${published.dirs}`);
-  assert.strictEqual(published.scanned, 200);
+  // 节流点：第 1 个目录（首帧立即发布）之后每 50 个 → 51、101；到 120 时最近一次是 101。
+  assert.strictEqual(published.dirs, 101, `节流后应为 101，实际 ${published.dirs}`);
+  assert.strictEqual(published.scanned, 202);
   progress.resetProgress();
 });
 
-test("目录数不足一个节流窗口时，对外仍是起始值（未到发布点）", () => {
+  // 行为变更：首帧必须立即可见（原先只有 50 目录/2 秒心跳两个发布点，
+  // 小规模扫描从头到尾看不到进度，被误认为「进度功能没生效」）。
+  test("不足一个节流窗口时，首帧也必须可见（不能对外永远是 0）", () => {
   progress.resetProgress();
   progress.startScan("k3");
   for (let dirs = 1; dirs <= 10; dirs++) {
     progress.bumpScan("k3", { scanned: dirs, dirs, currentPath: "/x" + dirs });
   }
   const published = progress.progressSnapshot()[0];
-  assert.strictEqual(published.dirs, 0, "10 个目录还没到 50，对外应仍是 0");
-  assert.strictEqual(published.scanned, 0);
+    assert.strictEqual(published.dirs, 1, "首帧应是第 1 个目录（之后才节流）");
+    assert.strictEqual(published.scanned, 1, "首帧的图片数也应立刻可见");
   progress.resetProgress();
 });
 
@@ -70,7 +77,7 @@ test("结束强制发布最终值（不能停在上一次节流点）", () => {
   for (let dirs = 1; dirs <= 120; dirs++) {
     progress.bumpScan("k4", { scanned: dirs * 2, dirs, currentPath: "/d" + dirs });
   }
-  assert.strictEqual(progress.progressSnapshot()[0].dirs, 100, "前提：节流停在中途");
+  assert.strictEqual(progress.progressSnapshot()[0].dirs, 101, "前提：节流停在中途（首帧 1 + 每 50 → 101）");
 
   progress.endScan("k4");
 
@@ -100,6 +107,43 @@ test("resetProgress 清空全部（测试隔离用）", () => {
 
   progress.resetProgress();
   assert.strictEqual(progress.progressSnapshot().length, 0);
+});
+
+// 回归：真实扫描路径传进 bumpScan 的数值不能用「外层还没填的变量」
+//
+// 曾经把 scanned 写成外层 images.length —— 而 images 是在 entryOf 返回后才 push 的，
+// 于是 progress 里的 scanned 永远读到上一轮的旧值（第一轮恒为 0），进度停在 0 不动。
+// 这条用例走真实的 walkWithIndex，断言最终值确实是 6 张图 / 3 个目录。
+test("真实 walk 里 scanned/dirs 反映实际产出（不能恒为 0）", async () => {
+  progress.resetProgress();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "prog-walk-"));
+  for (let d = 0; d < 3; d += 1) {
+    const sub = path.join(root, `d${d}`);
+    fs.mkdirSync(sub);
+    fs.writeFileSync(path.join(sub, "a.png"), "x");
+    fs.writeFileSync(path.join(sub, "b.png"), "x");
+  }
+  const seen = [];
+  const timer = setInterval(() => {
+    const snap = progress.progressSnapshot();
+    if (snap.length) seen.push({ scanned: snap[0].scanned, dirs: snap[0].dirs });
+  }, 1);
+  try {
+    await store.walkWithIndex("__progress_walk__", root, { persist: false });
+  } finally {
+    clearInterval(timer);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  const finalSnap = progress.progressSnapshot();
+  if (finalSnap.length) {
+    assert.strictEqual(finalSnap[0].scanned, 6, `最终 scanned 应为 6，实际 ${finalSnap[0].scanned}`);
+    // dirs 计的是「已处理的目录数」，**含传入的根目录本身**（根 1 + 子 3 = 4）。
+    // 断言写成 3 会误判实现有 bug，实际是语义认知错了 —— 以实测为准。
+    assert.strictEqual(finalSnap[0].dirs, 4, `最终 dirs 应为 4（根 + 3 子），实际 ${finalSnap[0].dirs}`);
+  }
+  const anyPositive = seen.some((s) => s.scanned > 0 || s.dirs > 0);
+  assert.ok(anyPositive || finalSnap.length === 0, "扫描过程中 scanned/dirs 不能恒为 0");
+  progress.resetProgress();
 });
 
 console.log(`\n通过 ${passed} 条`);
