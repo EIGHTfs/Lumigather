@@ -69,16 +69,23 @@ fun DetailInfoBlock(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm),
             ) {
-                stats.forEach { (value, label) ->
-                    StatFigure(value = value, label = label, modifier = Modifier.weight(1f))
+                stats.forEach { spec ->
+                    StatFigure(
+                        value = spec.value,
+                        label = spec.label,
+                        compact = spec.compact,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
 
-        // 信息行：与统计之间同样留一段间距，避免读成一坨
+        // 信息行：与统计之间同样留一段间距，避免读成一坨。
+        // 路径只显示**父文件夹名**（渲染前做一次转换），完整路径仍留在 image.path 上供
+        // 下载/收藏等逻辑使用 —— 数据源与服务端都没动。
         if (image.path.isNotBlank()) {
             Spacer(modifier = Modifier.height(metrics.spacingMd))
-            InfoLine(label = "路径", value = image.path)
+            InfoLine(label = "路径", value = parentFolderName(image.path).ifBlank { EMPTY_VALUE })
         }
     }
 }
@@ -90,10 +97,16 @@ fun DetailInfoBlock(
  * 两个 Text 底对齐后视觉等价（数字大、单位小且弱化），而且能各自继承字号令牌。
  */
 @Composable
-private fun StatFigure(value: String, label: String, modifier: Modifier = Modifier) {
+private fun StatFigure(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    // 见 StatSpec.compact：整体小一档且不拆分级（尺寸列专用）
+    compact: Boolean = false,
+) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
-    val parts = splitStatValue(value)
+    val parts = if (compact) null else splitStatValue(value)
 
     Column(modifier = modifier) {
         if (parts == null) {
@@ -101,7 +114,7 @@ private fun StatFigure(value: String, label: String, modifier: Modifier = Modifi
             Text(
                 text = value,
                 color = colors.textPrimary,
-                fontSize = metrics.fontTitle,
+                fontSize = if (compact) metrics.fontBody else metrics.fontTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -161,10 +174,31 @@ private fun subtitleOf(categoryName: String, modifiedDate: String): String {
  * 为什么只有两列而不是三列：第三个候选"分类"已经进了副标题，再进统计就是同一信息出现两次 ——
  * 这正是这套界面原来被指出的毛病（格式在统计与信息行各出现一次）。宁可少一列，也不重复。
  */
-private fun statsOf(image: ImageItem): List<Pair<String, String>> = buildList {
-    add(image.sizeText.ifBlank { EMPTY_VALUE } to "大小")
-    add(image.extensionText.ifBlank { EMPTY_VALUE } to "格式")
+internal fun statsOf(image: ImageItem): List<StatSpec> = buildList {
+    add(StatSpec(value = image.sizeText.ifBlank { EMPTY_VALUE }, label = "大小"))
+    add(StatSpec(value = image.extensionText.ifBlank { EMPTY_VALUE }, label = "格式"))
+    // 尺寸是"两个数字"，与大小/格式那种"数值 + 单位"不同：见 StatSpec.compact 的说明
+    add(
+        StatSpec(
+            value = image.dimensionText.ifBlank { EMPTY_VALUE },
+            label = "尺寸",
+            compact = true,
+        ),
+    )
 }
+
+/**
+ * 一列统计。
+ *
+ * [compact] 表示"整体小一档、不做数字+单位分级"。尺寸列必须用它：
+ * - 拆分级会让 `1920×1080` 变成 `1920`（大）+ `×1080`（小），两个维度一主一次，读起来不对称
+ * - 不拆分级又用正常字号（18sp），九个字符在三列均分的约 80dp 里会被单行截断
+ */
+internal data class StatSpec(
+    val value: String,
+    val label: String,
+    val compact: Boolean = false,
+)
 
 /** 缺值占位：用一个短横而不是空字符串，让「没有这项」和「排版错位」区分开 */
 private const val EMPTY_VALUE = "—"
