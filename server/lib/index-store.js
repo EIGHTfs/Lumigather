@@ -17,6 +17,7 @@ const fs = require("fs");
 const path = require("path");
 const { readDimensions, readDimensionsAsync } = require("./image-dimensions");
 const { acquireScanSlot, releaseScanSlot } = require("./scan-queue");
+const { startScan, queuedScan, bumpScan, endScan } = require("./scan-progress");
 
 // 索引版本。改动条目结构（增删字段）时必须 +1：
 // 老索引里没有新字段，版本不变的话客户端会一直拿到"没有那个字段"的旧数据。
@@ -618,7 +619,9 @@ async function walkWithIndex(category, root, opts) {
   const options = opts || {};
   // 并发闸门：全局同时只允许 1 个扫描，其余 FIFO 排队。
   // 放在函数最外层（比流式追加那层 try/finally 更外），保证"排队期间什么都没干"。
-  await acquireScanSlot(`idx:${category}:${path.resolve(String(root))}`);
+  const scanSlotKey = `idx:${category}:${path.resolve(String(root))}`;
+  await acquireScanSlot(scanSlotKey, (position) => queuedScan(scanSlotKey, position));
+  startScan(scanSlotKey);
   try {
   // 流式载入本分类条目（内存只保留条目本身）；不再整份解析 + 整份重写单文件
   const entries = options.persist === false ? new Map() : loadAllJsonl(category);
@@ -687,6 +690,8 @@ async function walkWithIndex(category, root, opts) {
       }
     }
     scans++;
+    // 进度：每完成一个目录报一次（节流在 scan-progress 里做，这里只提供事实）
+    bumpScan(scanSlotKey, { scanned: images.length, dirs: dirsSeen, currentPath: abs });
     return entry;
   }
 
@@ -751,6 +756,8 @@ async function walkWithIndex(category, root, opts) {
 
   return { images, dirsSeen, hits, scans };
   } finally {
+    // 先收进度（强制发布最终值），再释放槽位
+    endScan(scanSlotKey);
     // 抛错也要释放：否则槽位永久占死，之后所有分类都扫不动
     releaseScanSlot();
   }
