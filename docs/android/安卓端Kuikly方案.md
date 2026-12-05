@@ -89,7 +89,7 @@ GET /api/images?dir=<路径>&offset=0&limit=20
 
 网页版有两个服务端注入的全局变量：`__LUMIGATHER_FS_ROOT`、`__LUMIGATHER_IMAGES_PER_ROW`。它们的值都来自 `GET /api/lumigather` 的响应，原生端直接调该端点即可获得同等数据，不涉及任何服务端渲染逻辑。
 
-网页版的 `server/public/fragments/` 目录下只有静态样式片段与 `@brand:xxx@` 形式的品牌占位符替换，不含动态数据。
+网页版的 `web/styles/` 目录下只有静态样式分片与 `@brand:xxx@` 形式的品牌占位符替换，不含动态数据。
 
 ### 3.6 前端已有的部署前缀处理
 
