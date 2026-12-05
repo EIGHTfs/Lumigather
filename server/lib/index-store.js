@@ -16,6 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const { readDimensions } = require("./image-dimensions");
+const { acquireScanSlot, releaseScanSlot } = require("./scan-queue");
 
 // 索引版本。改动条目结构（增删字段）时必须 +1：
 // 老索引里没有新字段，版本不变的话客户端会一直拿到"没有那个字段"的旧数据。
@@ -560,6 +561,10 @@ function getDirEntry(category, dir, opts) {
  */
 async function walkWithIndex(category, root, opts) {
   const options = opts || {};
+  // 并发闸门：全局同时只允许 1 个扫描，其余 FIFO 排队。
+  // 放在函数最外层（比流式追加那层 try/finally 更外），保证"排队期间什么都没干"。
+  await acquireScanSlot(`idx:${category}:${path.resolve(String(root))}`);
+  try {
   // 流式载入本分类条目（内存只保留条目本身）；不再整份解析 + 整份重写单文件
   const entries = options.persist === false ? new Map() : loadAllJsonl(category);
   // 流式追加：遍历一开始就以 append 模式打开一次，之后每扫完一个目录立刻写一行。
@@ -690,6 +695,10 @@ async function walkWithIndex(category, root, opts) {
   }
 
   return { images, dirsSeen, hits, scans };
+  } finally {
+    // 抛错也要释放：否则槽位永久占死，之后所有分类都扫不动
+    releaseScanSlot();
+  }
 }
 
 /** 手动重建（保留但不自动跑）：按目录 / 按分类 / 全量；批量导入后一次性补全用 */
