@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const { jsonRes, formatSize, parseQuery, readMultipartUpload } = require("../lib/util");
-const { auth } = require("../core/index.js");
+const { auth } = require("../infra/index.js");
 
 // 写操作鉴权：未设密码视为开放；已设密码则校验框架会话。
 // 注意：本模块是原生 handler，createServer 传进来的 ctx 只有 {cfg,auth,sendJson}，
