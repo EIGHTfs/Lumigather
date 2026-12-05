@@ -23,6 +23,8 @@ import { requestRebuild } from "./hooks.js";
 
 const ZIP_EXT_RE = /\.(zip|7z|rar)$/i;
 let loadRunId = 0;
+// 当前 state.dirTreeByRoot 是按哪个 sort 键建的（排序变了要整棵树重建，见 loadAPIImages）
+let dirTreeSortKey = null;
 
 export async function loadUploaded() {
   try {
@@ -86,6 +88,12 @@ export async function loadAPIImages(onlyRoot, noCache) {
   if (state.loading) return;
   state.loading = true;
   const runId = ++loadRunId;
+  // 目录树是 Map(relPath → 节点)，Map 会**保持首次写入顺序** —— 换了排序再 merge 进同一棵树，
+  // 顺序仍是上一次 sort 的（表现为「切排序后目录顺序没变」）。所以排序变了就整棵树重建。
+  if (!onlyRoot && dirTreeSortKey !== state.sortBy) {
+    state.dirTreeByRoot.clear();
+    dirTreeSortKey = state.sortBy;
+  }
   const targets = onlyRoot
     ? state.directories.filter(d => d.path === onlyRoot)
     : state.directories;
@@ -95,11 +103,14 @@ export async function loadAPIImages(onlyRoot, noCache) {
    *           保证两个请求合计仍是一次完整遍历 —— 总耗时≈原来一次请求，不额外增加） */
   async function fetchLayer(dir, relPath, recursive, skipRel) {
     try {
+      // sort 随请求下发：目录顺序（递归请求的 dirs）由服务端按 sort 参数排好，前端不再本地排序。
+      // 切排序时要重新请求一次（见 main.js 的排序按钮绑定），否则内存里还是上次的顺序。
       const qs = `/images?root=${encodeURIComponent(dir.path)}`
         + (relPath ? `&path=${encodeURIComponent(relPath)}` : '')
         + (recursive ? '&recursive=true' : '')
         + (skipRel ? `&skip=${encodeURIComponent(skipRel)}` : '')
-        + (noCache ? '&noCache=true' : '');
+        + (noCache ? '&noCache=true' : '')
+        + `&sort=${encodeURIComponent(state.sortBy || "name")}`;
       return await window.API.apiGet(qs);
     } catch (e) {
       console.warn(`Failed to load ${dir.path}:`, e.message);
