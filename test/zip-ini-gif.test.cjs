@@ -117,11 +117,10 @@ ok("规则模块：mod 合成 / 图包合成 两条规则各自成立", () => {
   // 目录一律不合成（口径）
   assert.strictEqual(R.shouldSynthDir(), false, "目录不应合成 GIF");
 });
-ok("前端门控改走规则模块（压缩包 shouldSynthZip / 目录 shouldSynthDir）", () => {
+ok("前端只读服务端 gifUrl（不再本地判定）", () => {
   const ui = fs.readFileSync(path.join(ROOT, "web", "app.js"), "utf8");
-  assert.ok(ui.includes("GifRule.shouldSynthZip("), "压缩包门控未接规则模块");
-  assert.ok(ui.includes("GifRule.shouldSynthDir("), "目录分支未接规则模块");
-  assert.ok(!/useGif\s*=\s*isSeq\s*&&/.test(ui), "仍残留旧的内联 useGif 门控");
+  assert.ok(!/GifRule|shouldSynth|detectFrames|parseFrameMs/.test(ui), "前端仍有本地 GIF 规则");
+  assert.ok(ui.includes("z.gifUrl"), "压缩包分支未改为读服务端 gifUrl");
 });
 ok("路由 fps 参数化并透传（默认 60）", () => {
   const r = fs.readFileSync(path.join(ROOT, "server", "routes", "archive.js"), "utf8");
@@ -136,7 +135,7 @@ ok("GIF 合成对 ini 包启用 vflip,hflip", () => {
   const g = fs.readFileSync(path.join(ROOT, "server", "lib", "gif.js"), "utf8");
   assert.ok(g.includes("vflip,hflip"), "缺少翻转滤镜");
 });
-ok("scan 回传 hasIni / speed（供前端门控）", () => {
+ok("scan 回传 hasIni / speed（服务端判定用，前端不再门控）", () => {
   const r = fs.readFileSync(path.join(ROOT, "server", "routes", "archive.js"), "utf8");
   assert.ok(r.includes("hasIni") && r.includes("speed:"), "scan 未回传 hasIni/speed");
 });
