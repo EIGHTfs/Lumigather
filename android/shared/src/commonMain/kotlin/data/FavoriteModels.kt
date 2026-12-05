@@ -31,6 +31,9 @@ data class UploadedEntry(
     val url: String = "",
     val name: String = "",
     val title: String = "",
+    // 像素尺寸：服务端在读上传列表时按文件头补（读不出来为 null）
+    val width: Int? = null,
+    val height: Int? = null,
 )
 
 /** 添加收藏的请求体。字段名与后端 readJsonBody 后取的键逐字一致。 */
@@ -83,4 +86,7 @@ fun UploadedEntry.toImageItem(ref: ImageRef): ImageItem = ImageItem(
     sizeText = "",
     modifiedIso = "",
     url = ref,
+    // 与收藏一致：带上尺寸，上传图也能按原图比例排、详情页也显示尺寸
+    width = width,
+    height = height,
 )

@@ -11,6 +11,7 @@ package data
 import com.eightfs.lumigather.data.FavoriteEntry
 import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.parseFavoriteEntry
+import com.eightfs.lumigather.data.parseUploadedEntry
 import com.eightfs.lumigather.data.toImageItem
 import com.tencent.kuikly.core.nvi.serialization.json.JSONObject
 import kotlin.test.Test
@@ -44,6 +45,26 @@ class FavoriteDimensionsTest {
         val illegal = parseFavoriteEntry(JSONObject("""{"src":"/a","name":"b","width":0,"height":-5}"""))
         assertNull(illegal.width, "≤0 一律归一成 null，与图片条目同一判据")
         assertNull(illegal.height)
+    }
+
+    @Test
+    fun uploadedEntryCarriesDimensions() {
+        // 上传图与收藏同一套链路：服务端补字段 → 客户端解析 → 带进 ImageItem
+        val json = JSONObject(
+            """
+            {"id":"u1","src":"/api/media?file=%2Fuploads%2Fa.png","url":"/api/media?file=%2Fuploads%2Fa.png",
+             "name":"a.png","width":320,"height":240}
+            """.trimIndent(),
+        )
+
+        val entry = parseUploadedEntry(json)
+        assertEquals(320, entry.width)
+        assertEquals(240, entry.height)
+
+        val item = entry.toImageItem(ImageRef.File("http://server.test/api/media?file=%2Fuploads%2Fa.png"))
+        assertEquals("320×240", item.dimensionText)
+        // 地址来自服务端，客户端不自己拼 /uploads/
+        assertEquals("/api/media?file=%2Fuploads%2Fa.png", item.relativeUrl)
     }
 
     @Test
