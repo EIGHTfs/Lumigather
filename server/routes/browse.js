@@ -13,8 +13,6 @@ const path = require("path");
 const { jsonRes, streamFile, formatSize } = require("../lib/util");
 const { readDimensions } = require("../lib/image-dimensions");
 const { queryRoot, resolveFsRoot, browseRoot, getExcludeDirs, loadConfig } = require("../lib/config");
-// 目录排序统一走 lib/sort-dirs（/api/dir 的 subdirs 与 /api/images 的 dirs 共用同一比较器）
-const { sortDirs } = require("../lib/sort-dirs");
 
 // 图片响应缓存时长（秒）——走配置 mediaCacheMaxAge（不硬编码）。
 // 只在首次请求时读一次配置并缓存住，避免每张图片都读配置文件（保持零新增 IO）。
@@ -242,9 +240,8 @@ async function apiImages(query, res) {
       limit: paging.limit,
       returned: pageImages.length,
       images: pageImages,
-      // 子目录结构（仅递归请求）：前端目录树/分组直接用它，不再本地从图片路径推导。
-      // 服务端按 sort 参数排好序返回（网页端只渲染、不再本地排序）。
-      dirs: recursive ? sortDirs(buildDirTree(files, searchPath), query.sort) : [],
+      // 子目录结构（仅递归请求）：前端目录树/分组直接用它，不再本地从图片路径推导
+      dirs: recursive ? buildDirTree(files, searchPath) : [],
     });
   } catch (e) {
     jsonRes(res, 500, { error: e.message, images: [] });
@@ -392,27 +389,18 @@ async function apiDir(query, res) {
     const dirMtime = statMtime(searchPath);
     const prefix = relativePath ? relativePath + "/" : "";
 
-    // 两条取值分支：命中递归缓存（从图片反推子目录）/ 未命中（真实 readdir）。
-    // 只在这里选出 level，**排序统一放在下面的共用出口** —— 若只在某一分支里排，
-    // 客户端命中另一条分支时就会拿到未排序的顺序（缓存与扫描混用时表现为"排序时好时坏"）。
-    let level;
+    // 优先从递归扫描缓存取（秒级，无需再扫）
     const cached = IMAGE_SCAN_CACHE.get(root);
     if (cached && scanCacheStillValid(cached)) {
       cached.probedAt = Date.now();
-      level = collectFromCache(cached.images, relativePath, prefix, root);
-      annotateSubdirStats(level.subdirs, cached.images, root);
-    } else {
-      level = scanOneLevel(searchPath, relativePath, root);
+      const { subdirs, images } = collectFromCache(cached.images, relativePath, prefix, root);
+      annotateSubdirStats(subdirs, cached.images, root);
+      return jsonRes(res, 200, { root, path: relativePath, subdirs, images, sig: dirMtime });
     }
 
-    // 共用出口：按 sort（缺省 name）排好序再返回。网页端只渲染、不再本地排序。
-    jsonRes(res, 200, {
-      root,
-      path: relativePath,
-      subdirs: sortDirs(level.subdirs, query.sort),
-      images: level.images,
-      sig: dirMtime,
-    });
+    // 无递归缓存：单层扫描
+    const { subdirs, images } = scanOneLevel(searchPath, relativePath, root);
+    jsonRes(res, 200, { root, path: relativePath, subdirs, images, sig: dirMtime });
   } catch (e) {
     jsonRes(res, 500, { error: e.message, subdirs: [], images: [] });
   }
