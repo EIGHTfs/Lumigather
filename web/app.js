@@ -729,6 +729,294 @@
     document.getElementById("navForward")?.addEventListener("click", navForward);
   }
 
+  // web/src/gallery.js
+  function arrangeLayer() {
+    const images = [];
+    const pool = [...state.apiImages, ...state.userImages];
+    const baseRel = state.currentPath || "";
+    const prefix = baseRel ? baseRel + "/" : "";
+    const all = [];
+    const childMap = /* @__PURE__ */ new Map();
+    for (const [root, tree] of state.dirTreeByRoot) {
+      if (state.activeDir && root !== state.activeDir) continue;
+      for (const e of tree.values()) {
+        if (baseRel && !e.relPath.startsWith(prefix)) continue;
+        all.push({ name: e.name, relPath: e.relPath, count: e.count || 0, mtime: e.mtime || 0, hasSub: !!e.hasSub, root });
+        const parent = e.relPath.includes("/") ? e.relPath.slice(0, e.relPath.lastIndexOf("/")) : "";
+        if (!childMap.has(parent)) childMap.set(parent, []);
+        childMap.get(parent).push(e.relPath);
+      }
+    }
+    const dirHasImg = /* @__PURE__ */ new Set();
+    const directImagesOf = /* @__PURE__ */ new Map();
+    const subDirs = /* @__PURE__ */ new Map();
+    for (const rel of childMap.get(baseRel) || []) {
+      const hit = all.find((x) => x.relPath === rel);
+      if (!hit) continue;
+      const name = baseRel ? rel.slice(baseRel.length + 1) : rel;
+      if (!subDirs.has(name)) {
+        subDirs.set(name, { name, relPath: rel, root: hit.root, count: hit.count, mtime: hit.mtime, hasSub: hit.hasSub, leafImages: [] });
+      }
+    }
+    for (const p of pool) {
+      const root = p.rootPath || p.dirId || "Uploaded";
+      if (state.activeFilter !== "all" && p.cat !== state.activeFilter) continue;
+      if (p.rootPath && state.activeDir && root !== state.activeDir) continue;
+      const rel = p.rootPath ? p.relPath || "" : "";
+      const parts = rel.split("/").filter(Boolean);
+      const dir = parts.slice(0, -1).join("/");
+      if (dir) {
+        dirHasImg.add(dir);
+        if (!directImagesOf.has(dir)) directImagesOf.set(dir, []);
+        directImagesOf.get(dir).push(p);
+      }
+      if (dir === baseRel) {
+        if (!state.searchQuery || (p.title || p.name || "").toLowerCase().includes(state.searchQuery.toLowerCase())) images.push(p);
+      }
+    }
+    for (const sd of subDirs.values()) {
+      sd.leafImages = sd.hasSub ? [] : directImagesOf.get(sd.relPath) || [];
+    }
+    function dirCard(relPath, root, displayName) {
+      const hit = all.find((x) => x.relPath === relPath && x.root === root) || all.find((x) => x.relPath === relPath) || { count: 0, mtime: 0 };
+      const hasSub = (childMap.get(relPath) || []).length > 0;
+      const leafImgs = hasSub ? [] : directImagesOf.get(relPath) || [];
+      return { name: displayName, relPath, root, count: hit.count || 0, mtime: hit.mtime || 0, hasSub, leafImages: leafImgs };
+    }
+    function foldChain(rel, displayName, root) {
+      const kids = childMap.get(rel) || [];
+      if (kids.length > 0) {
+        const children = kids.map((k) => {
+          const r = foldChain(k, k.split("/").pop(), root);
+          if (r && r.card) return r.card;
+          if (r && r.group) return r.group;
+          return dirCard(k, root, k.split("/").pop());
+        });
+        const ownImgs = directImagesOf.get(rel) || [];
+        if (ownImgs.length) {
+          children.unshift({
+            name: "(" + t("directImg") + ")",
+            relPath: rel,
+            root,
+            count: ownImgs.length,
+            mtime: dirCard(rel, root, rel).mtime,
+            hasSub: false,
+            leafImages: ownImgs
+          });
+        }
+        return { group: {
+          isGroup: true,
+          name: displayName,
+          relPath: rel,
+          root,
+          count: children.reduce((s, c) => s + (c.count || 0), 0),
+          mtime: Math.max(0, ...children.map((c) => c.mtime || 0)),
+          children
+        } };
+      }
+      if (dirHasImg.has(rel)) return { card: dirCard(rel, root, displayName) };
+      return null;
+    }
+    const flat = [];
+    for (const sd of Array.from(subDirs.values())) {
+      const kids = childMap.get(sd.relPath) || [];
+      if (!kids.length) {
+        flat.push(sd);
+        continue;
+      }
+      const r = foldChain(sd.relPath, sd.name, sd.root);
+      if (r && r.group) {
+        const g = r.group;
+        if (!flat.find((x) => x.isGroup && x.name === g.name)) flat.push(g);
+      } else if (r && r.card) {
+        const c = r.card;
+        if (!flat.find((x) => x.relPath === c.relPath)) flat.push(c);
+      }
+    }
+    const list = flat;
+    if (state.sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    else if (state.sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+    else list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+    return { subDirs: list, images };
+  }
+  function makeCard(p, opts = {}) {
+    const card = document.createElement("div");
+    card.className = "card" + (p.isGif ? " gif-card" : "");
+    const title = p.title || p.name || "Untitled";
+    const cat = p.cat || "unknown";
+    const catMeta = state.categories.find((c) => c.name === cat);
+    const dir = opts.dir || p.dirName || p.dir || "";
+    const size = p.size || "";
+    const tag = p.isGif ? `<span class="card-tag" style="background:rgba(244,114,182,.9)">GIF ${p.frameCount || ""}${escapeHTML(t("gifFramesUnit"))}</span>` : `<span class="card-tag" style="background:${catMeta?.color || "rgba(0,0,0,.5)"}">${escapeHTML(catMeta?.label || cat)}</span>`;
+    const favMark = state.favoriteSrcs.has(p.src) ? `<span class="card-fav">❤️</span>` : "";
+    card.innerHTML = `
+    <img src="${escapeHTML(p.src || "")}" alt="${escapeHTML(title)}" loading="lazy" decoding="async" draggable="false"/>
+    ${tag}
+    ${favMark}
+    <div class="card-overlay">
+      <div class="card-title">${escapeHTML(title)}</div>
+      <div class="card-meta">${escapeHTML(dir)}${size ? " · " + size : ""}</div>
+    </div>`;
+    card.addEventListener("click", () => {
+      const arr = opts.lbList || [p];
+      const idx = arr.findIndex((x) => (x.path || x.src) === (p.path || p.src));
+      openLightbox(idx >= 0 ? idx : 0, arr);
+    });
+    return card;
+  }
+  function applyImageRowWrap(perRow) {
+    const n = Number(perRow) > 0 ? Math.floor(Number(perRow)) : 20;
+    const grids = Array.from(document.querySelectorAll("#gallery .dir-grid"));
+    for (const gridEl of grids) {
+      const kids = Array.from(gridEl.children);
+      if (kids.length <= n) continue;
+      const wrap = document.createElement("div");
+      wrap.className = "dir-rows";
+      for (let i = 0; i < kids.length; i += n) {
+        const row = document.createElement("div");
+        row.className = "dir-grid";
+        for (const k of kids.slice(i, i + n)) row.appendChild(k);
+        wrap.appendChild(row);
+      }
+      gridEl.parentNode.replaceChild(wrap, gridEl);
+    }
+  }
+
+  // web/src/data.js
+  var loadRunId = 0;
+  async function loadUploaded() {
+    try {
+      const list = await window.API.apiGet("/uploaded");
+      state.uploadedImages = Array.isArray(list) ? list : [];
+    } catch (_) {
+      state.uploadedImages = [];
+    }
+  }
+  function mapRawImages(rawMap) {
+    const deepest = [...state.directories].sort((a, b) => b.path.length - a.path.length);
+    return Array.from(rawMap.values()).map((im) => {
+      const d = deepest.find((x) => im.path.startsWith(x.path)) || state.directories[0] || { category: "all", path: "" };
+      const rootPath = d.path || "";
+      const relPath = rootPath && im.path.startsWith(rootPath + "/") ? im.path.slice(rootPath.length + 1) : im.path;
+      const slashIdx = relPath.lastIndexOf("/");
+      const parentDir = slashIdx > 0 ? relPath.slice(0, slashIdx) : "";
+      return {
+        ...im,
+        src: window.API.apiUrl(im.url),
+        rootPath,
+        // 所属配置根目录
+        relPath,
+        // 相对根目录的完整相对路径（含文件名）
+        parentDir,
+        // 相对根目录的父目录路径（"" 表示直接在根目录）
+        cat: d.category,
+        dirId: d.path,
+        dirName: d.path.split("/").pop() || "Root",
+        title: im.name.replace(/\.(jpg|jpeg|png|webp|gif)$/i, "")
+      };
+    });
+  }
+  function mergeDirTree(root, baseRel, dirs) {
+    if (!Array.isArray(dirs) || !dirs.length) return;
+    let tree = state.dirTreeByRoot.get(root);
+    if (!tree) {
+      tree = /* @__PURE__ */ new Map();
+      state.dirTreeByRoot.set(root, tree);
+    }
+    for (const d of dirs) {
+      const abs = baseRel ? baseRel + "/" + d.relPath : d.relPath;
+      const prev = tree.get(abs);
+      if (!prev || (d.count || 0) >= (prev.count || 0)) {
+        tree.set(abs, { name: d.name, relPath: abs, count: d.count || 0, mtime: d.mtime || 0, hasSub: !!d.hasSub });
+      }
+    }
+  }
+  function applyImages(mapped, onlyRoot) {
+    if (onlyRoot) {
+      state.apiImages = [...state.apiImages.filter((x) => x.rootPath !== onlyRoot), ...mapped];
+    } else {
+      state.apiImages = mapped;
+    }
+  }
+  async function loadAPIImages(onlyRoot, noCache) {
+    if (state.loading) return;
+    state.loading = true;
+    const runId = ++loadRunId;
+    const targets = onlyRoot ? state.directories.filter((d) => d.path === onlyRoot) : state.directories;
+    async function fetchLayer(dir, relPath, recursive, skipRel) {
+      try {
+        const qs = `/images?root=${encodeURIComponent(dir.path)}` + (relPath ? `&path=${encodeURIComponent(relPath)}` : "") + (recursive ? "&recursive=true" : "") + (skipRel ? `&skip=${encodeURIComponent(skipRel)}` : "") + (noCache ? "&noCache=true" : "");
+        return await window.API.apiGet(qs);
+      } catch (e) {
+        console.warn(`Failed to load ${dir.path}:`, e.message);
+        return null;
+      }
+    }
+    showNotification(t("loadingImages"), "info");
+    const firstMap = /* @__PURE__ */ new Map();
+    const firstTargets = state.activeDir && !onlyRoot ? [{ dir: state.directories.find((d) => d.path === state.activeDir), rel: state.currentPath || "" }] : targets.map((dir) => ({ dir, rel: state.activeDir && dir.path === state.activeDir ? state.currentPath || "" : "" }));
+    const firstPairs = firstTargets.filter((t2) => t2.dir);
+    const firsts = await Promise.all(firstPairs.map((t2) => fetchLayer(t2.dir, t2.rel, true)));
+    if (runId !== loadRunId) return;
+    firstPairs.forEach((t2, i) => {
+      if (firsts[i]) mergeDirTree(t2.dir.path, t2.rel || "", firsts[i].dirs);
+    });
+    for (const imgData of firsts) {
+      if (!imgData) continue;
+      for (const im of imgData.images || []) firstMap.set(im.path, im);
+    }
+    applyImages(mapRawImages(firstMap), onlyRoot);
+    requestRebuild();
+    showNotification(t("loadedImages", { n: firstMap.size }), "info");
+    function scopeFingerprint() {
+      try {
+        const sc = arrangeLayer();
+        const dirs = (sc.subDirs || []).map((d) => `${d.relPath || d.name}:${d.count || 0}`).join(",");
+        const imgs = (sc.images || []).map((i) => i.relPath || i.path).join(",");
+        return `${dirs}|${imgs}`;
+      } catch (_) {
+        return "unknown";
+      }
+    }
+    const firstFp = scopeFingerprint();
+    const step1Rel = state.activeDir && !onlyRoot ? state.currentPath || "" : "";
+    const fullMap = /* @__PURE__ */ new Map();
+    const results = await Promise.all(targets.map((dir) => fetchLayer(dir, "", true, step1Rel && dir.path === state.activeDir ? step1Rel : "")));
+    if (runId !== loadRunId) return;
+    targets.forEach((dir, i) => {
+      if (results[i]) mergeDirTree(dir.path, "", results[i].dirs);
+    });
+    const mergedMap = new Map(firstMap);
+    for (const imgData of results) {
+      if (!imgData) continue;
+      for (const im of imgData.images || []) mergedMap.set(im.path, im);
+    }
+    applyImages(mapRawImages(mergedMap), onlyRoot);
+    state.loading = false;
+    showNotification(t("loadedImages", { n: state.apiImages.length }), "success");
+    state.layerLoaded = true;
+    const afterFp = scopeFingerprint();
+    if (afterFp === firstFp) {
+      try {
+        renderDirTree();
+      } catch (_) {
+      }
+    } else {
+      const keepTop = dom.gallery.scrollTop;
+      requestRebuild();
+      dom.gallery.scrollTop = keepTop;
+      requestAnimationFrame(() => {
+        dom.gallery.scrollTop = keepTop;
+      });
+    }
+  }
+  function scanZipsInDir(absDir) {
+    return window.API.apiGet(`/zip/scan?dir=${encodeURIComponent(absDir)}`).then((j) => j && j.zips || []).catch(() => []);
+  }
+  function zipImgUrl(zipPath, fileName) {
+    return `${window.API.apiUrl(`/api/zip/img?path=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(fileName)}`)}`;
+  }
+
   // web/src/main.js
   (() => {
     const {
@@ -912,303 +1200,6 @@
       await loadUploaded();
       renderDirTree();
       render();
-    }
-    async function loadUploaded() {
-      try {
-        const list = await window.API.apiGet("/uploaded");
-        state.uploadedImages = Array.isArray(list) ? list : [];
-      } catch (_) {
-        state.uploadedImages = [];
-      }
-    }
-    let loadRunId = 0;
-    function mapRawImages(rawMap) {
-      const deepest = [...state.directories].sort((a, b) => b.path.length - a.path.length);
-      return Array.from(rawMap.values()).map((im) => {
-        const d = deepest.find((x) => im.path.startsWith(x.path)) || state.directories[0] || { category: "all", path: "" };
-        const rootPath = d.path || "";
-        const relPath = rootPath && im.path.startsWith(rootPath + "/") ? im.path.slice(rootPath.length + 1) : im.path;
-        const slashIdx = relPath.lastIndexOf("/");
-        const parentDir = slashIdx > 0 ? relPath.slice(0, slashIdx) : "";
-        return {
-          ...im,
-          src: window.API.apiUrl(im.url),
-          rootPath,
-          // 所属配置根目录
-          relPath,
-          // 相对根目录的完整相对路径（含文件名）
-          parentDir,
-          // 相对根目录的父目录路径（"" 表示直接在根目录）
-          cat: d.category,
-          dirId: d.path,
-          dirName: d.path.split("/").pop() || "Root",
-          title: im.name.replace(/\.(jpg|jpeg|png|webp|gif)$/i, "")
-        };
-      });
-    }
-    function mergeDirTree(root, baseRel, dirs) {
-      if (!Array.isArray(dirs) || !dirs.length) return;
-      let tree = state.dirTreeByRoot.get(root);
-      if (!tree) {
-        tree = /* @__PURE__ */ new Map();
-        state.dirTreeByRoot.set(root, tree);
-      }
-      for (const d of dirs) {
-        const abs = baseRel ? baseRel + "/" + d.relPath : d.relPath;
-        const prev = tree.get(abs);
-        if (!prev || (d.count || 0) >= (prev.count || 0)) {
-          tree.set(abs, { name: d.name, relPath: abs, count: d.count || 0, mtime: d.mtime || 0, hasSub: !!d.hasSub });
-        }
-      }
-    }
-    function applyImages(mapped, onlyRoot) {
-      if (onlyRoot) {
-        state.apiImages = [...state.apiImages.filter((x) => x.rootPath !== onlyRoot), ...mapped];
-      } else {
-        state.apiImages = mapped;
-      }
-    }
-    async function loadAPIImages(onlyRoot, noCache) {
-      if (state.loading) return;
-      state.loading = true;
-      const runId = ++loadRunId;
-      const targets = onlyRoot ? state.directories.filter((d) => d.path === onlyRoot) : state.directories;
-      async function fetchLayer(dir, relPath, recursive, skipRel) {
-        try {
-          const qs = `/images?root=${encodeURIComponent(dir.path)}` + (relPath ? `&path=${encodeURIComponent(relPath)}` : "") + (recursive ? "&recursive=true" : "") + (skipRel ? `&skip=${encodeURIComponent(skipRel)}` : "") + (noCache ? "&noCache=true" : "");
-          return await window.API.apiGet(qs);
-        } catch (e) {
-          console.warn(`Failed to load ${dir.path}:`, e.message);
-          return null;
-        }
-      }
-      showNotification(t("loadingImages"), "info");
-      const firstMap = /* @__PURE__ */ new Map();
-      const firstTargets = state.activeDir && !onlyRoot ? [{ dir: state.directories.find((d) => d.path === state.activeDir), rel: state.currentPath || "" }] : targets.map((dir) => ({ dir, rel: state.activeDir && dir.path === state.activeDir ? state.currentPath || "" : "" }));
-      const firstPairs = firstTargets.filter((t2) => t2.dir);
-      const firsts = await Promise.all(firstPairs.map((t2) => fetchLayer(t2.dir, t2.rel, true)));
-      if (runId !== loadRunId) return;
-      firstPairs.forEach((t2, i) => {
-        if (firsts[i]) mergeDirTree(t2.dir.path, t2.rel || "", firsts[i].dirs);
-      });
-      for (const imgData of firsts) {
-        if (!imgData) continue;
-        for (const im of imgData.images || []) firstMap.set(im.path, im);
-      }
-      applyImages(mapRawImages(firstMap), onlyRoot);
-      render();
-      showNotification(t("loadedImages", { n: firstMap.size }), "info");
-      function scopeFingerprint() {
-        try {
-          const sc = arrangeLayer();
-          const dirs = (sc.subDirs || []).map((d) => `${d.relPath || d.name}:${d.count || 0}`).join(",");
-          const imgs = (sc.images || []).map((i) => i.relPath || i.path).join(",");
-          return `${dirs}|${imgs}`;
-        } catch (_) {
-          return "unknown";
-        }
-      }
-      const firstFp = scopeFingerprint();
-      const step1Rel = state.activeDir && !onlyRoot ? state.currentPath || "" : "";
-      const fullMap = /* @__PURE__ */ new Map();
-      const results = await Promise.all(targets.map((dir) => fetchLayer(dir, "", true, step1Rel && dir.path === state.activeDir ? step1Rel : "")));
-      if (runId !== loadRunId) return;
-      targets.forEach((dir, i) => {
-        if (results[i]) mergeDirTree(dir.path, "", results[i].dirs);
-      });
-      const mergedMap = new Map(firstMap);
-      for (const imgData of results) {
-        if (!imgData) continue;
-        for (const im of imgData.images || []) mergedMap.set(im.path, im);
-      }
-      applyImages(mapRawImages(mergedMap), onlyRoot);
-      state.loading = false;
-      showNotification(t("loadedImages", { n: state.apiImages.length }), "success");
-      state.layerLoaded = true;
-      const afterFp = scopeFingerprint();
-      if (afterFp === firstFp) {
-        try {
-          renderDirTree();
-        } catch (_) {
-        }
-      } else {
-        const keepTop = gallery.scrollTop;
-        render();
-        gallery.scrollTop = keepTop;
-        requestAnimationFrame(() => {
-          gallery.scrollTop = keepTop;
-        });
-      }
-    }
-    const ZIP_EXT_RE = /\.(zip|7z|rar)$/i;
-    function scanZipsInDir(absDir) {
-      return window.API.apiGet(`/zip/scan?dir=${encodeURIComponent(absDir)}`).then((j) => j && j.zips || []).catch(() => []);
-    }
-    function zipImgUrl(zipPath, fileName) {
-      return `${window.API.apiUrl(`/api/zip/img?path=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(fileName)}`)}`;
-    }
-    function getFiltered() {
-      let list = [...state.apiImages, ...state.userImages];
-      if (state.activeFilter !== "all") list = list.filter((p) => p.cat === state.activeFilter);
-      if (state.activeDir) list = list.filter((p) => p.dirId === state.activeDir);
-      if (state.searchQuery) {
-        const q = state.searchQuery.toLowerCase();
-        list = list.filter(
-          (p) => (p.title || "").toLowerCase().includes(q) || (p.cat || "").toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q)
-        );
-      }
-      return list;
-    }
-    function arrangeLayer() {
-      const images = [];
-      const pool = [...state.apiImages, ...state.userImages];
-      const baseRel = state.currentPath || "";
-      const prefix = baseRel ? baseRel + "/" : "";
-      const all = [];
-      const childMap = /* @__PURE__ */ new Map();
-      for (const [root, tree] of state.dirTreeByRoot) {
-        if (state.activeDir && root !== state.activeDir) continue;
-        for (const e of tree.values()) {
-          if (baseRel && !e.relPath.startsWith(prefix)) continue;
-          all.push({ name: e.name, relPath: e.relPath, count: e.count || 0, mtime: e.mtime || 0, hasSub: !!e.hasSub, root });
-          const parent = e.relPath.includes("/") ? e.relPath.slice(0, e.relPath.lastIndexOf("/")) : "";
-          if (!childMap.has(parent)) childMap.set(parent, []);
-          childMap.get(parent).push(e.relPath);
-        }
-      }
-      const dirHasImg = /* @__PURE__ */ new Set();
-      const directImagesOf = /* @__PURE__ */ new Map();
-      const subDirs = /* @__PURE__ */ new Map();
-      for (const rel of childMap.get(baseRel) || []) {
-        const hit = all.find((x) => x.relPath === rel);
-        if (!hit) continue;
-        const name = baseRel ? rel.slice(baseRel.length + 1) : rel;
-        if (!subDirs.has(name)) {
-          subDirs.set(name, { name, relPath: rel, root: hit.root, count: hit.count, mtime: hit.mtime, hasSub: hit.hasSub, leafImages: [] });
-        }
-      }
-      for (const p of pool) {
-        const root = p.rootPath || p.dirId || "Uploaded";
-        if (state.activeFilter !== "all" && p.cat !== state.activeFilter) continue;
-        if (p.rootPath && state.activeDir && root !== state.activeDir) continue;
-        const rel = p.rootPath ? p.relPath || "" : "";
-        const parts = rel.split("/").filter(Boolean);
-        const dir = parts.slice(0, -1).join("/");
-        if (dir) {
-          dirHasImg.add(dir);
-          if (!directImagesOf.has(dir)) directImagesOf.set(dir, []);
-          directImagesOf.get(dir).push(p);
-        }
-        if (dir === baseRel) {
-          if (!state.searchQuery || (p.title || p.name || "").toLowerCase().includes(state.searchQuery.toLowerCase())) images.push(p);
-        }
-      }
-      for (const sd of subDirs.values()) {
-        sd.leafImages = sd.hasSub ? [] : directImagesOf.get(sd.relPath) || [];
-      }
-      function dirCard(relPath, root, displayName) {
-        const hit = all.find((x) => x.relPath === relPath && x.root === root) || all.find((x) => x.relPath === relPath) || { count: 0, mtime: 0 };
-        const hasSub = (childMap.get(relPath) || []).length > 0;
-        const leafImgs = hasSub ? [] : directImagesOf.get(relPath) || [];
-        return { name: displayName, relPath, root, count: hit.count || 0, mtime: hit.mtime || 0, hasSub, leafImages: leafImgs };
-      }
-      function foldChain(rel, displayName, root) {
-        const kids = childMap.get(rel) || [];
-        if (kids.length > 0) {
-          const children = kids.map((k) => {
-            const r = foldChain(k, k.split("/").pop(), root);
-            if (r && r.card) return r.card;
-            if (r && r.group) return r.group;
-            return dirCard(k, root, k.split("/").pop());
-          });
-          const ownImgs = directImagesOf.get(rel) || [];
-          if (ownImgs.length) {
-            children.unshift({
-              name: "(" + t("directImg") + ")",
-              relPath: rel,
-              root,
-              count: ownImgs.length,
-              mtime: dirCard(rel, root, rel).mtime,
-              hasSub: false,
-              leafImages: ownImgs
-            });
-          }
-          return { group: {
-            isGroup: true,
-            name: displayName,
-            relPath: rel,
-            root,
-            count: children.reduce((s, c) => s + (c.count || 0), 0),
-            mtime: Math.max(0, ...children.map((c) => c.mtime || 0)),
-            children
-          } };
-        }
-        if (dirHasImg.has(rel)) return { card: dirCard(rel, root, displayName) };
-        return null;
-      }
-      const flat = [];
-      for (const sd of Array.from(subDirs.values())) {
-        const kids = childMap.get(sd.relPath) || [];
-        if (!kids.length) {
-          flat.push(sd);
-          continue;
-        }
-        const r = foldChain(sd.relPath, sd.name, sd.root);
-        if (r && r.group) {
-          const g = r.group;
-          if (!flat.find((x) => x.isGroup && x.name === g.name)) flat.push(g);
-        } else if (r && r.card) {
-          const c = r.card;
-          if (!flat.find((x) => x.relPath === c.relPath)) flat.push(c);
-        }
-      }
-      const list = flat;
-      if (state.sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-      else if (state.sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
-      else list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
-      return { subDirs: list, images };
-    }
-    function makeCard(p, opts = {}) {
-      const card = document.createElement("div");
-      card.className = "card" + (p.isGif ? " gif-card" : "");
-      const title = p.title || p.name || "Untitled";
-      const cat = p.cat || "unknown";
-      const catMeta = state.categories.find((c) => c.name === cat);
-      const dir = opts.dir || p.dirName || p.dir || "";
-      const size = p.size || "";
-      const tag = p.isGif ? `<span class="card-tag" style="background:rgba(244,114,182,.9)">GIF ${p.frameCount || ""}${escapeHTML(t("gifFramesUnit"))}</span>` : `<span class="card-tag" style="background:${catMeta?.color || "rgba(0,0,0,.5)"}">${escapeHTML(catMeta?.label || cat)}</span>`;
-      const favMark = state.favoriteSrcs.has(p.src) ? `<span class="card-fav">❤️</span>` : "";
-      card.innerHTML = `
-      <img src="${escapeHTML(p.src || "")}" alt="${escapeHTML(title)}" loading="lazy" decoding="async" draggable="false"/>
-      ${tag}
-      ${favMark}
-      <div class="card-overlay">
-        <div class="card-title">${escapeHTML(title)}</div>
-        <div class="card-meta">${escapeHTML(dir)}${size ? " · " + size : ""}</div>
-      </div>`;
-      card.addEventListener("click", () => {
-        const arr = opts.lbList || [p];
-        const idx = arr.findIndex((x) => (x.path || x.src) === (p.path || p.src));
-        openLightbox(idx >= 0 ? idx : 0, arr);
-      });
-      return card;
-    }
-    function applyImageRowWrap(perRow) {
-      const n = Number(perRow) > 0 ? Math.floor(Number(perRow)) : 20;
-      const grids = Array.from(document.querySelectorAll("#gallery .dir-grid"));
-      for (const gridEl of grids) {
-        const kids = Array.from(gridEl.children);
-        if (kids.length <= n) continue;
-        const wrap = document.createElement("div");
-        wrap.className = "dir-rows";
-        for (let i = 0; i < kids.length; i += n) {
-          const row = document.createElement("div");
-          row.className = "dir-grid";
-          for (const k of kids.slice(i, i + n)) row.appendChild(k);
-          wrap.appendChild(row);
-        }
-        gridEl.parentNode.replaceChild(wrap, gridEl);
-      }
     }
     function render() {
       if (state.activeFilter === "favorites") {

@@ -14,12 +14,20 @@ const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
 
-const APP_JS = path.join(__dirname, "..", "web", "src", "main.js");
-const STATE_JS = path.join(__dirname, "..", "web", "src", "state.js");
+const SRC_DIR = path.join(__dirname, "..", "web", "src");
+
+/** 契约跨多个源模块（兜底判断在 main.js、装载置真在 data.js、初始声明在 state.js），
+ *  因此把 web/src 下所有模块拼起来做源码契约校验 —— 只读单个文件会随着搬家失效。 */
+function readAllSources() {
+  return fs.readdirSync(SRC_DIR)
+    .filter(f => f.endsWith(".js"))
+    .sort()
+    .map(f => fs.readFileSync(path.join(SRC_DIR, f), "utf8"))
+    .join("\n");
+}
 
 test("恢复记忆路径的兜底必须等本层数据加载完成（源码契约）", function () {
-  const source = fs.readFileSync(APP_JS, "utf8");
-  const stateSource = fs.readFileSync(STATE_JS, "utf8");
+  const source = readAllSources();
 
   // ① 兜底判断必须带 layerLoaded 前置条件
   const guardPattern = /if\s*\(\s*state\.navRestoredFromMemory\s*&&\s*state\.currentPath\s*&&\s*state\.layerLoaded\s*\)/;
@@ -29,10 +37,10 @@ test("恢复记忆路径的兜底必须等本层数据加载完成（源码契�
   const unguardedPattern = /if\s*\(\s*state\.navRestoredFromMemory\s*&&\s*state\.currentPath\s*\)/;
   assert.ok(!unguardedPattern.test(source), "仍存在不带 layerLoaded 的兜底判断");
 
-  // ③ 标志必须在数据合并之后置真（在 loadAPIImages 内部出现，且早于函数内的二次渲染判断）
+  // ③ 标志必须在数据合并之后置真（在数据装载模块内出现）
   assert.ok(/state\.layerLoaded\s*=\s*true/.test(source), "layerLoaded 从未被置真，兜底将永不生效");
   // 初始值声明在共享状态对象里（跨模块共享同一份状态，见 web/src/state.js）
-  assert.ok(/layerLoaded:\s*false/.test(stateSource), "layerLoaded 缺少初始声明");
+  assert.ok(/layerLoaded:\s*false/.test(source), "layerLoaded 缺少初始声明");
 });
 
 test("空层语义：加载前不算失效、加载后真空才允许上退一级", function () {
