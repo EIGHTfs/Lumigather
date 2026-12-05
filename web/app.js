@@ -27,6 +27,9 @@
   let directories = [];         // [{ path, category }]
   let apiImages  = [];          // from server filesystem
   let userImages = [];          // locally uploaded
+  // 服务端给的子目录结构：root → Map(绝对 relPath → {name, relPath, count, mtime, hasSub})。
+  // 目录事实由服务端产出（/api/images?recursive=true 的 dirs），前端只做展示编排。
+  const dirTreeByRoot = new Map();
   let uploadedImages = [];      // 服务端 uploads/ 目录图片（游客上传，重启后仍可见）
   let lbList = [];              // 当前 lightbox 可浏览数组
   let collapsedZips = new Set(); // 手动收起的压缩包（key=zip路径）
@@ -521,6 +524,20 @@
     });
   }
 
+  /** 合并一批服务端子目录到 root 的树（baseRel 为这批数据的相对基准；并集按 relPath，count 取较大者） */
+  function mergeDirTree(root, baseRel, dirs) {
+    if (!Array.isArray(dirs) || !dirs.length) return;
+    let tree = dirTreeByRoot.get(root);
+    if (!tree) { tree = new Map(); dirTreeByRoot.set(root, tree); }
+    for (const d of dirs) {
+      const abs = baseRel ? baseRel + "/" + d.relPath : d.relPath;
+      const prev = tree.get(abs);
+      if (!prev || (d.count || 0) >= (prev.count || 0)) {
+        tree.set(abs, { name: d.name, relPath: abs, count: d.count || 0, mtime: d.mtime || 0, hasSub: !!d.hasSub });
+      }
+    }
+  }
+
   /** 合并规则与原实现一致：onlyRoot 时只替换该 root 的图片，否则整体替换 */
   function applyImages(mapped, onlyRoot) {
     if (onlyRoot) {
@@ -564,10 +581,11 @@
     const firstTargets = (activeDir && !onlyRoot)
       ? [{ dir: directories.find(d => d.path === activeDir), rel: currentPath || "" }]
       : targets.map(dir => ({ dir, rel: (activeDir && dir.path === activeDir) ? (currentPath || "") : "" }));
-    const firsts = await Promise.all(firstTargets
-      .filter(t => t.dir)
+    const firstPairs = firstTargets.filter(t => t.dir);
+    const firsts = await Promise.all(firstPairs
       .map(t => fetchLayer(t.dir, t.rel, true)));   // true：当前目录的**整棵子树**（界面上几百张就是它的聚合数）
     if (runId !== loadRunId) return;                       // 已被新一轮取代 ⇒ 丢弃
+    firstPairs.forEach((t, i) => { if (firsts[i]) mergeDirTree(t.dir.path, t.rel || "", firsts[i].dirs); });
     for (const imgData of firsts) {
       if (!imgData) continue;
       for (const im of (imgData.images || [])) firstMap.set(im.path, im);
@@ -578,12 +596,12 @@
     showNotification(t("loadedImages", { n: firstMap.size }), "info");
 
     /** 当前视图「可见内容」的指纹：直接取 render 实际用的那份派生结果
-     *  （currentScope() 就是 render() 内部算 {subDirs, images} 的那个函数）
+     *  （arrangeLayer() 就是 render() 内部算 {subDirs, images} 的那个函数）
      *  子目录卡片上显示的张数是聚合数（含更深层），所以把每个可见子目录的 count 也计入指纹 ——
      *  这样「深层新增了一张图」也会被识别为可见内容变化。 */
     function scopeFingerprint() {
       try {
-        const sc = currentScope();
+        const sc = arrangeLayer();
         const dirs = (sc.subDirs || []).map(d => `${d.relPath || d.name}:${d.count || 0}`).join(',');
         const imgs = (sc.images || []).map(i => i.relPath || i.path).join(',');
         return `${dirs}|${imgs}`;
@@ -601,6 +619,7 @@
     const results = await Promise.all(targets.map(dir =>
       fetchLayer(dir, "", true, (step1Rel && dir.path === activeDir) ? step1Rel : "")));
     if (runId !== loadRunId) return;                       // 同上
+    targets.forEach((dir, i) => { if (results[i]) mergeDirTree(dir.path, "", results[i].dirs); });
     // 关键：第二步带 skip 时**不会**返回第一步那棵子树，所以必须与第一步的结果求并集。
     //   原先直接 applyImages(mapRawImages(fullMap)) 是「整份替换」⇒ 当前目录那部分被抹掉，
     //   表现为「第二次渲染把第一次显示出来的图片变空」。
@@ -615,7 +634,7 @@
     showNotification(t("loadedImages", { n: apiImages.length }), "success");
     // ┌─ 本步已按「增量合并」实现：可见内容没变就不重建 DOM；确实变了才重建，并保住滚动位置 ────
     // │ 现状（代码事实）：render() 入口即 `gallery.innerHTML = ""`（js/browse/render.js:59 / 113 / 155，
-    // │   分别对应 收藏视图 / 游客视图 / 常规视图 三个分支），随后由 currentScope() 依据 apiImages
+    // │   分别对应 收藏视图 / 游客视图 / 常规视图 三个分支），随后由 arrangeLayer() 依据 apiImages
     // │   重新派生 {subDirs, images} 并重建排序条、分组 section、图片行 .dir-grid、卡片，
     // │   最后 renderBreadcrumb() 写右侧张数、applyImageRowWrap(N) 做每行 N 张切块。
     // │   ⇒ 每次 render 都是「全屏重画」：副作用一是画廊滚动位置被重置到顶部，
@@ -716,21 +735,20 @@
   }
 
   /* ─── Directory tree (sidebar, hierarchical) ─── */
-  // 构建当前根目录的完整目录树（只含实际存在图片的层级）
+  // 侧栏目录树：目录事实来自服务端（dirTreeByRoot），这里只把绝对 relPath 组装成树形结构
   function buildDirTreeFor(rootPath) {
     const root = { name: rootPath.split("/").pop() || rootPath, relPath: "", children: new Map() };
-    apiImages.forEach(p => {
-      if (p.rootPath !== rootPath) return;
-      const parts = (p.relPath || "").split("/").filter(Boolean);
-      parts.pop(); // 去掉文件名
+    const tree = dirTreeByRoot.get(rootPath);
+    if (!tree) return root;
+    for (const rel of tree.keys()) {
       let node = root;
       let acc = "";
-      parts.forEach(part => {
+      for (const part of rel.split("/")) {
         acc = acc ? acc + "/" + part : part;
         if (!node.children.has(part)) node.children.set(part, { name: part, relPath: acc, children: new Map() });
         node = node.children.get(part);
-      });
-    });
+      }
+    }
     return root;
   }
 
@@ -932,145 +950,94 @@
     return list;
   }
 
-  /* ─── 当前文件夹的内容：直接子文件夹 + 直接图片 ─── */
-  // 目录 relPath -> 所属根目录（"全部" 视图时用于定位进入哪个根）
-  /* dsh-skip-func-length：既有渲染主流程，拆分易引入显示回归，待独立重构 */
-  function currentScope() {  // dsh-skip-func-length 既有渲染主流程，拆分易引入显示回归，待独立重构
-    const subDirs = new Map();   // name -> {name, relPath, root, count, mtime}
+  /* ─── 当前文件夹的内容：直接子文件夹 + 直接图片 ───
+     目录事实来自服务端（dirTreeByRoot，由 /api/images?recursive=true 的 dirs 字段合并而来）；
+     这里只做「按当前层筛选 + 折叠/分组/排序」的展示编排，不从图片路径推导目录。 */
+  /* dsh-skip-func-length：既有渲染主流程，拆分易引入独立回归，待独立重构 */
+  function arrangeLayer() {
     const images = [];
-    const dirRoot = new Map();   // dirRelPath -> rootPath
-
     const pool = [...apiImages, ...userImages];
-    // 第一遍：收集该根下所有目录路径（分类过滤影响目录可见性）
-    pool.forEach(p => {
-      const root = p.rootPath || p.dirId || "Uploaded";
-      if (activeDir && root !== activeDir) return;
-      if (activeFilter !== "all" && p.cat !== activeFilter) return;
-      const rel = p.rootPath ? (p.relPath || "") : "";
-      const parts = rel.split("/").filter(Boolean);
-      parts.pop(); // 去掉文件名
-      let acc = "";
-      parts.forEach(part => {
-        acc = acc ? acc + "/" + part : part;
-        if (!dirRoot.has(acc)) dirRoot.set(acc, root);
-      });
-    });
+    const baseRel = currentPath || "";
+    const prefix = baseRel ? baseRel + "/" : "";
 
-    // 直接子文件夹：目录路径是 currentPath 的一级子
-    const prefix = currentPath ? currentPath + "/" : "";
-    dirRoot.forEach((root, d) => {
-      const isChild = currentPath ? (d.startsWith(prefix) && !d.slice(prefix.length).includes("/"))
-                                  : (!d.includes("/"));
-      if (!isChild) return;
-      const name = currentPath ? d.slice(prefix.length) : d;
-      if (!subDirs.has(name)) subDirs.set(name, { name, relPath: d, root, count: 0, mtime: 0, hasSub: false, leafImages: [] });
-    });
-
-    // 判断每个子文件夹是否还有更深的子文件夹
-    subDirs.forEach(sd => {
-      for (const d of dirRoot.keys()) {
-        if (d.startsWith(sd.relPath + "/")) { sd.hasSub = true; break; }
+    // 1) 服务端子目录（relPath 相对各自 root）：筛出当前层及其更深层，建父子关系
+    const all = [];                       // [{name, relPath, count, mtime, hasSub, root}]
+    const childMap = new Map();           // 父 relPath -> [子 relPath]
+    for (const [root, tree] of dirTreeByRoot) {
+      if (activeDir && root !== activeDir) continue;
+      for (const e of tree.values()) {
+        if (baseRel && !e.relPath.startsWith(prefix)) continue;
+        all.push({ name: e.name, relPath: e.relPath, count: e.count || 0, mtime: e.mtime || 0, hasSub: !!e.hasSub, root });
+        const parent = e.relPath.includes("/") ? e.relPath.slice(0, e.relPath.lastIndexOf("/")) : "";
+        if (!childMap.has(parent)) childMap.set(parent, []);
+        childMap.get(parent).push(e.relPath);
       }
-    });
+    }
 
-    // 第二遍：统计每个子文件夹的图片数量与最新时间，并收集当前目录直接图片
-    pool.forEach(p => {
-      const root = p.rootPath || p.dirId || "Uploaded";
-      if (activeDir && root !== activeDir) return;
-      if (activeFilter !== "all" && p.cat !== activeFilter) return;
-      const rel = p.rootPath ? (p.relPath || "") : "";
-      const parts = rel.split("/").filter(Boolean);
-      const dir = parts.slice(0, -1).join("/");
-      const mtime = (typeof p.modified === "number" ? p.modified
-                    : p.modified ? new Date(p.modified).getTime() : 0) || 0;
-      if (dir === currentPath) {
-        if (!searchQuery || (p.title || p.name || "").toLowerCase().includes(searchQuery.toLowerCase())) images.push(p);
+    // 2) 直接子目录（只有一层）+ 每个目录的直接图片（叶子平铺用）
+    const dirHasImg = new Set();          // 有直接图片的目录（分组时插「直接图片」叶子项）
+    const directImagesOf = new Map();     // 目录 relPath -> 该目录的直接图片
+    const subDirs = new Map();            // name -> entry
+    for (const rel of (childMap.get(baseRel) || [])) {
+      const hit = all.find(x => x.relPath === rel);
+      if (!hit) continue;
+      const name = baseRel ? rel.slice(baseRel.length + 1) : rel;
+      if (!subDirs.has(name)) {
+        subDirs.set(name, { name, relPath: rel, root: hit.root, count: hit.count, mtime: hit.mtime, hasSub: hit.hasSub, leafImages: [] });
       }
-      // 统计所属子文件夹（递归：包含其下所有层级的图片）
-      subDirs.forEach(sd => {
-        if (dir === sd.relPath || dir.startsWith(sd.relPath + "/")) {
-          sd.count++;
-          if (mtime > sd.mtime) sd.mtime = mtime;
-          // 叶子文件夹：收集直接图片用于平铺
-          if (!sd.hasSub && dir === sd.relPath) sd.leafImages.push(p);
-        }
-      });
-    });
+    }
 
-    /* ── 折叠 + 分组：无直图的纯子文件夹链 ──
-       单链（只有1个子）→ 继续下钻合并前缀；
-       分叉（多个子）→ 生成分组：标题=完整公共前缀链，组内=下一层短名文件夹卡片；
-       有直图 → 拍平卡片（名含完整链），点击直达。 */
-    // 目录父子关系 + 哪些目录有直接图片
-    const childMap = new Map();          // 父目录relPath -> [子目录relPath]
-    dirRoot.forEach((root, d) => {
-      const i = d.lastIndexOf("/");
-      const parent = i < 0 ? "" : d.slice(0, i);
-      if (!childMap.has(parent)) childMap.set(parent, []);
-      childMap.get(parent).push(d);
-    });
-    const dirHasImg = new Set();         // 有直接图片的目录
-    // 预计算 dirAgg：每张图贡献给它路径上所有祖先目录（含自身目录）
-    // “只想优化性能，不想改前端显示设计”→ statDir 从 O(N) 遍历 pool 改 O(1) 查表
-    // 【思路】foldChain 会递归调 statDir 多次，每次 O(N) → O(S×N) 总慢；预计算后每张图只遍历一次 O(N×depth)
-    const dirAgg = new Map();            // dir -> {count, mtime, leafImages}
+    // 3) 图片池：本层直接图片（受分类/搜索约束）+ 目录到直接图片的映射
     for (const p of pool) {
       const root = p.rootPath || p.dirId || "Uploaded";
-      if (activeDir && root !== activeDir) continue;
       if (activeFilter !== "all" && p.cat !== activeFilter) continue;
+      if (p.rootPath && activeDir && root !== activeDir) continue;
       const rel = p.rootPath ? (p.relPath || "") : "";
       const parts = rel.split("/").filter(Boolean);
       const dir = parts.slice(0, -1).join("/");
-      const mt = (typeof p.modified === "number" ? p.modified
-                 : p.modified ? new Date(p.modified).getTime() : 0) || 0;
       if (dir) {
         dirHasImg.add(dir);
-        // 贡献给 dir 及其所有祖先目录（含后代统计）
-        const dirParts = dir.split("/");
-        for (let i = dirParts.length; i >= 1; i--) {
-          const ancestor = dirParts.slice(0, i).join("/");
-          let agg = dirAgg.get(ancestor);
-          if (!agg) { agg = { count: 0, mtime: 0, leafImages: [] }; dirAgg.set(ancestor, agg); }
-          agg.count++;
-          if (mt > agg.mtime) agg.mtime = mt;
-          if (i === dirParts.length) agg.leafImages.push(p); // 仅直接目录收集
-        }
+        if (!directImagesOf.has(dir)) directImagesOf.set(dir, []);
+        directImagesOf.get(dir).push(p);
+      }
+      if (dir === baseRel) {
+        if (!searchQuery || (p.title || p.name || "").toLowerCase().includes(searchQuery.toLowerCase())) images.push(p);
       }
     }
-
-    // 统计目录卡片信息（O(1) 查 dirAgg，不再遍历 pool）
-    // 【原代码】function statDir(relPath, root, displayName) { for (const p of pool) { ... } } → O(N) per call
-    // 【改为】“只想优化性能，不想改前端显示设计”→ 查预计算表，显示逻辑不变
-    function statDir(relPath, root, displayName) {
-      const agg = dirAgg.get(relPath) || { count: 0, mtime: 0, leafImages: [] };
-      const hasSub = (childMap.get(relPath) || []).length > 0;
-      return { name: displayName, relPath, root, count: agg.count, mtime: agg.mtime, hasSub, leafImages: hasSub ? [] : agg.leafImages };
+    for (const sd of subDirs.values()) {
+      sd.leafImages = sd.hasSub ? [] : (directImagesOf.get(sd.relPath) || []);
     }
 
-    // “里面有单独图片，但这种情况下不影响，分组是里面有许多文件夹就分组”“怎么搞出3种情况了，明明都应该是同一种”
-    // 【旧逻辑】①有直图就拍平 ②无直图+1子目录→合并前缀 ③无直图+多子目录→分组 → 3种不同展示
-    // 【新逻辑】有子文件夹→分组（不管1个多个、不管有无直图）；无子文件夹→拍平图片 → 统一1种展示
-    // 分组自身如有直图，直图作为分组内首个叶子项（不丢失）
+    /* ── 展示编排：折叠单链、分组、排序 ──
+       输入是服务端给的子目录结构（all/childMap），这里只决定「怎么排、怎么折叠」，不产生目录事实。
+       规则：有子文件夹 → 分组；无子文件夹 → 拍平图片；分组自身有直图时插一个「(直接图片)」叶子项。 */
+    function dirCard(relPath, root, displayName) {
+      const hit = all.find(x => x.relPath === relPath && x.root === root)
+        || all.find(x => x.relPath === relPath)
+        || { count: 0, mtime: 0 };
+      const hasSub = (childMap.get(relPath) || []).length > 0;
+      const leafImgs = hasSub ? [] : (directImagesOf.get(relPath) || []);
+      return { name: displayName, relPath, root, count: hit.count || 0, mtime: hit.mtime || 0, hasSub, leafImages: leafImgs };
+    }
+
     function foldChain(rel, displayName, root) {
       const kids = childMap.get(rel) || [];
       if (kids.length > 0) {
-        // 有子文件夹 → 分组（不再合并前缀；不再因有直图拍平）
+        // 有子文件夹 → 分组（不管 1 个还是多个、不管有没有直图）
         const children = kids.map(k => {
           const r = foldChain(k, k.split("/").pop(), root);
           if (r && r.card)  return r.card;
           if (r && r.group) return r.group;
-          return statDir(k, root, k.split("/").pop());
+          return dirCard(k, root, k.split("/").pop());
         });
         // 该目录自身也有直图 → 在 children 前面加一个直图叶子项（不丢失直图）
-        if (dirHasImg.has(rel)) {
-          const ownAgg = dirAgg.get(rel);
-          if (ownAgg && ownAgg.leafImages && ownAgg.leafImages.length) {
-            children.unshift({
-              name: "(" + t("directImg") + ")", relPath: rel, root,
-              count: ownAgg.leafImages.length, mtime: ownAgg.mtime,
-              hasSub: false, leafImages: ownAgg.leafImages
-            });
-          }
+        const ownImgs = directImagesOf.get(rel) || [];
+        if (ownImgs.length) {
+          children.unshift({
+            name: "(" + t("directImg") + ")", relPath: rel, root,
+            count: ownImgs.length, mtime: dirCard(rel, root, rel).mtime,
+            hasSub: false, leafImages: ownImgs
+          });
         }
         return { group: {
           isGroup: true, name: displayName, relPath: rel, root,
@@ -1080,7 +1047,7 @@
         }};
       }
       // 无子文件夹 + 有直图 → 拍平 card
-      if (dirHasImg.has(rel)) return { card: statDir(rel, root, displayName) };
+      if (dirHasImg.has(rel)) return { card: dirCard(rel, root, displayName) };
       return null; // 无子无图（不应出现）
     }
 
@@ -1238,11 +1205,11 @@
       renderBreadcrumb(guestImgs, guestImgs.length);
       return;
     }
-    // 恢复自记忆的路径可能已失效（目录被删/改名）。此时 currentScope() 会算出空层，
+    // 恢复自记忆的路径可能已失效（目录被删/改名）。此时 arrangeLayer() 会算出空层，
     // 用户只看到一片空白、也不知道能往上退。这里自动退一级（只退一级，避免连发渲染）。
     // 只在"从记忆恢复"时生效：用户主动点进的真空目录必须保持原样，不能被弹走。
     if (navRestoredFromMemory && currentPath) {
-      const restoredScope = currentScope();
+      const restoredScope = arrangeLayer();
       if (!restoredScope.subDirs.length && !restoredScope.images.length) {
         const parentPath = currentPath.split("/").slice(0, -1).join("/");
         currentPath = parentPath;
@@ -1254,7 +1221,7 @@
     // 自动下钻：当前层无直图且只有一个折叠链子目录（如 Mods → Mods/.Mods）→ 直接进入内部
     let guard = 0;
     while (guard++ < 40) {
-      const sc = currentScope();
+      const sc = arrangeLayer();
       if (sc.images.length) break;                       // 有直图 → 停
       if (sc.subDirs.length !== 1) break;                // 非单目录 → 停
       const only = sc.subDirs[0];
@@ -1263,7 +1230,7 @@
       currentPath = only.relPath;
       saveNav();
     }
-    const { subDirs, images } = currentScope();
+    const { subDirs, images } = arrangeLayer();
     // 有子文件夹的 → 卡片；无子文件夹的（叶子）→ 平铺图片；分组 → 公共前缀链块
     const groups   = subDirs.filter(sd => sd.isGroup);
     const cardDirs = subDirs.filter(sd => !sd.isGroup && sd.hasSub);

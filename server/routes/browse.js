@@ -94,6 +94,42 @@ function resolveConfiguredCategory(searchPath) {
   return { configured: false, category: null };
 }
 
+/**
+ * 从一批图片聚合出「子目录结构」：服务端给出目录事实，前端不再从图片路径推导。
+ * 字段与 /api/dir 的 subdirs 保持同名同义：name / relPath（相对 root）/ count（含后代）/ mtime / hasSub。
+ * @param {Array<{path:string, modified?:string}>} files 本次返回的图片
+ * @param {string} rootPath 配置根绝对路径
+ */
+function buildDirTree(files, rootPath) {
+  const prefix = rootPath.endsWith("/") ? rootPath : rootPath + "/";
+  const map = new Map();
+  const ensure = (rel) => {
+    let e = map.get(rel);
+    if (!e) {
+      const segs = rel.split("/");
+      e = { name: segs[segs.length - 1], relPath: rel, count: 0, mtime: 0, hasSub: false };
+      map.set(rel, e);
+    }
+    return e;
+  };
+  for (const f of files) {
+    const fullPath = String(f.path || "");
+    if (!fullPath.startsWith(prefix)) continue;
+    const rel = fullPath.slice(prefix.length);
+    const slash = rel.lastIndexOf("/");
+    if (slash <= 0) continue;                    // 直接位于根层的图片：不产生子目录
+    const segs = rel.slice(0, slash).split("/");
+    for (let i = 1; i <= segs.length; i++) {
+      const entry = ensure(segs.slice(0, i).join("/"));
+      entry.count++;
+      const mtime = f.modified ? new Date(f.modified).getTime() : 0;
+      if (mtime > entry.mtime) entry.mtime = mtime;
+      if (i < segs.length) entry.hasSub = true;
+    }
+  }
+  return Array.from(map.values());
+}
+
 async function apiImages(query, res) {
   // 2026-10-14 黑名单模式：命中黑名单的请求**在读盘前**直接 403（避免既越权又触发扫描）
   if (query && query.root && require("../lib/config").isBlockedPath(String(query.root))) {
@@ -197,6 +233,8 @@ async function apiImages(query, res) {
       limit: paging.limit,
       returned: pageImages.length,
       images: pageImages,
+      // 子目录结构（仅递归请求）：前端目录树/分组直接用它，不再本地从图片路径推导
+      dirs: recursive ? buildDirTree(files, searchPath) : [],
     });
   } catch (e) {
     jsonRes(res, 500, { error: e.message, images: [] });
