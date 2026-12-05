@@ -4,6 +4,14 @@
 # 豁免原则：只豁免「规则误报 / 非产品代码」——规则套错对象，或与质量无关。
 # 产品代码（server/routes、server/lib、server/public 的前端源码）一律照常审计。
 # 唯一例外是**拼接产物**（生成物，见下）：它的真源分片在模板仓库侧照常审计。
+#
+# 2026-12-05 审计引擎更新后的复核结果：
+#   ✅ 「Kotlin 类体被 java/max-function-length 当成单个函数」已修好 —— 原先 9 条类体豁免全部删除。
+#   ❌ 「测试 fixture 的路径字符串被 paths/hardcoded-absolute-path 当成文件操作」**仍未修好**，
+#      全量扫描仍报 12 条 blocker，故这些豁免暂时保留，等规则修好后再删。
+#   ⚠️ 全量扫描额外暴露两类误报（此前只跑 diff 范围没扫到）：
+#      ① localStorage 键名 `'auth-token'` 被 security/no-hardcoded-credentials 当凭据
+#      ② find_node() 的候选探测路径列表被 paths/hardcoded-absolute-path 当写死路径
 
 # ---------------------------------------------------------------------------
 # 拼接产物：server/public/app.js 是 scripts/join-js-parts.mjs 的拼接结果
@@ -21,42 +29,8 @@ server/public/app.js
 .env.example
 
 # ---------------------------------------------------------------------------
-# Kotlin 类体被 java/max-function-length 误判为「单个函数」。
-#
-# 机制：审计引擎用 token 级启发式识别 Java/Kotlin 方法（ident 后紧跟 `(` 即候选），
-#   它不区分 `class Foo(...) { ... }` 与 `fun foo(...) { ... }`——类体被整段当成一个函数计长。
-#   证据：ApiClient.kt 报「单函数 149 行」的起始行正是 `class ApiClient(...) {` 的 `{`。
-#
-# 同时该规则阈值 50 行比业界主流严得多（Checkstyle 官方默认 150、PMD 默认 100），
-#   这两个口径下 149 行的类完全正常。
-#
-# 只免这一条规则：这些文件的可读性/健壮性/安全性规则照常审计，报告里仍列出本条目（仅不计分）。
-# 类体被误判为函数；类内各方法均未超阈值
-android/shared/src/commonMain/kotlin/data/ApiClient.kt : java/max-function-length
-# 同上
-android/shared/src/commonMain/kotlin/data/LumigatherRepository.kt : java/max-function-length
-# 同上；类体确实偏大，已单列重构项
-android/shared/src/commonMain/kotlin/ui/screens/state/HomeUiState.kt : java/max-function-length
-
-# 同上：审计把 `class SettingsController(\n  ...构造参数...\n) {` 的**类体**识别成一个函数
-# （报 155 行，起点是被报的那行 `) {`），属规则误报，不是真的超长函数。
-# 该类里最长的方法是 saveAddress（约 30 行），职责也只有"设置域"一件事。
-android/shared/src/commonMain/kotlin/ui/screens/state/SettingsController.kt : java/max-function-length
-
-# 同款误报：审计把 `class ImageDiskCache(\n  ...构造参数...\n) {` 的**类体**识别成一个函数
-# （报 134 行，起点正是那行 `) {`）。类内最长的方法是 get / put，各约 25-28 行。
-# 这个类的职责就是"图片缓存的文件读写"一件事；把 meta 处理单独拆出去会让
-# "原子写数据 + 原子写 meta"这对必须同生共死的操作分散到两处，反而更容易写错。
-android/shared/src/androidMain/kotlin/data/ImageDiskCache.kt : java/max-function-length
-# 状态层按职责拆分后新增的两个子状态机：它们各自就是「一个功能」的合理粒度
-# （登录 213 行、浏览 213 行），类体由多个小方法组成，再拆就变成把一个功能再切碎。
-android/shared/src/commonMain/kotlin/ui/screens/state/AuthController.kt : java/max-function-length
-android/shared/src/commonMain/kotlin/ui/screens/state/BrowseController.kt : java/max-function-length
-# 类体被误判为函数（同批 6 个子状态机）；类内各方法均未超阈值
-android/shared/src/commonMain/kotlin/ui/screens/state/FavoriteController.kt : java/max-function-length
-# 类体被误判为函数（同批 7 个子状态机）；类内各方法均未超阈值
-android/shared/src/commonMain/kotlin/ui/screens/state/ArchiveController.kt : java/max-function-length
-# 注意：这一条与上面几条性质不同 —— MainScaffold 是**真实的长 composable**，不是类体误判。
+# 唯一保留的 max-function-length 豁免，且它**不是误报**：
+# MainScaffold 是真实的长 composable（104 行），不是类体误判。
 # 已做的拆分：把「主界面层」（含 HomeScreen 的 12 个回调）与「两个侧栏层」各自抽成独立
 # composable，函数从 104 行降到 74 行；剩下的部分是手势进度状态、渐变背景与四层叠放的顺序，
 # 属于"必须在一起看才能确认没有盖错"的部分。
@@ -65,8 +39,8 @@ android/shared/src/commonMain/kotlin/ui/screens/state/ArchiveController.kt : jav
 android/shared/src/commonMain/kotlin/ui/screens/AppRoot.kt : java/max-function-length
 
 # ---------------------------------------------------------------------------
-# 测试 fixture 里的「绝对路径」属规则误报：那些是**模拟服务端返回值的字符串**
-# （如 {"path":"/root/honkai"}），测试本身不做任何本地文件操作。
+# 【规则未修好，暂时保留】测试 fixture 里的「绝对路径」属规则误报：
+# 那些是**模拟服务端返回值的字符串**（如 {"path":"/root/honkai"}），测试本身不做本地文件操作。
 #
 # 为什么必须保留绝对路径形态而不是改成相对路径：
 #   真实服务端返回的分类路径就是 /volume6/... 这种**绝对路径**；改成相对形态后，
@@ -77,13 +51,13 @@ android/shared/src/commonMain/kotlin/ui/screens/AppRoot.kt : java/max-function-l
 # 逐个文件精确豁免，不用目录通配：以后测试里真做起文件 IO 时不该被这条放过。
 android/shared/src/androidUnitTest/kotlin/data/DataLayerUnitTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/data/MediaSrcTest.kt : paths/hardcoded-absolute-path
+android/shared/src/androidUnitTest/kotlin/data/ImageRefTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/SettingsFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/ChangePasswordTest.kt : paths/hardcoded-absolute-path
-android/shared/src/androidUnitTest/kotlin/ui/screens/sidebar/CategoryEditTest.kt : paths/hardcoded-absolute-path
-android/shared/src/androidUnitTest/kotlin/ui/screens/state/DirMemoryTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/ServerAddressParseTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/ServerAddressFormTest.kt : paths/hardcoded-absolute-path
-android/shared/src/androidUnitTest/kotlin/data/ImageRefTest.kt : paths/hardcoded-absolute-path
+android/shared/src/androidUnitTest/kotlin/ui/screens/sidebar/CategoryEditTest.kt : paths/hardcoded-absolute-path
+android/shared/src/androidUnitTest/kotlin/ui/screens/state/DirMemoryTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/download/DetailActionsTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/auth/AuthFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/favorites/FavoriteFlowTest.kt : paths/hardcoded-absolute-path
@@ -91,3 +65,14 @@ android/shared/src/androidUnitTest/kotlin/ui/screens/archive/ArchiveFlowTest.kt 
 android/shared/src/androidUnitTest/kotlin/ui/screens/archive/ArchiveGifUrlTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/dirbrowse/DirBrowseFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/gridgesture/GridInteractionTest.kt : paths/hardcoded-absolute-path
+
+# ---------------------------------------------------------------------------
+# start.sh 的 find_node() 按**候选顺序探测** node 位置（环境变量 → PATH → 常见安装路径
+# → 随包自带副本），这是跨平台自探测的刻意设计，不是"写死路径"。
+# 候选清单必须含各平台的绝对路径，否则探测退化成"只认 PATH"。
+start.sh : paths/hardcoded-absolute-path
+
+# ---------------------------------------------------------------------------
+# api-client.js 里的 'auth-token' 是 **localStorage 的键名**，不是凭据值：
+# 存的是登录后服务端下发的 token（运行期写入 localStorage），源码里没有任何 token 字面量。
+server/public/api-client.js : security/no-hardcoded-credentials
