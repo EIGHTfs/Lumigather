@@ -12,7 +12,7 @@
 // ============================================================
 "use strict";
 
-const { sendJson, readBody } = require("../core/index.js");
+const { sendJson, readBody } = require("../infra/index.js");
 const { tableFromRegister } = require("../framework/routes-adapter.js");
 const routesAutoUpdate = require("../framework/routes-auto-update.js");
 // 项目实例：lib/auto-update.js（引框架工厂 + 传 gallery 参数）
