@@ -15,7 +15,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { readDimensions } = require("./image-dimensions");
+const { readDimensions, readDimensionsAsync } = require("./image-dimensions");
 const { acquireScanSlot, releaseScanSlot } = require("./scan-queue");
 
 // 索引版本。改动条目结构（增删字段）时必须 +1：
@@ -480,6 +480,69 @@ function dirMtimeMs(dir) {
  * 子目录里的图会插在该目录后续文件之前；要保证前端显示零变化，必须能原样重放这个顺序。
  * items: [{ t:'f', img:{name,path,url,size,modified} } | { t:'d', name }]
  */
+/**
+ * 图片条目的字段构建（同步/异步两条扫描路径共用）。
+ *
+ * 抽出来是为了防漂移：字段一旦在某条路径上多/少一个，客户端会看到"有些图有尺寸有些不有"，
+ * 而这种差异很难在日志里看出来。
+ */
+function buildImageItem(name, full, sizeBytes, mtime, dimensions) {
+  return {
+    name,
+    path: full,
+    url: `/api/media?file=${encodeURIComponent(full)}`,
+    size: formatSize(sizeBytes),
+    modified: mtime.toISOString(),
+    width: dimensions ? dimensions.width : null,
+    height: dimensions ? dimensions.height : null,
+  };
+}
+
+/** dirMtimeMs 的异步版：扫描路径专用（同步版留给 getDirEntry 这类单目录读取）。 */
+async function dirMtimeMsAsync(dir) {
+  try {
+    return (await fs.promises.stat(dir)).mtimeMs;
+  } catch (_) {
+    return 0;
+  }
+}
+
+/**
+ * scanDirShallow 的异步版：只把 IO 换成 fs.promises，**遍历顺序与产出顺序与同步版逐项一致**。
+ *
+ * 关键约束：条目循环是**串行 await**，不用 Promise.all —— 并发读目录会让
+ * readdir 顺序与完成顺序错开，产出的图片顺序就变了（前端分组/卡片顺序属显示变化，不能动）。
+ */
+async function scanDirShallowAsync(dir) {
+  const d = path.resolve(String(dir));
+  const items = [];
+  const images = [];
+  let entries = [];
+  try {
+    entries = await fs.promises.readdir(d, { withFileTypes: true });
+  } catch (_) {
+    return { items, images, dirMtime: 0 };
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      items.push({ t: "d", name: entry.name });
+      continue;
+    }
+    if (!entry.isFile() || !IMG_EXT_RE.test(entry.name)) continue;
+    const full = path.join(d, entry.name);
+    try {
+      const st = await fs.promises.stat(full);
+      const dimensions = await readDimensionsAsync(full);
+      const img = buildImageItem(entry.name, full, st.size, st.mtime, dimensions);
+      items.push({ t: "f", img });
+      images.push(img);
+    } catch (_) {
+      /* 扫描期文件被删/无权限：跳过该文件 */
+    }
+  }
+  return { items, images, dirMtime: await dirMtimeMsAsync(d) };
+}
+
 function scanDirShallow(dir) {
   const d = path.resolve(String(dir));
   const items = [];
@@ -502,15 +565,7 @@ function scanDirShallow(dir) {
       // 多读一次文件头拿像素尺寸（几十 KB 的 read，不整文件读）。
       // 读不出来就是 null —— 一张坏图不能让整层扫描失败。
       const dimensions = readDimensions(full);
-      const img = {
-        name: entry.name,
-        path: full,
-        url: `/api/media?file=${encodeURIComponent(full)}`,
-        size: formatSize(st.size),
-        modified: st.mtime.toISOString(),
-        width: dimensions ? dimensions.width : null,
-        height: dimensions ? dimensions.height : null,
-      };
+      const img = buildImageItem(entry.name, full, st.size, st.mtime, dimensions);
       items.push({ t: "f", img });
       images.push(img);
     } catch (_) {
@@ -611,16 +666,16 @@ async function walkWithIndex(category, root, opts) {
   // 单个目录的"查缓存 / 扫一层"都在这里收口。
   // 下一步把 readdirSync/statSync 换成 fs.promises 时，只需要改这里（entryOf 变成 async、
   // 调用点加 await），遍历结构与追加逻辑都不用动。
-  function entryOf(dir) {
+  async function entryOf(dir) {
     const abs = path.resolve(dir);
     const key = dirKey(abs);
-    const mtime = dirMtimeMs(abs);
+    const mtime = await dirMtimeMsAsync(abs);
     const cached = entries.get(key);
     if (cached && mtime && cached.dirMtime === mtime) {
       hits++;
       return cached;
     }
-    const scanned = scanDirShallow(abs);
+    const scanned = await scanDirShallowAsync(abs);
     const entry = { k: key, dir: abs, dirMtime: scanned.dirMtime, items: scanned.items, images: scanned.images };
     if (options.persist !== false) {
       entries.set(key, entry);
@@ -644,7 +699,7 @@ async function walkWithIndex(category, root, opts) {
     const frame = stack[stack.length - 1];
     if (frame.items === null || !Array.isArray(frame.items)) {
       dirsSeen++;
-      const entry = entryOf(frame.dir);
+      const entry = await entryOf(frame.dir);
       frame.items = Array.isArray(entry.items) ? entry.items : [];
       frame.idx = 0;
       if (dirsSeen % YIELD_EVERY === 0) await new Promise((r) => setImmediate(r));
@@ -733,6 +788,8 @@ module.exports = {
   writeJsonAtomic,
   dirMtimeMs,
   scanDirShallow,
+  dirMtimeMsAsync,
+  scanDirShallowAsync,
   getDirEntry,
   walkWithIndex,
   // 流式读写与路径（供回归测试与运维脚本使用；跨块多字节解码的正确性由它们保证）
