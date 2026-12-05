@@ -360,8 +360,12 @@
         dir: p.parentDir || p.dir,
         size: p.size,
         root: p.rootPath || state.activeDir,
-        path: p.path || ""
+        path: p.path || "",
         // 绝对路径（lightbox 显示用）
+        // 尺寸（宽×高）：详情页要显示；服务端没拿到会自己读文件头兜底，
+        // 但客户端带上更省一次 IO（Android 端消费同一份收藏记录）
+        width: Number(p.width) > 0 ? Number(p.width) : null,
+        height: Number(p.height) > 0 ? Number(p.height) : null
       };
       await window.API.apiPost("/favorites", item);
       state.favoriteSrcs.add(src);
