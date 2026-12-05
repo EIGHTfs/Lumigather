@@ -127,6 +127,16 @@ const browseRoutes = createRoute({
   "GET /images": (req, res, c) => browse.apiImages(c.query, res),
   "GET /dir": (req, res, c) => browse.apiDir(c.query, res),
   "GET /media": (req, res, c) => browse.apiMedia(c.query, res, req.headers),
+  // 扫描进度：只读内存里的进度表与闸门状态，**不触发任何扫描**
+  "GET /scan-progress": (req, res) => {
+    const queueStats = require("./lib/scan-queue").scanQueueStats();
+    jsonRes(res, 200, {
+      active: queueStats.active,
+      queued: queueStats.queued,
+      concurrency: queueStats.concurrency,
+      items: require("./lib/scan-progress").progressSnapshot(),
+    });
+  },
 });
 
 const archiveRoutes = createRoute({
@@ -215,6 +225,8 @@ createServer({
     "/api/images",
     "/api/dir",
     "/api/media",
+    // 扫描进度：只读计数与当前路径，不含条目内容；与 /api/index-cache 同性质
+    "/api/scan-progress",
     "/api/uploaded",
     // 上传：无 targetDir 时游客可传（写入项目 uploads/），带 targetDir 才要求登录；
     // 该判定由 routes/upload.js 的 requireAuth 负责，故此处须先放行框架登录门。
