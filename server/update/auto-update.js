@@ -31,10 +31,8 @@ const https = require("https");
 const { spawn, execSync } = require("child_process");
 // require-sibling 自举：定位同框架内的兄弟模块（不受本文件落点影响）。
 //
-// 历史：早期 framework/ 是平铺的，本文件可能放 framework/ 也可能被拼到 lib/，
-// 于是靠 try 同目录、catch 向上找 "../framework" 兜底。
-// framework/ 按功能分子目录（infra/framework/data/...），兄弟模块既不同级、
-// 也不在祖先链上（本文件在 update/，marker-manifest 在 data/），故改为：
+// 本文件可能与 require-sibling.js 既不同目录、也不在祖先链上
+// （本文件在 update/，marker-manifest 在 data/），故：
 // 按已知相对路径逐个试，再用祖先链兜底——无论本文件落在哪都能找到。
 function _findRequireSibling() {
   const direct = [

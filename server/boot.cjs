@@ -2,8 +2,8 @@
 // 父目录 package.json 为 "type":"module" 时，直接 node app.js 会被当 ESM 导致 require 失败。
 // .cjs 永远是 CJS；只劫持本项目根内的 .js，项目外仍走 Node 原逻辑。
 //
-// 这份文件由项目清单下发（src → server/boot.cjs），不再由 setup.sh 生成：
-// 脚本生成会把具体路径写死在脚本里，框架目录一改结构就静默失效。
+// 这份文件是仓库源码，直接提交、不经过任何生成步骤：
+// 生成会把具体路径写死在脚本里，目录一改结构就静默失效。
 "use strict";
 
 // 进程级兜底：未捕获异常 / 未处理 Promise rejection 只记录日志，不让整个服务退出。

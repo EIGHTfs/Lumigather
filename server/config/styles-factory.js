@@ -78,8 +78,8 @@ function renderStyleLinks(publicDir, manifest) {
 }
 
 /**
- * 给本地 .js / .css 引用加 ?v=<内容哈希>（语义与原 fragment-assembler 的 versionizeScripts 一致）。
- * 只处理能解析到 publicDir 下真实文件的引用，外链/data:/blob: 原样保留。
+ * 给本地 .js / .css 引用加 ?v=<内容哈希>：静态资源缓存是 max-age，不带内容版本号时
+ * 浏览器会继续用旧文件。只处理能解析到 publicDir 下真实文件的引用，外链/data:/blob: 原样保留。
  */
 function versionizeAssets(html, publicDir) {
   if (!publicDir || String(html).indexOf("<") < 0) return html;

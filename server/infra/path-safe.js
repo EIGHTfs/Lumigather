@@ -4,15 +4,14 @@
 // 场景：局域网自用项目——「📂 读取本地选择」只需拉黑各平台系统关键目录，
 //   不做白名单收敛到下载根（无下载根时也应可浏览）。
 //
-// 统一化（2026-09-17）：合并 gbmd 与 iwara 两份同源实现，取并集：
-//   - 目录黑名单：iwara 版（POSIX + macOS 独立列出 + Windows 任意盘符，
-//     比 gbmd 硬编码 C:\ 更完整）
-//   - 大小写：统一 resolve 后转小写比较（Windows / macOS 大小写不敏感，
-//     Linux 上系统目录本就全小写，多转一次无副作用）
-//   - 垃圾目录过滤：iwara 版 isSystemJunkName（群晖 @eaDir、回收站 #recycle 等）
-//   - 命名：同时导出两套别名，各项目调用点无需改动
-//       isBlocked / isBrowsableDir     ← gbmd 原命名
-//       isDeniedBrowseDir              ← iwara 原命名（语义同 isBlocked 的反面）
+// 设计取舍：
+//   - 目录黑名单覆盖 POSIX / macOS / Windows 三平台系统关键目录（各平台格式不同，故分列）
+//   - 大小写：统一 resolve 后转小写比较（Windows / macOS 大小写不敏感，Linux 系统目录本就全小写，
+//     多转一次无副作用）
+//   - 垃圾目录过滤：isSystemJunkName（群晖 @eaDir、回收站 #recycle 等）
+//   - 导出两套别名，调用点任选其一：
+//       isBlocked / isBrowsableDir
+//       isDeniedBrowseDir（语义同 isBlocked 的反面）
 // ============================================================
 "use strict";
 

@@ -104,11 +104,11 @@ function readBody(req, limit = BODY_SIZE_LIMIT) {
  * 返回 { cookie, token, accessToken }，未命中的字段为 null；
  * 若文本不含任何组合字段行，返回 null（视为纯 Cookie 串）。
  *
- * 字段支持取各项目并集：
- *   - Cookie      两项目通用
- *   - Token       iwara 刷新令牌
- *   - AccessToken iwara 访问令牌
- * 只用 Cookie 的项目（gbmd）拿到的 cookie 值与原来一致，多出的字段为 null。
+ * 字段支持（出现哪个就填哪个，未命中为 null）：
+ *   - Cookie       浏览器 Cookie 串
+ *   - Token        刷新令牌
+ *   - AccessToken  访问令牌
+ * 只有 Cookie 的文本同样合法：其余字段为 null。
  */
 function parseCredentialText(text) {
   if (typeof text !== "string" || !text.trim()) return null;
