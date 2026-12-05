@@ -1,19 +1,17 @@
 // ============================================================
 // 路由适配器（框架层 · 通用）：闭包式 register(api) ↔ 表式 createRoute
 //
-// 背景：框架的通用路由件（routes-auth.js、routes-auto-update.js）写成了闭包式
-//   `module.exports = function register(api) { api.route("GET","/api/x",fn) ... }`，
-//   这是为 iwara 的 route-registry 设计的。而 gbmd / gallery 走 createRoute 表式，
-//   于是各自手抄了一份同逻辑的表式版本 —— 正是通用件注释里吐槽的「逻辑漂移」来源。
+// 用途：把闭包式路由件适配成表式路由。
+//   闭包式写法是 `module.exports = function register(api) { api.route("GET","/api/x",fn) }`；
+//   本适配器在调用 register 时用收集函数接住 route / routePublic 的注册，拼成表，
+//   createRoute 可直接消费；公开路由挂在返回值 .public 上（与 module.exports.public 约定一致）。
 //
-// 本适配器让表式项目也能直接用那份闭包式通用件：调用 register 时把 route/routePublic
-// 收集成路由表，返回 createRoute 可直接消费的表；公开路由挂在返回值 .public 上，
-// 与 gbmd 的 `module.exports.public` 约定一致。
+// 为什么需要这层：框架的通用路由件（routes-auth.js、routes-auto-update.js）按闭包式注册，
+//   走表式的项目不能直接消费；经本适配器转换一次，各项目共用同一份通用件，不复制逻辑。
 //
 // 用法（表式项目）：
-//   const { createRoute } = require("../core/index.js");
-//   const { tableFromRegister } = require("../route/routes-adapter.js");
-//   const authRoutes = require("../route/routes-auth.js");
+//   const { tableFromRegister } = require("../framework/routes-adapter.js");
+//   const authRoutes = require("../framework/routes-auth.js");
 //   module.exports = tableFromRegister(authRoutes, { cfg, auth, sendJson, readBody, setSessionCookie });
 // ============================================================
 "use strict";
