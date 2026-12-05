@@ -15,6 +15,28 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readDimensions } = require("./image-dimensions");
+
+// 索引版本。改动条目结构（增删字段）时必须 +1：
+// 老索引里没有新字段，版本不变的话客户端会一直拿到"没有那个字段"的旧数据。
+// 抽成常量是为了避免下次又在四处 `version: 1` 里漏改一处。
+const INDEX_VERSION = 2;
+
+// header 行（JSONL 第一行）里的版本号；坏 header 返回 null（视为不可用）
+function readHeaderVersion(line) {
+  try {
+    const header = JSON.parse(line);
+    const version = header && header.version;
+    return typeof version === "number" ? version : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// 老版本索引一律作废（重建时自然会带上新字段）
+function isSupportedVersion(version) {
+  return typeof version === "number" && version >= INDEX_VERSION;
+}
 // StringDecoder：**必须**用它做流式解码，不能用 buf.toString("utf8", 0, n)。
 // 原因（实测过的线上 bug）：1MB 缓冲边界若正好切在一个多字节 UTF-8 字符（例如「洛」= e6b49b 3 字节）中间，
 //   buf.toString 会把两半分别解码 ⇒ 各得到一个替换字符 U+FFFD ⇒ 索引里的路径变成「[库\ufffd\ufffd]」，
@@ -124,6 +146,7 @@ function readDirEntryJsonlFromDisk(category, key) {
     const dec = new StringDecoder("utf8");   // 跨块多字节字符安全解码（原因见文件头注释）
     let rest = "";
     let lineNo = 0;
+    let headerVersion = null;
     while (true) {
       const n = fs.readSync(fd, buf, 0, bufSize, null);
       if (n <= 0) break;
@@ -133,7 +156,12 @@ function readDirEntryJsonlFromDisk(category, key) {
         const line = rest.slice(0, idx);
         rest = rest.slice(idx + 1);
         lineNo++;
-        if (lineNo === 1 || !line) continue;          // header / 空行
+        if (lineNo === 1) {                           // header：先看版本
+          headerVersion = readHeaderVersion(line);
+          continue;
+        }
+        if (!line) continue;                          // 空行
+        if (!isSupportedVersion(headerVersion)) return null; // 老/坏索引：当作没有条目，让上层重建
         if (line.indexOf('"' + key + '"') < 0) continue; // 便宜的预筛，避免对每行 JSON.parse
         try {
           const obj = JSON.parse(line);
@@ -172,7 +200,7 @@ function upsertDirEntryJsonl(category, key, entry) {
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = path.join(dir, "." + path.basename(file) + "." + process.pid + ".tmp");
-  const header = JSON.stringify({ version: 1, category: category || "uncategorized", updatedAt: new Date().toISOString() });
+  const header = JSON.stringify({ version: INDEX_VERSION, category: category || "uncategorized", updatedAt: new Date().toISOString() });
   const line = JSON.stringify(Object.assign({ k: key }, entry));
   const out = fs.openSync(tmp, "w");
   let replaced = false;
@@ -249,9 +277,16 @@ function loadAllJsonlFromDisk(category) {
     const dec = new StringDecoder("utf8");   // 跨块多字节字符安全解码（原因见文件头注释）
     let rest = "";
     let lineNo = 0;
+    let headerVersion = null;
     const take = (line) => {
       lineNo++;
-      if (lineNo === 1 || !line) return;
+      if (lineNo === 1) {
+        headerVersion = readHeaderVersion(line);
+        return;
+      }
+      if (!line) return;
+      // 老/坏索引整份丢弃：里面没有 width/height，留着会让上层一直读到无尺寸的旧条目
+      if (!isSupportedVersion(headerVersion)) return;
       try {
         const obj = JSON.parse(line);
         if (obj && obj.k) map.set(obj.k, obj);
@@ -285,7 +320,7 @@ function writeAllJsonl(category, map) {
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = path.join(dir, "." + path.basename(file) + "." + process.pid + ".tmp");
-  const header = JSON.stringify({ version: 1, category: category || "uncategorized", updatedAt: new Date().toISOString() });
+  const header = JSON.stringify({ version: INDEX_VERSION, category: category || "uncategorized", updatedAt: new Date().toISOString() });
   const out = fs.openSync(tmp, "w");
   try {
     fs.writeSync(out, header + "\n");
@@ -309,7 +344,10 @@ function writeAllJsonl(category, map) {
 function readShard(category, root, dir) {
   const shard = shardPathFor(category, root, dir);
   let store = readJsonSafe(shard, null);
-  if (store && store.dirs) return { store, file: shard, legacy: false };
+  // 版本不够的分片直接当不存在：老分片里的条目没有 width/height
+  if (store && store.dirs && isSupportedVersion(store.version)) {
+    return { store, file: shard, legacy: false };
+  }
 
   const legacyFile = indexPathOf(category);
   const legacy = readJsonSafe(legacyFile, null);
@@ -321,7 +359,7 @@ function readShard(category, root, dir) {
       const p = v && v.dir ? path.resolve(v.dir) : "";
       if (p && (p === r || p.startsWith(prefix))) dirs[k] = v;
     }
-    store = { version: 1, category: category || "uncategorized", dirs, migratedFrom: "index.json" };
+    store = { version: INDEX_VERSION, category: category || "uncategorized", dirs, migratedFrom: "index.json" };
     try {
       writeJsonAtomic(shard, store);
       fs.rmSync(legacyFile, { force: true });   // 迁移后删旧大文件（释放数百 MB）
@@ -331,7 +369,7 @@ function readShard(category, root, dir) {
     return { store, file: shard, legacy: true };
   }
 
-  return { store: { version: 1, category: category || "uncategorized", dirs: {} }, file: shard, legacy: false };
+  return { store: { version: INDEX_VERSION, category: category || "uncategorized", dirs: {} }, file: shard, legacy: false };
 }
 
 /** 目录在索引里的键：用目录相对项目根的路径做可读化编码 */
@@ -395,12 +433,17 @@ function scanDirShallow(dir) {
     const full = path.join(d, entry.name);
     try {
       const st = fs.statSync(full);
+      // 多读一次文件头拿像素尺寸（几十 KB 的 read，不整文件读）。
+      // 读不出来就是 null —— 一张坏图不能让整层扫描失败。
+      const dimensions = readDimensions(full);
       const img = {
         name: entry.name,
         path: full,
         url: `/api/media?file=${encodeURIComponent(full)}`,
         size: formatSize(st.size),
         modified: st.mtime.toISOString(),
+        width: dimensions ? dimensions.width : null,
+        height: dimensions ? dimensions.height : null,
       };
       items.push({ t: "f", img });
       images.push(img);

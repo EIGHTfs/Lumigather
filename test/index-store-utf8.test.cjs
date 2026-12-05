@@ -29,7 +29,9 @@ function jsonlFile() {
 
 /** 构造一份 JSONL：让 MARK 的起始字节落在 CHUNK 边界附近（off 为偏移量，单位字节） */
 function writeFixture(off) {
-  const header = JSON.stringify({ version: 1, category: CATEGORY });
+  // 索引版本跟随当前实现（条目结构升级到 width/height 后 version 是 2）。
+  // 本用例只验证"跨 1MB 边界的多字节字符解码"，与版本号无关；用旧版本号会被判失效。
+  const header = JSON.stringify({ version: 2, category: CATEGORY });
   // 目标：MARK 的第一个字节的绝对偏移 = CHUNK + off
   // 行内容 = header + "\n" + entryLine + "\n"；entryLine 里 MARK 之前的前缀长度需要精确控制
   const entryPrefix = '{"k":"' + KEY + '","dir":"/volume6/x/[';

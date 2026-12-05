@@ -40,10 +40,14 @@ function legacyRecursiveScanAll(dir) {
       } else if (/\.(jpe?g|png|gif|webp)$/i.test(entry.name)) {
         try {
           const st = fs.statSync(full);
+          // 参照实现也要给出 width/height：条目结构已含这两项，
+          // 若这里不填，deepStrictEqual 会因字段缺失而失配（不是因为扫描逻辑不同）
+          const dims = require("../server/lib/image-dimensions").readDimensions(full);
           images.push({
             name: entry.name, path: full,
             url: `/api/media?file=${encodeURIComponent(full)}`,
             size: formatSize(st.size), modified: st.mtime.toISOString(),
+            width: dims ? dims.width : null, height: dims ? dims.height : null,
           });
         } catch (_) { /* 跳过 */ }
       }
