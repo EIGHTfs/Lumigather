@@ -16,6 +16,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readDimensionsCached } = require("../lib/image-dimensions-cache");
 
 const { jsonRes, formatSize, parseQuery, readMultipartUpload } = require("../lib/util");
 const { auth } = require("../infra/index.js");
@@ -30,6 +31,17 @@ function requireAuth(req, res, ctx) {
   if (token && auth.isValidSession(token)) return true;
   jsonRes(res, 401, { error: "unauthorized", needsLogin: true });
   return false;
+}
+
+/**
+ * 上传图的取图地址。
+ *
+ * 为什么不再给 `/uploads/<文件名>`：服务端**没有** /uploads 静态路由，
+ * 那个地址会落进 JSON 404（老 bug：上传的图从来显示不出来）。
+ * 统一走 /api/media —— 它会做路径白名单校验、带尺寸头、支持条件请求。
+ */
+function uploadMediaUrl(absolutePath) {
+  return `/api/media?file=${encodeURIComponent(absolutePath)}`;
 }
 
 // 上传目录：<数据根>/uploads（数据根由 LUMIGATHER_DATA_DIR 指定，未设置时为项目根）
@@ -68,10 +80,11 @@ async function apiUpload(req, res, subUrl, ctx) {
       return;
     }
     // 游客/本地：写入项目 uploads/
-    fs.writeFileSync(path.join(UPLOAD, savedName), data);
+    const savedPath = path.join(UPLOAD, savedName);
+    fs.writeFileSync(savedPath, data);
     jsonRes(res, 200, {
       id: savedName,
-      url: `/uploads/${savedName}`,
+      url: uploadMediaUrl(savedPath),
       name: filename,
       size: formatSize(size),
     });
@@ -88,17 +101,26 @@ function apiUploaded(req, res) {
       .readdirSync(UPLOAD)
       .filter((n) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(n))
       .sort();
-    const items = names.map((n) => ({
-      id: n,
-      src: "/uploads/" + encodeURIComponent(n),
-      url: "/uploads/" + encodeURIComponent(n),
-      name: n,
-      title: n.replace(/\.[^/.]+$/, ""),
-      cat: "guest",
-      dirId: "Uploaded",
-      dirName: "Uploaded",
-      size: formatSize(fs.statSync(path.join(UPLOAD, n)).size),
-    }));
+    const items = names.map((n) => {
+      const full = path.join(UPLOAD, n);
+      // 像素尺寸：与收藏列表同一套补法（读文件头 + 带 mtime 键的内存缓存）。
+      // 客户端据此按原图比例排版、并在详情页显示尺寸；读不出来就是 null。
+      const dims = readDimensionsCached(full);
+      return {
+        id: n,
+        // 列表每次重新生成地址 → 旧上传文件自动跟着修好，不需要数据迁移
+        src: uploadMediaUrl(full),
+        url: uploadMediaUrl(full),
+        name: n,
+        title: n.replace(/\.[^/.]+$/, ""),
+        cat: "guest",
+        dirId: "Uploaded",
+        dirName: "Uploaded",
+        size: formatSize(fs.statSync(full).size),
+        width: dims ? dims.width : null,
+        height: dims ? dims.height : null,
+      };
+    });
     jsonRes(res, 200, items);
   } catch (e) {
     jsonRes(res, 500, { error: e.message || String(e) });

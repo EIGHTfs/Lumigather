@@ -13,7 +13,7 @@ const path = require("path");
 const { jsonRes, streamFile, formatSize } = require("../lib/util");
 const { readDimensions } = require("../lib/image-dimensions");
 const { readDimensionsCached } = require("../lib/image-dimensions-cache");
-const { queryRoot, resolveFsRoot, browseRoot, getExcludeDirs, loadConfig } = require("../lib/config");
+const { queryRoot, resolveFsRoot, resolveFsRoots, isWithinAnyRoot, browseRoot, getExcludeDirs, loadConfig } = require("../lib/config");
 
 // 图片响应缓存时长（秒）——走配置 mediaCacheMaxAge（不硬编码）。
 // 只在首次请求时读一次配置并缓存住，避免每张图片都读配置文件（保持零新增 IO）。
@@ -407,12 +407,75 @@ async function apiDir(query, res) {
   }
 }
 
+/**
+ * 允许通过 /api/media 读取的根目录。
+ *
+ * 覆盖两类来源：
+ *   ① 所有配置的 fsRoot（目录浏览的图都在这里：索引/扫描/浏览接口拼的地址指向它）
+ *   ② `<数据根>/uploads`（游客上传落盘的目录，upload.js 用的就是它）
+ *
+ * **两边都做 realpath** 再返回：挂在 NAS 上的这些根路径本身常常就是符号链接，
+ * 只解析请求端、不解析根，会导致前缀比不中 → 正常图片全部 403（比原来的 bug 更糟）。
+ */
+function mediaRoots() {
+  const candidates = [];
+  try {
+    candidates.push(...resolveFsRoots());
+  } catch (_) {
+    /* 配置读不出来就当没有任何根，下面会一律拒绝 */
+  }
+  try {
+    candidates.push(path.join(require("../lib/paths").dataRoot(), "uploads"));
+  } catch (_) {
+    /* 数据根拿不到就跳过 uploads 这一条 */
+  }
+
+  return candidates
+    .filter((root) => {
+      try { return !!root && fs.existsSync(root); } catch (_) { return false; }
+    })
+    .map((root) => {
+      // 根解析失败就退回字面路径 —— 至少不比"完全不解析"更严
+      try { return fs.realpathSync(root); } catch (_) { return path.resolve(root); }
+    });
+}
+
+/**
+ * 把请求路径解析成真实路径，并判断是否落在白名单内。
+ *
+ * @returns {string|null} 允许时返回 **realpath 后的路径**（后续 stat/流式读取都用它）；越界返回 null
+ *
+ * 为什么先 realpath 再判断：只做字符串前缀比较挡不住两种逃逸 ——
+ *   · `..`（可能在 resolve 后被绕过）
+ *   · symlink 指向根外（字面路径在根内、真实文件在根外）
+ */
+function resolveAllowedMediaPath(requestedPath) {
+  let realPath;
+  try {
+    realPath = fs.realpathSync(requestedPath);
+  } catch (_) {
+    return null;   // 不存在或坏链接：交给上层按 404 处理
+  }
+  const roots = mediaRoots();
+  if (!roots.length) return null;   // 一个根都没配：一律拒绝（安全优先）
+  return isWithinAnyRoot(realPath, roots) ? realPath : null;
+}
+
 // GET /api/media?file= — 按路径输出图片
 function apiMedia(query, res, reqHeaders) {
   const filePath = query.file ? decodeURIComponent(query.file) : "";
+  // 不存在 → 404（与旧行为一致）；存在但越界 → 403（语义是"拒绝"，不是"没有"）
   if (!filePath || !fs.existsSync(filePath)) {
     res.writeHead(404);
     res.end("Not found");
+    return;
+  }
+  // 路径白名单：原来只 existsSync 就返回，等于可读服务器任意文件。
+  // 现在只允许 fsRoot 与 <数据根>/uploads 内的文件，先 realpath 再判断（挡 .. 与 symlink 两种逃逸）。
+  const allowedPath = resolveAllowedMediaPath(filePath);
+  if (!allowedPath) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Forbidden");
     return;
   }
   // 像素尺寸随图返回：客户端从任何来源（收藏 / 上传 / 压缩包）打开都能显示尺寸，
@@ -421,8 +484,8 @@ function apiMedia(query, res, reqHeaders) {
   const headers = {};
   try {
     let mtimeMs = null;
-    try { mtimeMs = fs.statSync(filePath).mtimeMs; } catch (_) { mtimeMs = null; }
-    const dimensions = readDimensionsCached(filePath, mtimeMs);
+    try { mtimeMs = fs.statSync(allowedPath).mtimeMs; } catch (_) { mtimeMs = null; }
+    const dimensions = readDimensionsCached(allowedPath, mtimeMs);
     if (dimensions) {
       headers["X-Image-Width"] = String(dimensions.width);
       headers["X-Image-Height"] = String(dimensions.height);
@@ -434,7 +497,7 @@ function apiMedia(query, res, reqHeaders) {
   // 2026-10-14：带上请求头以支持条件请求（If-None-Match / If-Modified-Since ⇒ 304 零字节）；
   // 缓存时长优先取配置 mediaCacheMaxAge（不硬编码），读不到则由 streamFile 兜底。
   // headers 同时在 200 与 304 两条路径上生效（streamFile 内部两处都合并 extraHeaders）。
-  streamFile(res, filePath, { reqHeaders: reqHeaders || {}, maxAge: mediaMaxAge(), headers });
+  streamFile(res, allowedPath, { reqHeaders: reqHeaders || {}, maxAge: mediaMaxAge(), headers });
 }
 
-module.exports = { apiDirectories, apiImages, apiDir, apiMedia };
+module.exports = { apiDirectories, apiImages, apiDir, apiMedia, resolveAllowedMediaPath, mediaRoots };
