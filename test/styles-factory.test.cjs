@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const PUBLIC = path.join(ROOT, "server", "public");
+const PUBLIC = path.join(ROOT, "web");
 
 const manifest = require(path.join(ROOT, "server", "config", "styles-manifest.js"));
 const {
