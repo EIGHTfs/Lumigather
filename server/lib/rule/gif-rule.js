@@ -1,10 +1,7 @@
 /* server/lib/rule/gif-rule.js —— GIF 合成规则（唯一实现，前后端共用同一份源文件）
  *
- * 为什么单独成文件：
- *   本规则原先在前端（js/shell/tree.js 的 detectFramesFromNames / parseFrameMs）与后端
- *   （lib/gif.js 的 detectFramesFromDir）各写了一份，口径一改就漂。抽到本文件后，
- *   前端由分片清单（js/manifest.json 里的 ../server/lib/rule/gif-rule.js）内联进 app.js，
- *   后端由 assemble.json 映射成 server/lib/rule/gif-rule.js 后直接 require —— 同一份源，两处消费。
+ * 单一源约束：前端产物 web/app.js 里内联了本文件的内容，后端直接 require 本文件。
+ * 改本文件必须同步重建前端产物，否则两端口径会漂（前端按旧规则判定、后端按新规则合成）。
  *
  * 本文件定义两条合成规则（2026-10-14 口径）：
  *   ┌ 规则一 · mod 合成 GIF：3DMigoto mod（包内/目录含 .ini，贴图倒置存储）且是序列帧且 ini 有 $speed

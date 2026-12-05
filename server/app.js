@@ -176,7 +176,7 @@ const favRoutes = createRoute({
 // ============================================================
 // schema 缺失时不静默降级：真跑到这一步说明组装没做，明确报错优于神秘 500
 if (!fs.existsSync(path.join(__dirname, "config.schema.json"))) {
-  console.error("❌ 未找到 server/config.schema.json —— 请先在模板仓库运行 bash setup.sh --to <项目>/assemble.json 组装");
+  console.error("❌ 未找到 server/config.schema.json —— 该文件随项目仓库提交，缺失说明部署不完整，请重新拉取完整仓库");
   process.exit(1);
 }
 
@@ -191,7 +191,6 @@ createServer({
   config,
   auth: fwAuth,
   publicDir: PUBLIC,
-  fragments: null,
   transformHtml: createHtmlTransform({
     publicDir: PUBLIC,
     manifest: styleManifest,

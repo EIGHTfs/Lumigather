@@ -1,18 +1,16 @@
-// 品牌配置读取：四级兜底（进程环境变量 > 项目根 .env > assemble.json 的 brand 段 > 内置默认）。
-// 为什么要有兜底链：旧实现只读清单 brand 段，读不到就返回 null；渲染层（fragment-assembler）
-// 遇到 null 不做替换，@brand:logo@ 这类占位符会原样显示在页面上（已知破相点）。
-// 改成恒返回完整对象后，缺清单 / 缺 brand 段 / 缺某个键都不会再露出占位符。
+// 品牌配置读取：三级兜底（进程环境变量 > 项目根 .env > 内置默认）。
+// 必须恒返回完整对象：渲染层（transformHtml 的品牌替换）遇到缺键会原样输出 @brand:xxx@，
+// 页面上就会出现占位符本身；恒返回完整对象后，缺配置只是回落到默认品牌。
 //
 // 取值优先级（高 → 低）：
 //   1. process.env 的 BRAND_*（部署时最常用：不改文件就能换品牌）
 //   2. <项目根>/.env 的 BRAND_*（零依赖解析，每个文件只解析一次）
-//   3. <项目根>/assemble.json 的 brand 段（保留旧写法，额外键原样透传）
-//   4. 内置默认值 DEFAULT_BRAND（前三级仍缺的字段用它补齐，displayTitle 回退 title）
+//   3. 内置默认值 DEFAULT_BRAND（前两级仍缺的字段用它补齐，displayTitle 回退 title）
 //
-// 下游 app.js 用法不变：
+// 下游 app.js 用法：
 //   const { readBrand } = require("./config/brand");
 //   const brandConf = readBrand(__dirname);   // __dirname = server/，项目根 = 上一级
-//   ... createFragmentAssembler({ ..., brand: brandConf })
+//   ... createHtmlTransform({ ..., brand: brandConf })
 "use strict";
 
 const fs = require("fs");
@@ -27,10 +25,9 @@ const ENV_KEY_MAP = {
   BRAND_DISPLAY_TITLE: "displayTitle",
 };
 
-// 内置默认值（第四级）：必须「安全可渲染」。
-// logo / icon 取 favicon.png——三个下游项目的 public/ 下都有这个同名文件，
-// 缺配置时页面至少不会出现碎图；模板层刻意不写死任何具体项目的品牌名，
-// 否则 A 项目的标题会串到 B 项目的页面上。
+// 内置默认值（第三级）：必须「安全可渲染」。
+// logo / icon 取 favicon.png——前端根目录下有这个同名文件，缺配置时页面至少不会出现碎图；
+// 默认值刻意不写死任何具体品牌名，否则换项目部署时标题会串。
 const DEFAULT_BRAND = {
   title: "Downloader",
   logo: "favicon.png",
@@ -94,25 +91,9 @@ function loadDotEnvOnce(projectRoot) {
   return parsed;
 }
 
-// 读清单 brand 段（第三级兜底，旧行为）。返回对象原样透传：
-// 下游清单可能自定义额外键（如 name），这里只负责取出来，不做字段裁剪。
-// 清单缺失 / 无 brand 段 / brand 不是对象 / JSON 解析失败 → null（表示这一级没配）。
-function readManifestBrand(projectRoot) {
-  try {
-    const manifestPath = path.join(projectRoot, "assemble.json");
-    if (!fs.existsSync(manifestPath)) return null;
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-    const brand = manifest && manifest.brand;
-    if (!brand || typeof brand !== "object" || Array.isArray(brand)) return null;
-    return brand;
-  } catch (_) {
-    return null;
-  }
-}
-
 // 把一层「扁平键配置」（环境变量 / .env 解析结果）叠到品牌对象上。
 // 只认非空字符串：空值等于没配，不能拿它覆盖下一级已经取到的值。
-// 由低到高依次调用（清单 → .env → 环境变量），后调用者天然获得更高优先级。
+// 由低到高依次调用（.env → 环境变量），后调用者天然获得更高优先级。
 function applyEnvLayer(target, source) {
   if (!source) return;
   for (const envKey of Object.keys(ENV_KEY_MAP)) {
@@ -122,7 +103,7 @@ function applyEnvLayer(target, source) {
   }
 }
 
-// 补齐第四级内置默认值：只补「缺」的字段，已有值一律不动。
+// 补齐内置默认值：只补「缺」的字段，已有值一律不动。
 // displayTitle 允许含内联 HTML（如 GameBanana<br>Mod<br>Downloader），原样透传不转义；
 // 它缺失时回退 title——只配了标题的项目，顶栏也能显示得出字。
 function fillDefaults(out) {
@@ -133,20 +114,17 @@ function fillDefaults(out) {
   return out;
 }
 
-// 读品牌配置：恒返回对象（永不 null），四级兜底后四个标准键一定有可用值。
+// 读品牌配置：恒返回对象（永不 null），三级兜底后四个标准键一定有可用值。
 // @param {string} serverDir 调用方所在目录（server/）；项目根 = 其上一级
-// @returns {object} { title, logo, icon, displayTitle } + 清单 brand 段里的额外键
+// @returns {object} { title, logo, icon, displayTitle }
 function readBrand(serverDir) {
   try {
     const projectRoot = path.resolve(serverDir, ".."); // serverDir 为空 → 抛错，落到下面的兜底
     const out = {};
-    // 第三级：清单 brand 段打底（保留额外键，兼容旧清单的 name 等字段）
-    const manifestBrand = readManifestBrand(projectRoot);
-    if (manifestBrand) Object.assign(out, manifestBrand);
-    // 第二级：.env 覆盖清单；第一级：进程环境变量覆盖 .env
+    // 第二级：.env 打底；第一级：进程环境变量覆盖 .env
     applyEnvLayer(out, loadDotEnvOnce(projectRoot));
     applyEnvLayer(out, process.env);
-    // 第四级：仍缺的字段补内置默认值
+    // 第三级：仍缺的字段补内置默认值
     return fillDefaults(out);
   } catch (_) {
     // 连项目根都解析不出来（调用方漏传参数等）：给可渲染品牌，绝不返回 null

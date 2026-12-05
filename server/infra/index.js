@@ -4,7 +4,7 @@
 "use strict";
 
 const { createConfig } = require("../config/config-loader.js");
-const { createServer, DEFAULT_MIME, createFragmentAssembler } = require("./app");
+const { createServer, DEFAULT_MIME } = require("./app");
 const { createRoute, groupRoutes } = require("../framework/route-factory.js");
 const { sendJson, readBody, parseCredentialText, cleanCookie } = require("./http-utils.js");
 const fsAsync = require("./fs-async.js");
@@ -26,7 +26,6 @@ module.exports = {
   groupRoutes,
   createBackup,
   createAutoUpdate,
-  createFragmentAssembler,
   markerManifest,
   DEFAULT_MIME,
 
