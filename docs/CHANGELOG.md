@@ -14,6 +14,7 @@
 
 | 版本 | 内容 |
 |------|------|
+| 1.1.0 | GBK 解码收敛成适配层（TextDecoder → iconv-lite → python3，全不可用则明确降级并 warn），去掉 archive.js 里的裸 python3 调用；上传图改走 /api/media（修 404）；/api/media 与 /api/zip/img 加路径白名单与 zip slip 防护；图片条目带像素尺寸（响应头 + 收藏/上传列表）；索引改流式追加写、扫描非阻塞化 + 进度上报 |
 
 <!-- dshgp-version:end -->
 
