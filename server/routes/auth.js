@@ -17,7 +17,7 @@
 // ============================================================
 "use strict";
 
-const { sendJson, readBody, auth } = require("../core/index.js");
+const { sendJson, readBody, auth } = require("../infra/index.js");
 const { tableFromRegister } = require("../framework/routes-adapter.js");
 const routesAuth = require("../framework/routes-auth.js");
 
