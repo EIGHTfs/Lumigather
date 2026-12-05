@@ -14,6 +14,8 @@ import { renderNavBtns, saveNav, pushNavHistory, navBack, navForward, restoreNav
 import { renderDirTree } from "./dirtree.js";
 import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl, ZIP_EXT_RE } from "./data.js";
 import { arrangeLayer, makeCard, applyImageRowWrap } from "./gallery.js";
+import { refreshAuth, updateAuthUI, openLoginModal, closeLoginModal, doLogin, doLogout } from "./auth.js";
+import { renderSettings, renderCategories, renderDirectories, saveSettings, submitPassword } from "./settings.js";
 import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
 (() => {
@@ -53,85 +55,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     } catch (_) {}
   }
 
-  /* ─── 登录：游客可浏览，登录后才能修改设置 ─── */
-  async function refreshAuth() {
-    try {
-      const s = await window.API.apiAuthStatus();
-      state.authed = !!s.authed;
-      state.passwordSet = !!s.passwordSet;
-    } catch (e) {
-      state.authed = false; state.passwordSet = false;
-    }
-    updateAuthUI();
-  }
-
-  // 已设密码 → 显示旧密码框、按钮文案改「修改密码」；未设 → 首次设置
-  function syncPasswordUI() {
-    if (pwOldEl) pwOldEl.style.display = state.passwordSet ? "block" : "none";
-    if (pwSubmitBtn) pwSubmitBtn.textContent = t(state.passwordSet ? "pwChange" : "pwSet");
-  }
-
-  function updateAuthUI() {
-    if (!loginBtn || !settingsBtn) return;
-    // “登录之前设置按钮不显示，点击锁了输入正确密码，显示设置按钮。然后不再显示🔒的图片”
-    if (!state.passwordSet) {
-      // 未设密码：无需登录，设置直接可用，不显锁
-      loginBtn.style.display = "none";
-      settingsBtn.style.display = "inline-block";
-    } else if (state.authed) {
-      // 已登录：只显⚙设置，不显🔒/🔓（logout 移到设置面板内）
-      loginBtn.style.display = "none";
-      settingsBtn.style.display = "inline-block";
-    } else {
-      // 游客：只显🔒登录，不显⚙设置
-      loginBtn.style.display = "inline-block";
-      loginBtn.textContent = "🔒";
-      loginBtn.title = t("login");
-      settingsBtn.style.display = "none";
-    }
-    // 设置面板内的 logout 按钮
-    const settingsLogout = document.getElementById("settingsLogout");
-    if (settingsLogout) settingsLogout.style.display = (state.passwordSet && state.authed) ? "block" : "none";
-    syncPasswordUI();
-  }
-
-  function openLoginModal() {
-    if (!loginModal) return;
-    loginModal.classList.add("open");
-    loginError.style.display = "none";
-    loginPassword.value = "";
-    setTimeout(() => loginPassword.focus(), 50);
-  }
-  function closeLoginModal() {
-    if (loginModal) loginModal.classList.remove("open");
-  }
-  async function doLogin() {
-    const pw = loginPassword.value || "";
-    const r = await window.API.apiLogin(pw);
-    if (r && r.ok) {
-      state.authed = true;
-      state.authedUser = true;            // 登录后立即可收藏（原来只设 authed，收藏按钮仍报未登录）
-      closeLoginModal();
-      updateAuthUI();
-      showNotification(t("loginSuccess") || "登录成功", "success");
-      // 登录后自动打开设置
-      settingsPanel.classList.add("open");
-      renderSettings();
-      loadFavorites();              // 刷新收藏状态（authedUser / 收藏列表）
-    } else {
-      loginError.style.display = "block";
-    }
-  }
-  async function doLogout() {
-    await window.API.apiLogout();
-    state.authed = false;
-    state.authedUser = false;
-    state.favoriteImages = [];
-    state.favoriteSrcs = new Set();
-    updateAuthUI();
-    settingsPanel.classList.remove("open");
-    showNotification(t("logoutSuccess") || "已退出登录", "success");
-  }
+  /* ─── 登录态：实现见 auth.js ─── */
 
   /* ─── Init: load config ─── */
   async function init() {
@@ -789,39 +713,7 @@ gallery.appendChild(grid);
   // 设置面板内 logout 按钮
   if (settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", () => doLogout());
 
-  // 设置面板内「设置/修改密码」：首次进入无需旧密码，已设密码则须验旧密码
-  async function submitPassword() {
-    if (!pwNewEl || !pwSubmitBtn) return;
-    const next = pwNewEl.value || "";
-    if (pwErrorEl) pwErrorEl.style.display = "none";
-    if (pwOkEl) pwOkEl.style.display = "none";
-
-    const fail = (msg) => { if (pwErrorEl) { pwErrorEl.textContent = msg; pwErrorEl.style.display = "block"; } };
-    if (next.length < 4) return fail(t("pwTooShort"));
-    if (next !== (pwConfirmEl ? pwConfirmEl.value : "")) return fail(t("pwMismatch"));
-    if (state.passwordSet && !(pwOldEl && pwOldEl.value)) return fail(t("pwNeedOld"));
-
-    pwSubmitBtn.disabled = true;
-    try {
-      await window.API.apiPost("/change-password", {
-        password: next,
-        oldPassword: pwOldEl ? pwOldEl.value : "",
-      });
-      // 首次设置后服务端即要求登录，本机已是设置态 → 标记为已登录
-      state.passwordSet = true;
-      state.authed = true;
-      updateAuthUI();
-      syncPasswordUI();
-      if (pwOldEl) pwOldEl.value = "";
-      pwNewEl.value = "";
-      if (pwConfirmEl) pwConfirmEl.value = "";
-      if (pwOkEl) pwOkEl.style.display = "block";
-    } catch (e) {
-      fail(e && e.message ? e.message : t("pwFailed"));
-    } finally {
-      pwSubmitBtn.disabled = false;
-    }
-  }
+  /* ─── 设置面板（密码/标题/分类/目录/上传图/自动更新时间/保存）：实现见 settings.js ─── */
 
   if (pwSubmitBtn) pwSubmitBtn.addEventListener("click", submitPassword);
   // 确认框回车直接提交
@@ -843,133 +735,6 @@ gallery.appendChild(grid);
     applyTabMeta();
     saveSettings();
   });
-
-  function renderSettings() {
-    galleryTitleInput.value = state.galleryTitle;
-    // 输入框空着时用品牌标题做占位提示：空 = 跟随品牌（env/.env/清单/默认）
-    galleryTitleInput.placeholder = String(state.brand.title || "").trim() || "My Gallery";
-    faviconInput.value = state.favicon;
-    renderCategories();
-    renderDirectories();
-    renderUserImages();
-    renderUpdateTime();
-    // 自动更新卡片：blueprint 通用件（auto-update-card.js 自包含，mount 幂等）
-    if (window.AutoUpdateCard && document.getElementById("autoUpdateToggle")) {
-      window.AutoUpdateCard.mount();
-    }
-  }
-
-  // 更新时间：只读展示自动更新后端上报的 lastUpdatedAt，不含任何操作入口
-  async function renderUpdateTime() {
-    const el = document.getElementById("updateTimeText");
-    if (!el) return;
-    try {
-      const res = await window.API.apiGet("/auto-update/status");
-      const ts = (res && res.status && res.status.lastUpdatedAt) || 0;
-      if (!ts) { el.textContent = t("updateTimeNever"); return; }
-      const d = new Date(ts);
-      const pad = n => String(n).padStart(2, "0");
-      el.textContent = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} `
-        + `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    } catch (e) {
-      // 后端未启用自动更新时接口可能不可达，保持提示文案即可
-      el.textContent = t("updateTimeNever");
-    }
-  }
-
-  function renderCategories() {
-    categoryList.innerHTML = state.categories.map((c, i) => `
-      <li class="category-item">
-        <label class="category-color" title="${escapeHTML(t("editColor"))}">
-          <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
-        </label>
-        <input type="text" value="${escapeHTML(c.label)}" data-idx="${i}" class="cat-name-input" placeholder="${escapeHTML(t("categoryName"))}"/>
-        <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
-      </li>
-    `).join("");
-
-    categoryList.querySelectorAll(".cat-name-input").forEach(inp => {
-      inp.addEventListener("input", e => {
-        const idx = +e.target.dataset.idx;
-        state.categories[idx].label = e.target.value;
-        renderNavBtns(); renderDirTree(); renderDirectories(); render();
-      });
-    });
-    categoryList.querySelectorAll(".cat-color-input").forEach(inp => {
-      inp.addEventListener("input", e => {
-        const idx = +e.target.dataset.idx;
-        state.categories[idx].color = e.target.value;
-        renderNavBtns(); renderDirTree(); renderDirectories(); render();
-      });
-    });
-    categoryList.querySelectorAll(".category-del").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const idx = +btn.dataset.idx;
-        const removed = state.categories[idx].name;
-        state.categories.splice(idx, 1);
-        // 引用被删分类的目录 → 回退 "all"
-        state.directories.forEach(d => { if (d.category === removed) d.category = "all"; });
-        if (state.activeFilter === removed) state.activeFilter = "all";
-        renderCategories(); renderNavBtns(); renderDirTree(); renderDirectories(); render();
-        saveSettings();
-      });
-    });
-  }
-
-  function renderDirectories() {
-    dirList.innerHTML = state.directories.map((d, i) => `
-      <li class="dir-item-settings">
-        <span class="dir-icon">📁</span>
-        <input type="text" value="${escapeHTML(d.path)}" data-idx="${i}" class="dir-path-input" placeholder="${escapeHTML(t("dirPath"))}"/>
-        <select data-idx="${i}" class="dir-cat-select" title="${escapeHTML(t("belongsTo"))}">
-          <option value="all" ${d.category === "all" || !d.category ? "selected" : ""}>${escapeHTML(t("all"))}</option>
-          ${state.categories.map(c =>
-            `<option value="${c.name}" ${d.category === c.name ? "selected" : ""}>${escapeHTML(c.label)}</option>`
-          ).join("")}
-        </select>
-        <button class="dir-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
-      </li>
-    `).join("");
-
-    dirList.querySelectorAll(".dir-path-input").forEach(inp => {
-      inp.addEventListener("input", e => {
-        state.directories[+e.target.dataset.idx].path = e.target.value;
-        renderDirTree(); render();
-        saveSettings();
-      });
-    });
-    dirList.querySelectorAll(".dir-cat-select").forEach(sel => {
-      sel.addEventListener("change", e => {
-        state.directories[+e.target.dataset.idx].category = e.target.value;
-        renderDirTree();
-        saveSettings(true); // reload images (category assignment changed)
-      });
-    });
-    dirList.querySelectorAll(".dir-del").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.directories.splice(+btn.dataset.idx, 1);
-        if (state.activeDir && !state.directories.find(d => d.path === state.activeDir)) state.activeDir = null;
-        renderDirectories(); renderDirTree(); render();
-        saveSettings(true);
-      });
-    });
-  }
-
-  function renderUserImages() {
-    imageList.innerHTML = state.userImages.map((img, i) => `
-      <li class="image-item">
-        <img src="${escapeHTML(img.src)}" alt=""/>
-        <span>${escapeHTML(img.title)}</span>
-        <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
-      </li>
-    `).join("");
-    imageList.querySelectorAll(".img-del").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.userImages.splice(+btn.dataset.idx, 1);
-        renderUserImages(); render();
-      });
-    });
-  }
 
   /* ─── Add Category (inline edit box — “分类的添加改成编辑框输入”) ─── */
   document.getElementById("addCategoryBtn").addEventListener("click", () => {
@@ -1061,20 +826,7 @@ gallery.appendChild(grid);
     loadDirList(cwd);
   });
 
-  let saveTimer = null;
-  function saveSettings(reload = false) {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-      try {
-        await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories: state.categories, directories: state.directories });
-        showNotification(t("settingsSaved"), "success");
-        if (reload) await loadAPIImages();
-      } catch (e) {
-        console.warn("save failed:", e);
-        showNotification(t("saveFailed") + e.message, "error");
-      }
-    }, 400);
-  }
+  /* ─── 设置保存（防抖自动保存）：实现见 settings.js ─── */
 
   /* ─── Upload（上传区域搬到主页顶栏📤 + 全局拖拽，“上传区域搬到主页”）─── */
   uploadBtn.addEventListener("click", () => fileInput.click());

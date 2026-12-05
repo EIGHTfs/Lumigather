@@ -14,6 +14,7 @@
 let rebuildImpl = () => {};
 let langUiRefreshImpl = () => {};
 let navBtnsRenderImpl = () => {};
+let renderSettingsImpl = () => {};
 
 /** 注册整体重建实现（画廊重建函数本体） */
 export function setRebuildImpl(fn) { rebuildImpl = fn; }
@@ -32,3 +33,9 @@ export function setNavBtnsRenderImpl(fn) { navBtnsRenderImpl = fn; }
 
 /** 重绘顶部导航按钮与计数（不重建画廊） */
 export function requestNavBtnsRender() { navBtnsRenderImpl(); }
+
+/** 注册「设置面板重绘」实现（设置模块自己注册） */
+export function setRenderSettingsImpl(fn) { renderSettingsImpl = fn; }
+
+/** 重绘设置面板（登录成功后需要） */
+export function requestRenderSettings() { renderSettingsImpl(); }

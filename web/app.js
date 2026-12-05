@@ -166,6 +166,8 @@
   };
   var navBtnsRenderImpl = () => {
   };
+  var renderSettingsImpl = () => {
+  };
   function setRebuildImpl(fn) {
     rebuildImpl = fn;
   }
@@ -180,6 +182,12 @@
   }
   function requestNavBtnsRender() {
     navBtnsRenderImpl();
+  }
+  function setRenderSettingsImpl(fn) {
+    renderSettingsImpl = fn;
+  }
+  function requestRenderSettings() {
+    renderSettingsImpl();
   }
 
   // web/src/i18n.js
@@ -1017,6 +1025,262 @@
     return `${window.API.apiUrl(`/api/zip/img?path=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(fileName)}`)}`;
   }
 
+  // web/src/auth.js
+  async function refreshAuth() {
+    try {
+      const s = await window.API.apiAuthStatus();
+      state.authed = !!s.authed;
+      state.passwordSet = !!s.passwordSet;
+    } catch (e) {
+      state.authed = false;
+      state.passwordSet = false;
+    }
+    updateAuthUI();
+  }
+  function syncPasswordUI() {
+    if (dom.pwOldEl) dom.pwOldEl.style.display = state.passwordSet ? "block" : "none";
+    if (dom.pwSubmitBtn) dom.pwSubmitBtn.textContent = t(state.passwordSet ? "pwChange" : "pwSet");
+  }
+  function updateAuthUI() {
+    if (!dom.loginBtn || !dom.settingsBtn) return;
+    if (!state.passwordSet) {
+      dom.loginBtn.style.display = "none";
+      dom.settingsBtn.style.display = "inline-block";
+    } else if (state.authed) {
+      dom.loginBtn.style.display = "none";
+      dom.settingsBtn.style.display = "inline-block";
+    } else {
+      dom.loginBtn.style.display = "inline-block";
+      dom.loginBtn.textContent = "🔒";
+      dom.loginBtn.title = t("login");
+      dom.settingsBtn.style.display = "none";
+    }
+    if (dom.settingsLogoutBtn) {
+      dom.settingsLogoutBtn.style.display = state.passwordSet && state.authed ? "block" : "none";
+    }
+    syncPasswordUI();
+  }
+  function openLoginModal() {
+    if (!dom.loginModal) return;
+    dom.loginModal.classList.add("open");
+    dom.loginError.style.display = "none";
+    dom.loginPassword.value = "";
+    setTimeout(() => dom.loginPassword.focus(), 50);
+  }
+  function closeLoginModal() {
+    if (dom.loginModal) dom.loginModal.classList.remove("open");
+  }
+  async function doLogin() {
+    const pw = dom.loginPassword.value || "";
+    const r = await window.API.apiLogin(pw);
+    if (r && r.ok) {
+      state.authed = true;
+      state.authedUser = true;
+      closeLoginModal();
+      updateAuthUI();
+      showNotification(t("loginSuccess") || "登录成功", "success");
+      dom.settingsPanel.classList.add("open");
+      requestRenderSettings();
+      loadFavorites();
+    } else {
+      dom.loginError.style.display = "block";
+    }
+  }
+  async function doLogout() {
+    await window.API.apiLogout();
+    state.authed = false;
+    state.authedUser = false;
+    state.favoriteImages = [];
+    state.favoriteSrcs = /* @__PURE__ */ new Set();
+    updateAuthUI();
+    dom.settingsPanel.classList.remove("open");
+    showNotification(t("logoutSuccess") || "已退出登录", "success");
+  }
+
+  // web/src/settings.js
+  var saveTimer = null;
+  function renderSettings() {
+    dom.galleryTitleInput.value = state.galleryTitle;
+    dom.galleryTitleInput.placeholder = String(state.brand.title || "").trim() || "My Gallery";
+    dom.faviconInput.value = state.favicon;
+    renderCategories();
+    renderDirectories();
+    renderUserImages2();
+    renderUpdateTime();
+    if (window.AutoUpdateCard && document.getElementById("autoUpdateToggle")) {
+      window.AutoUpdateCard.mount();
+    }
+  }
+  async function renderUpdateTime() {
+    const el = document.getElementById("updateTimeText");
+    if (!el) return;
+    try {
+      const res = await window.API.apiGet("/auto-update/status");
+      const ts = res && res.status && res.status.lastUpdatedAt || 0;
+      if (!ts) {
+        el.textContent = t("updateTimeNever");
+        return;
+      }
+      const d = new Date(ts);
+      const pad = (n) => String(n).padStart(2, "0");
+      el.textContent = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } catch (e) {
+      el.textContent = t("updateTimeNever");
+    }
+  }
+  function renderCategories() {
+    dom.categoryList.innerHTML = state.categories.map((c, i) => `
+    <li class="category-item">
+      <label class="category-color" title="${escapeHTML(t("editColor"))}">
+        <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
+      </label>
+      <input type="text" value="${escapeHTML(c.label)}" data-idx="${i}" class="cat-name-input" placeholder="${escapeHTML(t("categoryName"))}"/>
+      <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+    </li>
+  `).join("");
+    dom.categoryList.querySelectorAll(".cat-name-input").forEach((inp) => {
+      inp.addEventListener("input", (e) => {
+        const idx = +e.target.dataset.idx;
+        state.categories[idx].label = e.target.value;
+        renderNavBtns();
+        renderDirTree();
+        renderDirectories();
+        requestRebuild();
+      });
+    });
+    dom.categoryList.querySelectorAll(".cat-color-input").forEach((inp) => {
+      inp.addEventListener("input", (e) => {
+        const idx = +e.target.dataset.idx;
+        state.categories[idx].color = e.target.value;
+        renderNavBtns();
+        renderDirTree();
+        renderDirectories();
+        requestRebuild();
+      });
+    });
+    dom.categoryList.querySelectorAll(".category-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = +btn.dataset.idx;
+        const removed = state.categories[idx].name;
+        state.categories.splice(idx, 1);
+        state.directories.forEach((d) => {
+          if (d.category === removed) d.category = "all";
+        });
+        if (state.activeFilter === removed) state.activeFilter = "all";
+        renderCategories();
+        renderNavBtns();
+        renderDirTree();
+        renderDirectories();
+        requestRebuild();
+        saveSettings();
+      });
+    });
+  }
+  function renderDirectories() {
+    dom.dirList.innerHTML = state.directories.map((d, i) => `
+    <li class="dir-item-settings">
+      <span class="dir-icon">📁</span>
+      <input type="text" value="${escapeHTML(d.path)}" data-idx="${i}" class="dir-path-input" placeholder="${escapeHTML(t("dirPath"))}"/>
+      <select data-idx="${i}" class="dir-cat-select" title="${escapeHTML(t("belongsTo"))}">
+        <option value="all" ${d.category === "all" || !d.category ? "selected" : ""}>${escapeHTML(t("all"))}</option>
+        ${state.categories.map(
+      (c) => `<option value="${c.name}" ${d.category === c.name ? "selected" : ""}>${escapeHTML(c.label)}</option>`
+    ).join("")}
+      </select>
+      <button class="dir-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+    </li>
+  `).join("");
+    dom.dirList.querySelectorAll(".dir-path-input").forEach((inp) => {
+      inp.addEventListener("input", (e) => {
+        state.directories[+e.target.dataset.idx].path = e.target.value;
+        renderDirTree();
+        requestRebuild();
+        saveSettings();
+      });
+    });
+    dom.dirList.querySelectorAll(".dir-cat-select").forEach((sel) => {
+      sel.addEventListener("change", (e) => {
+        state.directories[+e.target.dataset.idx].category = e.target.value;
+        renderDirTree();
+        saveSettings(true);
+      });
+    });
+    dom.dirList.querySelectorAll(".dir-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.directories.splice(+btn.dataset.idx, 1);
+        if (state.activeDir && !state.directories.find((d) => d.path === state.activeDir)) state.activeDir = null;
+        renderDirectories();
+        renderDirTree();
+        requestRebuild();
+        saveSettings(true);
+      });
+    });
+  }
+  function renderUserImages2() {
+    dom.imageList.innerHTML = state.userImages.map((img, i) => `
+    <li class="image-item">
+      <img src="${escapeHTML(img.src)}" alt=""/>
+      <span>${escapeHTML(img.title)}</span>
+      <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+    </li>
+  `).join("");
+    dom.imageList.querySelectorAll(".img-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.userImages.splice(+btn.dataset.idx, 1);
+        renderUserImages2();
+        requestRebuild();
+      });
+    });
+  }
+  function saveSettings(reload = false) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories: state.categories, directories: state.directories });
+        showNotification(t("settingsSaved"), "success");
+        if (reload) await loadAPIImages();
+      } catch (e) {
+        console.warn("save failed:", e);
+        showNotification(t("saveFailed") + e.message, "error");
+      }
+    }, 400);
+  }
+  async function submitPassword() {
+    if (!dom.pwNewEl || !dom.pwSubmitBtn) return;
+    const next = dom.pwNewEl.value || "";
+    if (dom.pwErrorEl) dom.pwErrorEl.style.display = "none";
+    if (dom.pwOkEl) dom.pwOkEl.style.display = "none";
+    const fail = (msg) => {
+      if (dom.pwErrorEl) {
+        dom.pwErrorEl.textContent = msg;
+        dom.pwErrorEl.style.display = "block";
+      }
+    };
+    if (next.length < 4) return fail(t("pwTooShort"));
+    if (next !== (dom.pwConfirmEl ? dom.pwConfirmEl.value : "")) return fail(t("pwMismatch"));
+    if (state.passwordSet && !(dom.pwOldEl && dom.pwOldEl.value)) return fail(t("pwNeedOld"));
+    dom.pwSubmitBtn.disabled = true;
+    try {
+      await window.API.apiPost("/change-password", {
+        password: next,
+        oldPassword: dom.pwOldEl ? dom.pwOldEl.value : ""
+      });
+      state.passwordSet = true;
+      state.authed = true;
+      updateAuthUI();
+      syncPasswordUI();
+      if (dom.pwOldEl) dom.pwOldEl.value = "";
+      dom.pwNewEl.value = "";
+      if (dom.pwConfirmEl) dom.pwConfirmEl.value = "";
+      if (dom.pwOkEl) dom.pwOkEl.style.display = "block";
+    } catch (e) {
+      fail(e && e.message ? e.message : t("pwFailed"));
+    } finally {
+      dom.pwSubmitBtn.disabled = false;
+    }
+  }
+  setRenderSettingsImpl(renderSettings);
+
   // web/src/main.js
   (() => {
     const {
@@ -1078,75 +1342,6 @@
         localStorage.setItem(TREENODES_KEY, JSON.stringify([...state.collapsedTreeNodes]));
       } catch (_) {
       }
-    }
-    async function refreshAuth() {
-      try {
-        const s = await window.API.apiAuthStatus();
-        state.authed = !!s.authed;
-        state.passwordSet = !!s.passwordSet;
-      } catch (e) {
-        state.authed = false;
-        state.passwordSet = false;
-      }
-      updateAuthUI();
-    }
-    function syncPasswordUI() {
-      if (pwOldEl) pwOldEl.style.display = state.passwordSet ? "block" : "none";
-      if (pwSubmitBtn) pwSubmitBtn.textContent = t(state.passwordSet ? "pwChange" : "pwSet");
-    }
-    function updateAuthUI() {
-      if (!loginBtn || !settingsBtn) return;
-      if (!state.passwordSet) {
-        loginBtn.style.display = "none";
-        settingsBtn.style.display = "inline-block";
-      } else if (state.authed) {
-        loginBtn.style.display = "none";
-        settingsBtn.style.display = "inline-block";
-      } else {
-        loginBtn.style.display = "inline-block";
-        loginBtn.textContent = "🔒";
-        loginBtn.title = t("login");
-        settingsBtn.style.display = "none";
-      }
-      const settingsLogout = document.getElementById("settingsLogout");
-      if (settingsLogout) settingsLogout.style.display = state.passwordSet && state.authed ? "block" : "none";
-      syncPasswordUI();
-    }
-    function openLoginModal() {
-      if (!loginModal) return;
-      loginModal.classList.add("open");
-      loginError.style.display = "none";
-      loginPassword.value = "";
-      setTimeout(() => loginPassword.focus(), 50);
-    }
-    function closeLoginModal() {
-      if (loginModal) loginModal.classList.remove("open");
-    }
-    async function doLogin() {
-      const pw = loginPassword.value || "";
-      const r = await window.API.apiLogin(pw);
-      if (r && r.ok) {
-        state.authed = true;
-        state.authedUser = true;
-        closeLoginModal();
-        updateAuthUI();
-        showNotification(t("loginSuccess") || "登录成功", "success");
-        settingsPanel.classList.add("open");
-        renderSettings();
-        loadFavorites();
-      } else {
-        loginError.style.display = "block";
-      }
-    }
-    async function doLogout() {
-      await window.API.apiLogout();
-      state.authed = false;
-      state.authedUser = false;
-      state.favoriteImages = [];
-      state.favoriteSrcs = /* @__PURE__ */ new Set();
-      updateAuthUI();
-      settingsPanel.classList.remove("open");
-      showNotification(t("logoutSuccess") || "已退出登录", "success");
     }
     async function init() {
       loadCollapsed();
@@ -1738,40 +1933,6 @@
       if (!state.authed) openLoginModal();
     });
     if (settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", () => doLogout());
-    async function submitPassword() {
-      if (!pwNewEl || !pwSubmitBtn) return;
-      const next = pwNewEl.value || "";
-      if (pwErrorEl) pwErrorEl.style.display = "none";
-      if (pwOkEl) pwOkEl.style.display = "none";
-      const fail = (msg) => {
-        if (pwErrorEl) {
-          pwErrorEl.textContent = msg;
-          pwErrorEl.style.display = "block";
-        }
-      };
-      if (next.length < 4) return fail(t("pwTooShort"));
-      if (next !== (pwConfirmEl ? pwConfirmEl.value : "")) return fail(t("pwMismatch"));
-      if (state.passwordSet && !(pwOldEl && pwOldEl.value)) return fail(t("pwNeedOld"));
-      pwSubmitBtn.disabled = true;
-      try {
-        await window.API.apiPost("/change-password", {
-          password: next,
-          oldPassword: pwOldEl ? pwOldEl.value : ""
-        });
-        state.passwordSet = true;
-        state.authed = true;
-        updateAuthUI();
-        syncPasswordUI();
-        if (pwOldEl) pwOldEl.value = "";
-        pwNewEl.value = "";
-        if (pwConfirmEl) pwConfirmEl.value = "";
-        if (pwOkEl) pwOkEl.style.display = "block";
-      } catch (e) {
-        fail(e && e.message ? e.message : t("pwFailed"));
-      } finally {
-        pwSubmitBtn.disabled = false;
-      }
-    }
     if (pwSubmitBtn) pwSubmitBtn.addEventListener("click", submitPassword);
     if (pwConfirmEl) pwConfirmEl.addEventListener("keydown", (e) => {
       if (e.key === "Enter") submitPassword();
@@ -1795,139 +1956,6 @@
       applyTabMeta();
       saveSettings();
     });
-    function renderSettings() {
-      galleryTitleInput.value = state.galleryTitle;
-      galleryTitleInput.placeholder = String(state.brand.title || "").trim() || "My Gallery";
-      faviconInput.value = state.favicon;
-      renderCategories();
-      renderDirectories();
-      renderUserImages();
-      renderUpdateTime();
-      if (window.AutoUpdateCard && document.getElementById("autoUpdateToggle")) {
-        window.AutoUpdateCard.mount();
-      }
-    }
-    async function renderUpdateTime() {
-      const el = document.getElementById("updateTimeText");
-      if (!el) return;
-      try {
-        const res = await window.API.apiGet("/auto-update/status");
-        const ts = res && res.status && res.status.lastUpdatedAt || 0;
-        if (!ts) {
-          el.textContent = t("updateTimeNever");
-          return;
-        }
-        const d = new Date(ts);
-        const pad = (n) => String(n).padStart(2, "0");
-        el.textContent = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-      } catch (e) {
-        el.textContent = t("updateTimeNever");
-      }
-    }
-    function renderCategories() {
-      categoryList.innerHTML = state.categories.map((c, i) => `
-      <li class="category-item">
-        <label class="category-color" title="${escapeHTML(t("editColor"))}">
-          <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
-        </label>
-        <input type="text" value="${escapeHTML(c.label)}" data-idx="${i}" class="cat-name-input" placeholder="${escapeHTML(t("categoryName"))}"/>
-        <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
-      </li>
-    `).join("");
-      categoryList.querySelectorAll(".cat-name-input").forEach((inp) => {
-        inp.addEventListener("input", (e) => {
-          const idx = +e.target.dataset.idx;
-          state.categories[idx].label = e.target.value;
-          renderNavBtns();
-          renderDirTree();
-          renderDirectories();
-          render();
-        });
-      });
-      categoryList.querySelectorAll(".cat-color-input").forEach((inp) => {
-        inp.addEventListener("input", (e) => {
-          const idx = +e.target.dataset.idx;
-          state.categories[idx].color = e.target.value;
-          renderNavBtns();
-          renderDirTree();
-          renderDirectories();
-          render();
-        });
-      });
-      categoryList.querySelectorAll(".category-del").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const idx = +btn.dataset.idx;
-          const removed = state.categories[idx].name;
-          state.categories.splice(idx, 1);
-          state.directories.forEach((d) => {
-            if (d.category === removed) d.category = "all";
-          });
-          if (state.activeFilter === removed) state.activeFilter = "all";
-          renderCategories();
-          renderNavBtns();
-          renderDirTree();
-          renderDirectories();
-          render();
-          saveSettings();
-        });
-      });
-    }
-    function renderDirectories() {
-      dirList.innerHTML = state.directories.map((d, i) => `
-      <li class="dir-item-settings">
-        <span class="dir-icon">📁</span>
-        <input type="text" value="${escapeHTML(d.path)}" data-idx="${i}" class="dir-path-input" placeholder="${escapeHTML(t("dirPath"))}"/>
-        <select data-idx="${i}" class="dir-cat-select" title="${escapeHTML(t("belongsTo"))}">
-          <option value="all" ${d.category === "all" || !d.category ? "selected" : ""}>${escapeHTML(t("all"))}</option>
-          ${state.categories.map(
-        (c) => `<option value="${c.name}" ${d.category === c.name ? "selected" : ""}>${escapeHTML(c.label)}</option>`
-      ).join("")}
-        </select>
-        <button class="dir-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
-      </li>
-    `).join("");
-      dirList.querySelectorAll(".dir-path-input").forEach((inp) => {
-        inp.addEventListener("input", (e) => {
-          state.directories[+e.target.dataset.idx].path = e.target.value;
-          renderDirTree();
-          render();
-          saveSettings();
-        });
-      });
-      dirList.querySelectorAll(".dir-cat-select").forEach((sel) => {
-        sel.addEventListener("change", (e) => {
-          state.directories[+e.target.dataset.idx].category = e.target.value;
-          renderDirTree();
-          saveSettings(true);
-        });
-      });
-      dirList.querySelectorAll(".dir-del").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.directories.splice(+btn.dataset.idx, 1);
-          if (state.activeDir && !state.directories.find((d) => d.path === state.activeDir)) state.activeDir = null;
-          renderDirectories();
-          renderDirTree();
-          render();
-          saveSettings(true);
-        });
-      });
-    }
-    function renderUserImages() {
-      imageList.innerHTML = state.userImages.map((img, i) => `
-      <li class="image-item">
-        <img src="${escapeHTML(img.src)}" alt=""/>
-        <span>${escapeHTML(img.title)}</span>
-        <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
-      </li>
-    `).join("");
-      imageList.querySelectorAll(".img-del").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.userImages.splice(+btn.dataset.idx, 1);
-          renderUserImages();
-          render();
-        });
-      });
-    }
     document.getElementById("addCategoryBtn").addEventListener("click", () => {
       const li = document.createElement("li");
       li.className = "category-add-inline";
@@ -2021,20 +2049,6 @@
       });
       loadDirList(cwd);
     });
-    let saveTimer = null;
-    function saveSettings(reload = false) {
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(async () => {
-        try {
-          await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories: state.categories, directories: state.directories });
-          showNotification(t("settingsSaved"), "success");
-          if (reload) await loadAPIImages();
-        } catch (e) {
-          console.warn("save failed:", e);
-          showNotification(t("saveFailed") + e.message, "error");
-        }
-      }, 400);
-    }
     uploadBtn.addEventListener("click", () => fileInput.click());
     let dragDepth = 0;
     document.addEventListener("dragenter", (e) => {
