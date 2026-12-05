@@ -229,8 +229,55 @@ function readWebpExtended(header) {
   return { width, height };
 }
 
+/**
+ * readDimensions 的**异步版本**（扫描路径专用）。
+ *
+ * 同步版每次 open/read 都是阻塞 syscall；一个大目录上千张图时，这些同步调用会把事件循环
+ * 切得连 /api/status 都要排队。异步版只把"读"换成 fs.promises，**解析逻辑完全复用**同步版的
+ * 那几个 readPng/readGif/readJpeg/readWebp —— 两条路径不会各自漂移。
+ *
+ * 装了第三方库时仍走同步库（它只接受 Buffer），这一点在零依赖场景下无影响。
+ */
+async function readDimensionsAsync(filePath) {
+  const extension = extensionOf(filePath);
+  if (!IMAGE_EXTENSIONS.has(extension)) return null;
+
+  if (libraryBackend) {
+    try {
+      return libraryBackend(filePath);
+    } catch (_) {
+      return readDimensionsBuiltinAsync(filePath);
+    }
+  }
+  return readDimensionsBuiltinAsync(filePath);
+}
+
+async function readDimensionsBuiltinAsync(filePath) {
+  let handle = null;
+  try {
+    handle = await fs.promises.open(filePath, "r");
+    const buffer = Buffer.allocUnsafe(HEADER_READ_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, HEADER_READ_BYTES, 0);
+    const header = buffer.subarray(0, bytesRead);
+
+    // 解析分支与同步版逐字相同（同一组函数），只是取字节的方式不同
+    if (looksLikePng(header)) return readPng(header);
+    if (looksLikeGif(header)) return readGif(header);
+    if (looksLikeJpeg(header)) return readJpeg(header);
+    if (looksLikeWebp(header)) return readWebp(header);
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    if (handle !== null) {
+      try { await handle.close(); } catch (_) { /* 关不掉也不影响结果 */ }
+    }
+  }
+}
+
 module.exports = {
   readDimensions,
+  readDimensionsAsync,
   backendName,
   // 单测要单独验证内置实现（即使装了库也测它），所以也导出内部入口
   readDimensionsBuiltin,
