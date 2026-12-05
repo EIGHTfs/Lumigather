@@ -14,7 +14,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
 
-const APP_JS = path.join(__dirname, "..", "web", "app.js");
+const APP_JS = path.join(__dirname, "..", "web", "src", "main.js");
 
 test("恢复记忆路径的兜底必须等本层数据加载完成（源码契约）", function () {
   const source = fs.readFileSync(APP_JS, "utf8");

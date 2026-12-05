@@ -31,9 +31,10 @@ const PATTERNS = [
   { kind: "lightbox-update", re: /updateLightbox\s*\(/, note: "更新 lightbox（不重建画廊）" },
 ];
 
-/** 待扫描的前端产物（按存在性取第一个） */
+/** 待扫描的前端源码（按存在性取第一个）。web/app.js 是构建产物，行号与函数上下文会漂，
+ *  渲染点基线必须对着源码建，所以这里指向 web/src/main.js。 */
 const CANDIDATES = [
-  "web/app.js",
+  "web/src/main.js",
   "templates/_lumigather/js/app.js",
   "js/app.js",
 ];

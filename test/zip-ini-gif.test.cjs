@@ -118,7 +118,7 @@ ok("规则模块：mod 合成 / 图包合成 两条规则各自成立", () => {
   assert.strictEqual(R.shouldSynthDir(), false, "目录不应合成 GIF");
 });
 ok("前端只读服务端 gifUrl（不再本地判定）", () => {
-  const ui = fs.readFileSync(path.join(ROOT, "web", "app.js"), "utf8");
+  const ui = fs.readFileSync(path.join(ROOT, "web", "src", "main.js"), "utf8");
   assert.ok(!/GifRule|shouldSynth|detectFrames|parseFrameMs/.test(ui), "前端仍有本地 GIF 规则");
   assert.ok(ui.includes("z.gifUrl"), "压缩包分支未改为读服务端 gifUrl");
 });

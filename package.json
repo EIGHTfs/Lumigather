@@ -19,7 +19,9 @@
   "scripts": {
     "start": "node bin/lumigather.js",
     "prepublishOnly": "node scripts/prepublish-guard.js",
-    "verify:pack": "bash scripts/verify-pack.sh"
+    "verify:pack": "bash scripts/verify-pack.sh",
+    "build:web": "node scripts/build-web.mjs",
+    "build:web:check": "node scripts/build-web.mjs --check"
   },
   "keywords": [
     "gallery",
@@ -38,5 +40,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/EIGHTfs/Lumigather.git"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

@@ -67,7 +67,7 @@ ok("越出显式 fsRoot 被钳回并标记 clamped", () => {
 
 console.log("═══ 前端回归守卫：目录浏览器处理 clamped / canUp ═══");
 ok("app.js 读取 data.clamped 与 data.canUp", () => {
-  const ui = fs.readFileSync(path.join(ROOT, "web", "app.js"), "utf8");
+  const ui = fs.readFileSync(path.join(ROOT, "web", "src", "main.js"), "utf8");
   assert.ok(ui.includes("data.clamped"), "缺少 clamped 处理 → 会退化成「点了没反应」");
   assert.ok(ui.includes("data.canUp"), "缺少 canUp 处理 → 到顶时 ↑ 不会禁用");
 });
