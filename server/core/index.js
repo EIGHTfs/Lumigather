@@ -5,14 +5,14 @@
 
 const { createConfig } = require("../config/config-loader.js");
 const { createServer, DEFAULT_MIME, createFragmentAssembler } = require("./app");
-const { createRoute, groupRoutes } = require("../route/route-factory.js");
+const { createRoute, groupRoutes } = require("../framework/route-factory.js");
 const { sendJson, readBody, parseCredentialText, cleanCookie } = require("../http/http-utils.js");
 const fsAsync = require("../http/fs-async.js");
 const htmlUtils = require("../http/html-utils.js");
 const appLog = require("./app-log");
 const jsonDir = require("../store/json-dir.js");
 const auth = require("../auth/auth.js");
-const routesAuth = require("../route/routes-auth.js");
+const routesAuth = require("../framework/routes-auth.js");
 const { createBackup } = require("../store/data-backup.js");
 const { createAutoUpdate } = require("../update/auto-update.js");
 const markerManifest = require("../store/marker-manifest.js");
