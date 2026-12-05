@@ -191,8 +191,6 @@ createServer({
   config,
   auth: fwAuth,
   publicDir: PUBLIC,
-  // 页面里没有片段指令，故不启用片段组装器；品牌替换（@brand）与本地资源版本化（?v=）
-  // 由 styles-factory 的 transformHtml 统一承担，避免两套 HTML 改写逻辑并存。
   fragments: null,
   transformHtml: createHtmlTransform({
     publicDir: PUBLIC,
