@@ -1129,7 +1129,7 @@
     dom.faviconInput.value = state.favicon;
     renderCategories();
     renderDirectories();
-    renderUserImages2();
+    renderUserImages();
     renderUpdateTime();
     if (window.AutoUpdateCard && document.getElementById("autoUpdateToggle")) {
       window.AutoUpdateCard.mount();
@@ -1240,7 +1240,7 @@
       });
     });
   }
-  function renderUserImages2() {
+  function renderUserImages() {
     dom.imageList.innerHTML = state.userImages.map((img, i) => `
     <li class="image-item">
       <img src="${escapeHTML(img.src)}" alt=""/>
@@ -1251,7 +1251,7 @@
     dom.imageList.querySelectorAll(".img-del").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.userImages.splice(+btn.dataset.idx, 1);
-        renderUserImages2();
+        renderUserImages();
         requestRebuild();
       });
     });
@@ -1303,7 +1303,166 @@
       dom.pwSubmitBtn.disabled = false;
     }
   }
+  function openAddCategoryInline() {
+    const li = document.createElement("li");
+    li.className = "category-add-inline";
+    li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">✓</button>`;
+    dom.categoryList.appendChild(li);
+    const input = li.querySelector(".cat-name-input");
+    const btn = li.querySelector(".cat-confirm");
+    input.focus();
+    function confirmAdd() {
+      const name = input.value.trim();
+      if (!name) {
+        li.remove();
+        return;
+      }
+      const colors = ["#c084fc", "#4ade80", "#f472b6", "#60a5fa", "#fbbf24", "#fb923c", "#38bdf8", "#34d399"];
+      state.categories.push({ name, label: name, color: colors[state.categories.length % colors.length] });
+      renderCategories();
+      renderNavBtns();
+      renderDirTree();
+      renderDirectories();
+      requestRebuild();
+      saveSettings();
+    }
+    btn.addEventListener("click", confirmAdd);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        confirmAdd();
+      }
+      if (e.key === "Escape") li.remove();
+    });
+  }
+  var dirBrowserOpen = false;
+  function openAddDirectoryBrowser() {
+    if (dirBrowserOpen) return;
+    dirBrowserOpen = true;
+    const li = document.createElement("li");
+    li.className = "dir-browser-inline";
+    li.innerHTML = `
+    <div class="dir-browser">
+      <div class="dir-browser-path">
+        <button class="db-up" title="上级">📁↑</button>
+        <span class="db-cwd">/</span>
+      </div>
+      <ul class="db-list"></ul>
+      <div class="db-actions">
+        <button class="db-select">📂 选择此目录</button>
+        <button class="db-cancel">取消</button>
+      </div>
+    </div>
+  `;
+    dom.dirList.appendChild(li);
+    let cwd = window.__LUMIGATHER_FS_ROOT || "/";
+    const upBtn = li.querySelector(".db-up");
+    async function loadDirList(root) {
+      try {
+        const data = await window.API.apiGet(`/directories?root=${encodeURIComponent(root)}`);
+        cwd = data.root;
+        li.querySelector(".db-cwd").textContent = cwd;
+        if (data.clamped) showNotification(t("browseTopReached"), "info");
+        upBtn.disabled = !data.canUp;
+        upBtn.title = data.canUp ? t("dirUp") : t("browseTopReached");
+        const ul = li.querySelector(".db-list");
+        ul.innerHTML = (data.items || []).map((name) => `<li class="db-item" data-name="${escapeHTML(name)}">📁 ${escapeHTML(name)}</li>`).join("");
+        ul.querySelectorAll(".db-item").forEach((item) => {
+          item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + item.dataset.name));
+        });
+      } catch (e) {
+        li.querySelector(".db-list").innerHTML = `<li style="color:var(--muted)">无法读取</li>`;
+      }
+    }
+    upBtn.addEventListener("click", () => {
+      const parts = cwd.split("/").filter(Boolean);
+      parts.pop();
+      loadDirList("/" + parts.join("/"));
+    });
+    li.querySelector(".db-select").addEventListener("click", () => {
+      state.directories.push({ path: cwd, category: "all" });
+      li.remove();
+      dirBrowserOpen = false;
+      renderDirectories();
+      renderNavBtns();
+      renderDirTree();
+      requestRebuild();
+      saveSettings(true);
+      showNotification(t("settingsSaved"), "success");
+    });
+    li.querySelector(".db-cancel").addEventListener("click", () => {
+      li.remove();
+      dirBrowserOpen = false;
+    });
+    loadDirList(cwd);
+  }
   setRenderSettingsImpl(renderSettings);
+
+  // web/src/upload.js
+  async function handleFiles(files) {
+    if (state.activeFilter === "favorites") {
+      showNotification(t("favNoUpload") || "收藏分类不可上传", "error");
+      return;
+    }
+    const isGuest = !state.authedUser;
+    let targetCat, targetDir = "";
+    if (isGuest) {
+      targetCat = "guest";
+    } else {
+      targetCat = state.activeFilter !== "all" && state.activeFilter !== "guest" ? state.activeFilter : state.categories[0]?.name || "";
+      if (!targetCat) {
+        window.alert("请先在设置里创建分类，或先进入某个分类再上传");
+        return;
+      }
+      if (state.activeDir) targetDir = state.activeDir;
+    }
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) continue;
+      const form = new FormData();
+      form.append("image", file);
+      try {
+        const result = await window.API.apiUpload(form, targetDir || void 0);
+        if (result.targetDir) {
+          continue;
+        }
+        state.userImages.push({
+          id: result.id,
+          src: window.API.apiUrl(result.url),
+          w: 600,
+          h: 800,
+          title: file.name.replace(/\.[^/.]+$/, ""),
+          cat: targetCat,
+          dirId: "Uploaded",
+          dirName: "Uploaded",
+          size: result.size
+        });
+      } catch (e) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          state.userImages.push({
+            src: ev.target.result,
+            w: 600,
+            h: 800,
+            title: file.name.replace(/\.[^/.]+$/, ""),
+            cat: targetCat,
+            dirId: "Uploaded",
+            dirName: "Uploaded",
+            size: (file.size / 1024 / 1024).toFixed(1) + " MB"
+          });
+          renderUserImages();
+          requestRebuild();
+        };
+        reader.readAsDataURL(file);
+        continue;
+      }
+    }
+    if (targetDir) {
+      const root = state.directories.map((d) => d.path).filter((p) => targetDir === p || targetDir.startsWith(p + "/")).sort((a, b) => b.length - a.length)[0];
+      if (root) await loadAPIImages(root, true);
+    }
+    renderUserImages();
+    requestRebuild();
+  }
 
   // web/src/main.js
   (() => {
@@ -1958,99 +2117,8 @@
       applyTabMeta();
       saveSettings();
     });
-    document.getElementById("addCategoryBtn").addEventListener("click", () => {
-      const li = document.createElement("li");
-      li.className = "category-add-inline";
-      li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">✓</button>`;
-      categoryList.appendChild(li);
-      const input = li.querySelector(".cat-name-input");
-      const btn = li.querySelector(".cat-confirm");
-      input.focus();
-      function confirmAdd() {
-        const name = input.value.trim();
-        if (!name) {
-          li.remove();
-          return;
-        }
-        const colors = ["#c084fc", "#4ade80", "#f472b6", "#60a5fa", "#fbbf24", "#fb923c", "#38bdf8", "#34d399"];
-        state.categories.push({ name, label: name, color: colors[state.categories.length % colors.length] });
-        renderCategories();
-        renderNavBtns();
-        renderDirTree();
-        renderDirectories();
-        render();
-        saveSettings();
-      }
-      btn.addEventListener("click", confirmAdd);
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          confirmAdd();
-        }
-        if (e.key === "Escape") li.remove();
-      });
-    });
-    let dirBrowserOpen = false;
-    document.getElementById("addDirBtn").addEventListener("click", () => {
-      if (dirBrowserOpen) return;
-      dirBrowserOpen = true;
-      const li = document.createElement("li");
-      li.className = "dir-browser-inline";
-      li.innerHTML = `
-      <div class="dir-browser">
-        <div class="dir-browser-path">
-          <button class="db-up" title="上级">📁↑</button>
-          <span class="db-cwd">/</span>
-        </div>
-        <ul class="db-list"></ul>
-        <div class="db-actions">
-          <button class="db-select">📂 选择此目录</button>
-          <button class="db-cancel">取消</button>
-        </div>
-      </div>
-    `;
-      dirList.appendChild(li);
-      let cwd = window.__LUMIGATHER_FS_ROOT || "/";
-      const upBtn = li.querySelector(".db-up");
-      async function loadDirList(root) {
-        try {
-          const data = await window.API.apiGet(`/directories?root=${encodeURIComponent(root)}`);
-          cwd = data.root;
-          li.querySelector(".db-cwd").textContent = cwd;
-          if (data.clamped) showNotification(t("browseTopReached"), "info");
-          upBtn.disabled = !data.canUp;
-          upBtn.title = data.canUp ? t("dirUp") : t("browseTopReached");
-          const ul = li.querySelector(".db-list");
-          ul.innerHTML = (data.items || []).map((name) => `<li class="db-item" data-name="${escapeHTML(name)}">📁 ${escapeHTML(name)}</li>`).join("");
-          ul.querySelectorAll(".db-item").forEach((item) => {
-            item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + item.dataset.name));
-          });
-        } catch (e) {
-          li.querySelector(".db-list").innerHTML = `<li style="color:var(--muted)">无法读取</li>`;
-        }
-      }
-      upBtn.addEventListener("click", () => {
-        const parts = cwd.split("/").filter(Boolean);
-        parts.pop();
-        loadDirList("/" + parts.join("/"));
-      });
-      li.querySelector(".db-select").addEventListener("click", () => {
-        state.directories.push({ path: cwd, category: "all" });
-        li.remove();
-        dirBrowserOpen = false;
-        renderDirectories();
-        renderNavBtns();
-        renderDirTree();
-        render();
-        saveSettings(true);
-        showNotification(t("settingsSaved"), "success");
-      });
-      li.querySelector(".db-cancel").addEventListener("click", () => {
-        li.remove();
-        dirBrowserOpen = false;
-      });
-      loadDirList(cwd);
-    });
+    document.getElementById("addCategoryBtn").addEventListener("click", () => openAddCategoryInline());
+    document.getElementById("addDirBtn").addEventListener("click", () => openAddDirectoryBrowser());
     uploadBtn.addEventListener("click", () => fileInput.click());
     let dragDepth = 0;
     document.addEventListener("dragenter", (e) => {
@@ -2079,70 +2147,6 @@
       handleFiles(e.dataTransfer.files);
     });
     fileInput.addEventListener("change", () => handleFiles(fileInput.files));
-    async function handleFiles(files) {
-      if (state.activeFilter === "favorites") {
-        showNotification(t("favNoUpload") || "收藏分类不可上传", "error");
-        return;
-      }
-      const isGuest = !state.authedUser;
-      let targetCat, targetDir = "";
-      if (isGuest) {
-        targetCat = "guest";
-      } else {
-        targetCat = state.activeFilter !== "all" && state.activeFilter !== "guest" ? state.activeFilter : state.categories[0]?.name || "";
-        if (!targetCat) {
-          window.alert("请先在设置里创建分类，或先进入某个分类再上传");
-          return;
-        }
-        if (state.activeDir) targetDir = state.activeDir;
-      }
-      for (const file of files) {
-        if (!file.type.startsWith("image/")) continue;
-        const form = new FormData();
-        form.append("image", file);
-        try {
-          const result = await window.API.apiUpload(form, targetDir || void 0);
-          if (result.targetDir) {
-            continue;
-          }
-          state.userImages.push({
-            id: result.id,
-            src: window.API.apiUrl(result.url),
-            w: 600,
-            h: 800,
-            title: file.name.replace(/\.[^/.]+$/, ""),
-            cat: targetCat,
-            dirId: "Uploaded",
-            dirName: "Uploaded",
-            size: result.size
-          });
-        } catch (e) {
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            state.userImages.push({
-              src: ev.target.result,
-              w: 600,
-              h: 800,
-              title: file.name.replace(/\.[^/.]+$/, ""),
-              cat: targetCat,
-              dirId: "Uploaded",
-              dirName: "Uploaded",
-              size: (file.size / 1024 / 1024).toFixed(1) + " MB"
-            });
-            renderUserImages();
-            render();
-          };
-          reader.readAsDataURL(file);
-          continue;
-        }
-      }
-      if (targetDir) {
-        const root = state.directories.map((d) => d.path).filter((p) => targetDir === p || targetDir.startsWith(p + "/")).sort((a, b) => b.length - a.length)[0];
-        if (root) await loadAPIImages(root, true);
-      }
-      renderUserImages();
-      render();
-    }
     let gridDrag = null;
     let gridDragMoved = false;
     document.addEventListener("mousedown", (e) => {

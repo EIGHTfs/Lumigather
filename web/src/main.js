@@ -16,10 +16,11 @@ import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl, ZIP_EXT_RE } fro
 import { arrangeLayer, makeCard } from "./gallery.js";
 import { loadCollapsed, saveCollapsed, applyImageRowWrap } from "./view.js";
 import { refreshAuth, updateAuthUI, openLoginModal, closeLoginModal, doLogin, doLogout } from "./auth.js";
-import { renderSettings, renderCategories, renderDirectories, saveSettings, submitPassword } from "./settings.js";
+import { renderSettings, renderCategories, renderDirectories, saveSettings, submitPassword, openAddCategoryInline, openAddDirectoryBrowser } from "./settings.js";
+import { handleFiles } from "./upload.js";
 import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
-(() => {
+(() => { // dsh-skip-func-length 模块包装（模块体本身），不是可拆分的函数
   /* ─── DOM 引用（集中取自 dom.js；此处解构保持函数体内的短名字） ─── */
   const {
     gallery, breadcrumb, dirTree, lightbox, lbImgCur, lbImgPrev, lbImgNext, lbCarousel,
@@ -122,7 +123,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   /* ─── 画廊编排（派生 / 卡片 / 每行切块）：实现见 gallery.js ─── */
 
 
-  function render() {  // dsh-skip-func-length 既有渲染主流程，拆分易引入显示回归，待独立重构
+  function render() {  // dsh-skip-func-length dsh-skip-complexity 既有渲染主流程，拆分易引入显示回归，待独立重构
     // “增加收藏功能🩷，预设个不可删改的收藏分类，点了收藏的图片都会在里面平铺”
     if (state.activeFilter === "favorites") {
       gallery.innerHTML = "";
@@ -716,95 +717,9 @@ gallery.appendChild(grid);
     saveSettings();
   });
 
-  /* ─── Add Category (inline edit box — “分类的添加改成编辑框输入”) ─── */
-  document.getElementById("addCategoryBtn").addEventListener("click", () => {
-    // 在分类列表下方插入一个内联编辑框
-    const li = document.createElement("li");
-    li.className = "category-add-inline";
-    li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">✓</button>`;
-    categoryList.appendChild(li);
-    const input = li.querySelector(".cat-name-input");
-    const btn = li.querySelector(".cat-confirm");
-    input.focus();
-    function confirmAdd() {
-      const name = input.value.trim();
-      if (!name) { li.remove(); return; }
-      const colors = ["#c084fc","#4ade80","#f472b6","#60a5fa","#fbbf24","#fb923c","#38bdf8","#34d399"];
-      // 分类 id（name）与显示名（label）保持一致（2026-10-15 改）：
-      //   原先 name = slugify(label)，会把「崩坏3」变成 id「bh3」——索引目录按 id 命名
-      //   （cache-index/<id>），于是前端显示「崩坏3」而索引文件夹叫「bh3」，看着对不上。
-      //   目录名由 index-store 的 slugKey() 负责文件系统安全，不需要在这里 slug 化。
-      state.categories.push({ name: name, label: name, color: colors[state.categories.length % colors.length] });
-      renderCategories(); renderNavBtns(); renderDirTree(); renderDirectories(); render();
-      saveSettings();
-    }
-    btn.addEventListener("click", confirmAdd);
-    input.addEventListener("keydown", e => {
-      if (e.key === "Enter") { e.preventDefault(); confirmAdd(); }
-      if (e.key === "Escape") li.remove();
-    });
-  });
-
-  /* ─── Add Directory (本机目录浏览器 — “添加目录改成📂读取本机目录选择，选择之后不需要弹窗口马上指定分类，直接默认指向all”) ─── */
-  let dirBrowserOpen = false;
-  document.getElementById("addDirBtn").addEventListener("click", () => {
-    if (dirBrowserOpen) return;
-    dirBrowserOpen = true;
-    // 在目录列表下方插入目录浏览器
-    const li = document.createElement("li");
-    li.className = "dir-browser-inline";
-    li.innerHTML = `
-      <div class="dir-browser">
-        <div class="dir-browser-path">
-          <button class="db-up" title="上级">📁↑</button>
-          <span class="db-cwd">/</span>
-        </div>
-        <ul class="db-list"></ul>
-        <div class="db-actions">
-          <button class="db-select">📂 选择此目录</button>
-          <button class="db-cancel">取消</button>
-        </div>
-      </div>
-    `;
-    dirList.appendChild(li);
-    let cwd = window.__LUMIGATHER_FS_ROOT || "/";
-    const upBtn = li.querySelector(".db-up");
-    async function loadDirList(root) {
-      try {
-        const data = await window.API.apiGet(`/directories?root=${encodeURIComponent(root)}`);
-        cwd = data.root;
-        li.querySelector(".db-cwd").textContent = cwd;
-        // 请求越界被钳回 → 明确提示。此前是静默回退到原目录，看起来就像「📁↑ 按钮坏了」
-        if (data.clamped) showNotification(t("browseTopReached"), "info");
-        // 到顶（浏览上限 / 文件系统根）时禁用 ↑ 并说明原因
-        upBtn.disabled = !data.canUp;
-        upBtn.title = data.canUp ? t("dirUp") : t("browseTopReached");
-        const ul = li.querySelector(".db-list");
-        ul.innerHTML = (data.items || []).map(name => `<li class="db-item" data-name="${escapeHTML(name)}">📁 ${escapeHTML(name)}</li>`).join("");
-        ul.querySelectorAll(".db-item").forEach(item => {
-          // cwd 为 "/" 时不拼出 "//name"
-          item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + item.dataset.name));
-        });
-      } catch (e) {
-        li.querySelector(".db-list").innerHTML = `<li style="color:var(--muted)">无法读取</li>`;
-      }
-    }
-    upBtn.addEventListener("click", () => {
-      const parts = cwd.split("/").filter(Boolean);
-      parts.pop();
-      loadDirList("/" + parts.join("/"));
-    });
-    li.querySelector(".db-select").addEventListener("click", () => {
-      // “直接默认指向all，作为里面的子文件夹。然后可以再分类”
-      state.directories.push({ path: cwd, category: "all" });
-      li.remove(); dirBrowserOpen = false;
-      renderDirectories(); renderNavBtns(); renderDirTree(); render();
-      saveSettings(true);
-      showNotification(t("settingsSaved"), "success");
-    });
-    li.querySelector(".db-cancel").addEventListener("click", () => { li.remove(); dirBrowserOpen = false; });
-    loadDirList(cwd);
-  });
+  /* ─── 添加分类 / 添加目录（本机目录浏览器）：实现见 settings.js ─── */
+  document.getElementById("addCategoryBtn").addEventListener("click", () => openAddCategoryInline());
+  document.getElementById("addDirBtn").addEventListener("click", () => openAddDirectoryBrowser());
 
   /* ─── 设置保存（防抖自动保存）：实现见 settings.js ─── */
 
@@ -836,74 +751,7 @@ gallery.appendChild(grid);
   });
   fileInput.addEventListener("change", () => handleFiles(fileInput.files));
 
-  async function handleFiles(files) {
-    // 上传权限（“上传功能不能上传到收藏目录；不登录只能上传到预设分类游客”）
-    if (state.activeFilter === "favorites") {
-      showNotification(t("favNoUpload") || "收藏分类不可上传", "error");
-      return;
-    }
-    const isGuest = !state.authedUser;
-    let targetCat, targetDir = "";
-    if (isGuest) {
-      // 游客：只能上传到预设“游客”分类，实际存储项目本地 uploads/（无 targetDir）
-      targetCat = "guest";
-    } else {
-      // 登录后：可以上传到其他目录（若当前在真实目录，则写文件到该目录；否则存本地）
-      // 分类只从配置来（categories 由 /api/lumigather 下发）；拿不到就明确报错终止，不写死任何默认分类
-      targetCat = state.activeFilter !== "all" && state.activeFilter !== "guest" ? state.activeFilter : (state.categories[0]?.name || "");
-      if (!targetCat) {
-        window.alert("请先在设置里创建分类，或先进入某个分类再上传");
-        return;
-      }
-      if (state.activeDir) targetDir = state.activeDir;
-    }
-    for (const file of files) {
-      if (!file.type.startsWith("image/")) continue;
-      const form = new FormData();
-      form.append("image", file);
-      try {
-        const result = await window.API.apiUpload(form, targetDir || undefined);
-        if (result.targetDir) {
-          // 登录上传到真实目录 → 需要重新扫描以显示
-          continue;
-        }
-        // 本地 uploads（游客 或 登录后无 activeDir 时）
-        state.userImages.push({
-          id:    result.id,
-          src:   window.API.apiUrl(result.url),
-          w:     600, h: 800,
-          title: file.name.replace(/\.[^/.]+$/, ""),
-          cat:   targetCat,
-          dirId: "Uploaded",
-          dirName: "Uploaded",
-          size:  result.size,
-        });
-      } catch (e) {
-        const reader = new FileReader();
-        reader.onload = ev => {
-          state.userImages.push({
-            src: ev.target.result, w: 600, h: 800,
-            title: file.name.replace(/\.[^/.]+$/, ""),
-            cat: targetCat, dirId: "Uploaded", dirName: "Uploaded",
-            size: (file.size / 1024 / 1024).toFixed(1) + " MB",
-          });
-          renderUserImages(); render();
-        };
-        reader.readAsDataURL(file);
-        continue;
-      }
-    }
-    // 如果有上传到真实目录，只刷新上传目录所属的根（带 noCache 强制服务端跳过 30s 缓存）
-    if (targetDir) {
-      const root = state.directories
-        .map(d => d.path)
-        .filter(p => targetDir === p || targetDir.startsWith(p + '/'))
-        .sort((a, b) => b.length - a.length)[0];
-      if (root) await loadAPIImages(root, true);
-    }
-    renderUserImages();
-    render();
-  }
+  /* ─── 上传流程：实现见 upload.js ─── */
 
   /* ─── 卡片行预览滑动（“点开滑动确实实现了，但我其实想要的是没点开时那种的滑动”）
        在 dir-grid 上按住横向拖动 → 滚动行；轻点（无位移）→ 正常点开卡片 ─── */

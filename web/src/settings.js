@@ -196,5 +196,92 @@ export async function submitPassword() {
   }
 }
 
+/** 分类「+」：在列表下方插入内联编辑框（Enter 确认 / Esc 取消） */
+export function openAddCategoryInline() {
+  const li = document.createElement("li");
+  li.className = "category-add-inline";
+  li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">✓</button>`;
+  dom.categoryList.appendChild(li);
+  const input = li.querySelector(".cat-name-input");
+  const btn = li.querySelector(".cat-confirm");
+  input.focus();
+  function confirmAdd() {
+    const name = input.value.trim();
+    if (!name) { li.remove(); return; }
+    const colors = ["#c084fc","#4ade80","#f472b6","#60a5fa","#fbbf24","#fb923c","#38bdf8","#34d399"];
+    // 分类 id（name）与显示名（label）保持一致：索引目录按 id 命名（cache-index/<id>），
+    // 若这里做 slug 化，前端显示「崩坏3」而索引目录叫「bh3」就对不上。
+    // 目录名由服务端 index-store 的 slugKey() 负责文件系统安全，不需要在前端 slug 化。
+    state.categories.push({ name: name, label: name, color: colors[state.categories.length % colors.length] });
+    renderCategories(); renderNavBtns(); renderDirTree(); renderDirectories(); requestRebuild();
+    saveSettings();
+  }
+  btn.addEventListener("click", confirmAdd);
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); confirmAdd(); }
+    if (e.key === "Escape") li.remove();
+  });
+}
+
+/** 目录「+」：本机目录浏览器。选定后默认归到 all，之后可在列表里改分类 */
+let dirBrowserOpen = false;
+export function openAddDirectoryBrowser() {
+  if (dirBrowserOpen) return;
+  dirBrowserOpen = true;
+  const li = document.createElement("li");
+  li.className = "dir-browser-inline";
+  li.innerHTML = `
+    <div class="dir-browser">
+      <div class="dir-browser-path">
+        <button class="db-up" title="上级">📁↑</button>
+        <span class="db-cwd">/</span>
+      </div>
+      <ul class="db-list"></ul>
+      <div class="db-actions">
+        <button class="db-select">📂 选择此目录</button>
+        <button class="db-cancel">取消</button>
+      </div>
+    </div>
+  `;
+  dom.dirList.appendChild(li);
+  let cwd = window.__LUMIGATHER_FS_ROOT || "/";
+  const upBtn = li.querySelector(".db-up");
+  async function loadDirList(root) {
+    try {
+      const data = await window.API.apiGet(`/directories?root=${encodeURIComponent(root)}`);
+      cwd = data.root;
+      li.querySelector(".db-cwd").textContent = cwd;
+      // 请求越界被钳回 → 明确提示（静默回退会看起来像「📁↑ 按钮坏了」）
+      if (data.clamped) showNotification(t("browseTopReached"), "info");
+      // 到顶（浏览上限 / 文件系统根）时禁用 ↑ 并说明原因
+      upBtn.disabled = !data.canUp;
+      upBtn.title = data.canUp ? t("dirUp") : t("browseTopReached");
+      const ul = li.querySelector(".db-list");
+      ul.innerHTML = (data.items || []).map(name => `<li class="db-item" data-name="${escapeHTML(name)}">📁 ${escapeHTML(name)}</li>`).join("");
+      ul.querySelectorAll(".db-item").forEach(item => {
+        // cwd 为 "/" 时不拼出 "//name"
+        item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + item.dataset.name));
+      });
+    } catch (e) {
+      li.querySelector(".db-list").innerHTML = `<li style="color:var(--muted)">无法读取</li>`;
+    }
+  }
+  upBtn.addEventListener("click", () => {
+    const parts = cwd.split("/").filter(Boolean);
+    parts.pop();
+    loadDirList("/" + parts.join("/"));
+  });
+  li.querySelector(".db-select").addEventListener("click", () => {
+    // 选定后默认归到 all，作为它的子文件夹，之后可在列表里改分类
+    state.directories.push({ path: cwd, category: "all" });
+    li.remove(); dirBrowserOpen = false;
+    renderDirectories(); renderNavBtns(); renderDirTree(); requestRebuild();
+    saveSettings(true);
+    showNotification(t("settingsSaved"), "success");
+  });
+  li.querySelector(".db-cancel").addEventListener("click", () => { li.remove(); dirBrowserOpen = false; });
+  loadDirList(cwd);
+}
+
 // 自己注册成「设置面板重绘」的实现（auth.js 登录成功后通过 hooks 调用，避免循环 import）
 setRenderSettingsImpl(renderSettings);
