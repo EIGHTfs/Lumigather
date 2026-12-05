@@ -10,7 +10,7 @@
 //   server/framework/  框架（组装生成，勿手改）
 //   server/lib/        本项目工具与领域逻辑（util/config/scan/archive/gif）
 //   server/routes/     本项目业务路由（browse/archive/lumigather/upload/favorites）
-//   server/public/     前端静态页
+//   web/               前端静态页（页面/脚本/样式/语言包），由 publicDir 挂到站点根
 //   tools/             ffmpeg + 7zz（外部二进制，不入库）
 //
 // 鉴权模型（保留原有语义，与框架默认不同）：
@@ -52,7 +52,10 @@ const favorites = require("./routes/favorites");
 // 品牌配置：@brand:key 占位符的取值，四级兜底（环境变量 → 项目根 .env → 清单 brand 段 → 内置默认），恒有值
 const { readBrand } = require("./config/brand");
 
-const PUBLIC = path.join(__dirname, "public");
+// 静态文件根：项目根的 web/，与 server/ 平级（前端独立成目录，便于单独发布/替换）。
+// 必须用绝对路径传入 —— 框架在 core/app.js 里以它做 path.join 前缀并做越界（startsWith）校验，
+// 传相对路径会让静态与鉴权判定都基于进程 cwd（在 server/ 下启动时会整体错位）。
+const PUBLIC = path.join(__dirname, "..", "web");
 const SESSION_HOURS = 72;
 
 // ============================================================
@@ -177,13 +180,10 @@ if (!fs.existsSync(path.join(__dirname, "config.schema.json"))) {
   process.exit(1);
 }
 
-// 样式加载（替代已废弃的运行时拼装）：
-//   以前 public/style.css 只是 9 行 /* @frag:... */ 骨架，由 fragment-assembler 把
-//   public/fragments/styles/ 的片段拼成一份大 CSS。拼装机制已废弃（模板仓库不再是真源），
-//   现在浏览器直接各自请求 public/styles/ 下的 9 个 CSS，顺序由 config/styles-manifest.js
-//   这个数组决定，服务端只做「按清单生成 <link>」（见 config/styles-factory.js）。
-//   教训（2026-09-28）：骨架拆片段后某个片段没接进组装器，CSS 会整份丢失 ——
-//   所以注入完必须确认 9 条 <link> 全在且都能 200。
+// 样式加载：浏览器各自请求 web/styles/ 下的 9 个 CSS，顺序由 config/styles-manifest.js
+// 决定，服务端只负责在返回 HTML 前按清单生成 <link>（见 config/styles-factory.js）。
+// 约束：注入发生在 <head>（首帧即有样式，不出现 FOUC），且 9 条 <link> 必须各自可 200 ——
+// 少一条不会报错，只会让页面悄悄缺块样式，靠注入后的链接计数 + 实测兜住。
 const styleManifest = require("./config/styles-manifest");
 const { createHtmlTransform } = require("./config/styles-factory");
 
@@ -191,8 +191,8 @@ createServer({
   config,
   auth: fwAuth,
   publicDir: PUBLIC,
-  // 片段组装整体停用：index.html 里已无 @frag（拼装只服务旧的 style.css 骨架），
-  // 品牌替换与资源版本化改由 styles-factory 的 transformHtml 承担（见上方注释）。
+  // 页面里没有片段指令，故不启用片段组装器；品牌替换（@brand）与本地资源版本化（?v=）
+  // 由 styles-factory 的 transformHtml 统一承担，避免两套 HTML 改写逻辑并存。
   fragments: null,
   transformHtml: createHtmlTransform({
     publicDir: PUBLIC,
