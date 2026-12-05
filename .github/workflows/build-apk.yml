@@ -1,11 +1,10 @@
 name: Build APK
 
-# 说明：本 workflow 只做「构建 + 单测 + 上传 artifact」，**不创建 Release**。
-# 自动发 Release 是后续单独一步（要等这条构建链稳定后再开）。
+# 说明：本 workflow 做「构建 + 单测 + 上传 artifact」，并在**打 tag 时发 GitHub Release**。
 #
-# 两个触发点：
-#   workflow_dispatch —— 手动跑（先在 Actions 页面点一次验证）
-#   push tags 0.0.*   —— 打版本 tag 时自动构建
+# 两个触发点，产出物相同但语义不同：
+#   workflow_dispatch —— 手动跑，只验证构建链，**不发 Release**
+#   push tags 0.0.*   —— 打版本 tag，构建成功后自动发 Release（资产名固定 app-release.apk）
 on:
   workflow_dispatch:
   push:
@@ -16,6 +15,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # 发 Release 需要写权限；默认 GITHUB_TOKEN 只有读，不声明会 403。
+    # 只授 contents: write —— 够发 Release，不涉及其它资源。
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -107,6 +110,48 @@ jobs:
           name: app-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
+
+      # 发 Release：只在「打 tag」时执行，手动触发（workflow_dispatch）不发。
+      #
+      # 为什么要区分：workflow_dispatch 是验证构建链用的，不应该产生正式发布记录；
+      # tag 才代表"这是一次发版"。两者的产出物相同，但语义完全不同。
+      #
+      # 资产名必须是 app-release.apk —— 客户端自动更新按这个名字找包
+      #（`server/lib/auto-update.js` 与 APK 内的更新检查都依赖它），改名会让老版本升不上来。
+      #
+      # sha256 写进 release body：客户端更新流程会核对下载包的摘要。
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          SHA256=$(sha256sum "$APK" | cut -d' ' -f1)
+          SIZE=$(stat -c%s "$APK")
+          echo "APK sha256=$SHA256 size=$SIZE"
+
+          cat > /tmp/release-notes.md <<EOF
+          ## 安装
+          1. 下载下方 \`app-release.apk\`
+          2. 允许「安装未知来源应用」后安装（Android 7.0 及以上）
+          3. 首次打开填入服务端地址，点「测试连接」确认后保存
+
+          ## 包信息
+          | 项 | 值 |
+          |---|---|
+          | 版本 | \`${GITHUB_REF_NAME}\` |
+          | 大小 | ${SIZE} 字节 |
+          | sha256 | \`${SHA256}\` |
+
+          > 本包由 GitHub Actions 从 tag \`${GITHUB_REF_NAME}\` 构建，与本地构建同签名
+          >（keystore 由仓库 Secrets 还原），可直接覆盖安装。
+          EOF
+
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file /tmp/release-notes.md \
+            "${APK}#app-release.apk"
 
       - name: Upload test reports on failure
         if: failure()
