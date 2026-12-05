@@ -8,7 +8,7 @@ const fsp = fs.promises;
 const path = require("path");
 const urlMod = require("url");
 
-const { sendJson } = require("../http/http-utils.js");
+const { sendJson } = require("./http-utils.js");
 const { createFragmentAssembler } = require("../assemble/fragment-assembler.js");
 
 const DEFAULT_PORT = 3000;
