@@ -2,7 +2,26 @@
  *
  * GIF 合成判定在服务端：前端只读接口返回的 gifUrl（null = 不合成），不做任何帧/规则判定。
  */
+import { state } from "./state.js";
+import { dom } from "./dom.js";
+import { escapeHTML, fmtTime, fmtSize } from "./util.js";
+import { showNotification } from "./toast.js";
+import { t, loadLang } from "./i18n.js";
+import { applyBrandText, applyTabMeta } from "./brand.js";
+import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
+
 (() => {
+  /* ─── DOM 引用（集中取自 dom.js；此处解构保持函数体内的短名字） ─── */
+  const {
+    gallery, breadcrumb, dirTree, lightbox, lbImgCur, lbImgPrev, lbImgNext, lbCarousel,
+    lbInfo, empty, collapseBtn, app, searchInput, langBtn,
+    settingsPanel, settingsBtn, settingsLogoutBtn,
+    galleryTitleInput, faviconInput, categoryList, dirList, imageList,
+    loginBtn, loginModal, loginClose, loginPassword, loginError, loginSubmit,
+    pwOldEl, pwNewEl, pwConfirmEl, pwSubmitBtn, pwErrorEl, pwOkEl,
+    uploadBtn, fileInput,
+  } = dom;
+
   /* ─── State ─── */
   let activeFilter  = "all";    // selected category name, or "all"
   let activeDir     = null;     // 当前配置根目录 path
@@ -18,9 +37,6 @@
   let favoriteImages = [];       // 收藏图片列表 [{src, name, title, cat, ...}]
   let favoriteSrcs = new Set();  // 收藏 src 集合（快速查找）
   let authedUser = false;        // 是否登录（登录后才能点收藏）
-  let galleryTitle  = "";   // 设置页的标题（/api/lumigather → data.title）；空 = 没设过，回退品牌链
-  let favicon       = "";   // 由设置页决定：emoji 或图片 URL
-  let brand         = {};   // 品牌默认值（/api/lumigather → data.brand）：只做兜底，绝不覆盖设置页的值
   let loading       = false;
 
   let categories = [];          // [{ name, label, color }]
@@ -58,166 +74,6 @@
     } catch (_) {}
   }
 
-  /* ─── 国际化：语言 JSON 驱动 ─── */
-  const LANGS = ['zh-CN', 'en'];
-  let lang = localStorage.getItem('galleryLang') || 'zh-CN';
-  if (!LANGS.includes(lang)) lang = 'zh-CN';
-  let i18n = {};   // 当前语言字典
-
-  async function loadLang(l) {
-    lang = l;
-    localStorage.setItem('galleryLang', lang);
-    try {
-      const res = await fetch(`./locales/${lang}.json?t=${Date.now()}`);
-      i18n = await res.json();
-    } catch (e) {
-      console.warn('lang load failed:', e);
-      i18n = {};
-    }
-    document.documentElement.lang = lang;
-    applyI18nStatic();
-    const lb = document.getElementById("langBtn");
-    if (lb) { lb.textContent = lang === "en" ? "EN" : "中"; lb.title = t("langSwitch"); }
-    renderNavBtns();
-    renderDirTree();
-    render();
-    renderSettings();
-  }
-
-  // 读取当前语言文本，支持 {n} 占位符
-  function t(key, vars) {
-    let s = i18n[key] != null ? i18n[key] : key;
-    if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
-    return s;
-  }
-
-  // 一次性填充 index.html 的 data-i18n 静态文本
-  function applyI18nStatic() {
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-      const key = el.dataset.i18n;
-      if (i18n[key] != null) el.textContent = i18n[key];
-    });
-    document.querySelectorAll('[data-i18n-ph]').forEach(el => {
-      const key = el.dataset.i18nPh;
-      if (i18n[key] != null) el.placeholder = i18n[key];
-    });
-    document.querySelectorAll('[data-i18n-title]').forEach(el => {
-      const key = el.dataset.i18nTitle;
-      if (i18n[key] != null) el.title = i18n[key];
-    });
-  }
-
-  /* ─── DOM refs ─── */
-  const gallery        = document.getElementById("gallery");
-  const breadcrumb     = document.getElementById("breadcrumb");
-  const dirTree        = document.getElementById("dirTree");
-  const lightbox       = document.getElementById("lightbox");
-  const lbImgCur       = document.getElementById("lbImgCur");
-  const lbImgPrev      = document.getElementById("lbImgPrev");
-  const lbImgNext      = document.getElementById("lbImgNext");
-  const lbCarousel     = document.getElementById("lbCarousel");
-  const lbInfo         = document.getElementById("lbInfo");
-  const empty          = document.getElementById("empty");
-  const collapseBtn    = document.getElementById("sidebarToggle");
-  const app            = document.querySelector(".app");
-  const searchInput    = document.getElementById("search");
-  const settingsPanel  = document.getElementById("settingsPanel");
-  const settingsBtn    = document.getElementById("settingsBtn");
-  const loginBtn       = document.getElementById("loginBtn");
-  const loginModal     = document.getElementById("loginModal");
-  const loginClose     = document.getElementById("loginClose");
-  const loginPassword  = document.getElementById("loginPassword");
-  const loginError     = document.getElementById("loginError");
-  const loginSubmit    = document.getElementById("loginSubmit");
-  const galleryTitleInput = document.getElementById("galleryTitleInput");
-  const faviconInput      = document.getElementById("faviconInput");
-  const categoryList   = document.getElementById("categoryList");
-  const dirList        = document.getElementById("dirList");
-  const imageList      = document.getElementById("imageList");
-  const uploadBtn      = document.getElementById("uploadBtn");
-  const fileInput      = document.getElementById("fileInput");
-
-  /* ─── Toast / Notification ─── */
-  let toastTimer = null;
-  function showNotification(msg, type = "info") {
-    let toast = document.getElementById("toast");
-    if (!toast) {
-      toast = document.createElement("div");
-      toast.id = "toast";
-      document.body.appendChild(toast);
-    }
-    toast.textContent = msg;
-    toast.className = "toast show " + type;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
-  }
-
-  /* ─── Slug helper ─── */
-  function slugify(text) {
-    return text.toLowerCase().trim()
-      .replace(/[^\w\u4e00-\u9fa5]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "cat-" + Date.now().toString(36);
-  }
-
-  /* ─── 标签页标题 + 图标（设置页 > 品牌链：设置页非空优先，品牌只兜底） ─── */
-  // 图片来源判定：<link rel="icon"> 只吃图片/URL；Emoji 塞进 href 会坏图，Emoji 只留给顶部栏
-  function isImageRef(value) {
-    const v = String(value || "").trim();
-    if (!v) return false;
-    if (/^(?:https?:|data:|\/|\.\/|\.\.\/)/i.test(v)) return true;
-    return /\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)(?:[?#]|$)/i.test(v);
-  }
-  // 生效标题：设置页的值非空 → 用它；否则品牌链（env/.env → 清单 brand 段 → 内置默认）；
-  // 两边都空则返回空串，调用方保持页面原有标题，不写死任何默认标题
-  function effectiveTitle() {
-    return String(galleryTitle || "").trim() || String(brand.title || "").trim();
-  }
-  // 顶部栏文字：设置页优先，其次品牌 displayTitle → 品牌 title
-  function applyBrandText() {
-    const text = String(galleryTitle || "").trim()
-      || String(brand.displayTitle || "").trim()
-      || String(brand.title || "").trim();
-    if (!text) return;
-    const el = document.querySelector(".logo-text");
-    if (el) el.textContent = text;
-  }
-  // “标签页图标也替换顶部栏的◆这个图标”——favicon 同时更新浏览器标签和顶部栏 logo
-  function applyTabMeta() {
-    const title = effectiveTitle();
-    if (title) document.title = title;
-    // 设置页的值非空且是图片/URL → 用它；否则用品牌图标（BRAND_ICON，约定为图片文件名）
-    const brandIcon = String(brand.icon || "").trim();
-    let href = isImageRef(brandIcon) ? brandIcon : "./favicon.svg";
-    let logoContent = "◆"; // 默认
-    const fav = String(favicon || "").trim();
-    if (fav) {
-      if (isImageRef(fav)) {
-        href = fav;
-        logoContent = ""; // 图片 URL，用 <img> 显示
-      } else {
-        logoContent = fav; // Emoji/单字符：只做顶部栏图标，不写进 <link rel="icon">
-      }
-    }
-    // 浏览器标签页图标：只拿图片/URL 写 href，Emoji 一律不写（否则标签页坏图）
-    if (isImageRef(href)) {
-      let icon = document.querySelector('link[rel="icon"]');
-      if (!icon) { icon = document.createElement("link"); icon.rel = "icon"; document.head.appendChild(icon); }
-      icon.href = href;
-    }
-    // 顶部栏 logo 图标（“替换顶部栏的◆”）
-    const logoIcon = document.getElementById("logoIcon");
-    if (logoIcon) {
-      if (logoContent && !logoContent.startsWith("http")) {
-        logoIcon.textContent = logoContent;
-        logoIcon.innerHTML = ""; // 清除可能有的 img
-        logoIcon.textContent = logoContent;
-      } else if (logoContent === "" && fav) {
-        logoIcon.textContent = "";
-        logoIcon.innerHTML = `<img src="${escapeHTML(fav)}" alt="" style="width:1.2em;height:1.2em;vertical-align:middle"/>`;
-      }
-    }
-  }
-
   /* ─── 登录：游客可浏览，登录后才能修改设置 ─── */
   let authed = false;       // 当前会话已登录
   let passwordSet = false;  // 服务端是否设置了访问密码
@@ -232,14 +88,6 @@
     }
     updateAuthUI();
   }
-
-  // 设置面板内「设置/修改密码」相关元素（提前取引用，updateAuthUI 会用到）
-  const pwOldEl = document.getElementById("pwOld");
-  const pwNewEl = document.getElementById("pwNew");
-  const pwConfirmEl = document.getElementById("pwConfirm");
-  const pwSubmitBtn = document.getElementById("pwSubmit");
-  const pwErrorEl = document.getElementById("pwError");
-  const pwOkEl = document.getElementById("pwOk");
 
   // 已设密码 → 显示旧密码框、按钮文案改「修改密码」；未设 → 首次设置
   function syncPasswordUI() {
@@ -315,9 +163,9 @@
     await refreshAuth();
     try {
       const data = await window.API.apiGet("/lumigather");
-      galleryTitle = data.title || "";   // 设置页的值；空 = 没设过（回退品牌链），不写死默认标题
-      favicon      = data.favicon || "";
-      brand        = data.brand || {};   // 品牌默认值（env/.env → 清单 brand 段 → 内置默认）
+      state.galleryTitle = data.title || "";   // 设置页的值；空 = 没设过（回退品牌链），不写死默认标题
+      state.favicon      = data.favicon || "";
+      state.brand        = data.brand || {};   // 品牌默认值（env/.env → 清单 brand 段 → 内置默认）
       categories   = Array.isArray(data.categories) ? data.categories : [];
       directories  = Array.isArray(data.directories) ? data.directories : [];
       window.__LUMIGATHER_FS_ROOT = data.fsRoot || "/";
@@ -353,10 +201,10 @@
       // 用完即清：地址栏不保留 ?dir=（交互约定：直达链接只用于本次跳转，不留在可分享的 URL 里）
       try { history.replaceState(null, "", location.pathname); } catch (_) {}
     }
-    await loadLang(lang);
+    await loadLang(state.lang);
     applyBrandText();   // 顶部栏文字：设置页 → 品牌 displayTitle → 品牌 title
-    galleryTitleInput.value = galleryTitle;
-    faviconInput.value = favicon;
+    galleryTitleInput.value = state.galleryTitle;
+    faviconInput.value = state.favicon;
     applyTabMeta();
     renderNavBtns();
     renderDirTree();
@@ -818,28 +666,6 @@
       if (expanded && hasKids) html += renderTreeChildren(child, activePath, depth + 1, rootPath);
     });
     return html;
-  }
-
-  function escapeHTML(str) {
-    return String(str ?? "").replace(/[&<>"']/g, m => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    }[m]));
-  }
-
-  // 时间戳 → 短日期 2024-01-05
-  function fmtTime(ts) {
-    if (!ts) return "";
-    const d = new Date(ts);
-    const p = n => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-  }
-
-  // 字节 → 可读大小
-  function fmtSize(bytes) {
-    if (bytes == null) return "";
-    if (bytes < 1024) return bytes + " B";
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
   }
 
   // ─── 路径保存/还原（刷新回到上次文件夹）───
@@ -1712,9 +1538,8 @@
   searchInput.addEventListener("input", e => { searchQuery = e.target.value; render(); });
 
   // ─── 语言切换 ───
-  const langBtn = document.getElementById("langBtn");
   langBtn.addEventListener("click", () => {
-    const next = lang === "en" ? "zh-CN" : "en";
+    const next = state.lang === "en" ? "zh-CN" : "en";
     loadLang(next);
   });
 
@@ -1833,7 +1658,6 @@
   // “展开折叠都是点设置按钮，单独搞个关闭按钮”→ 已删 ✕ 关闭按钮，⚙ 即可展开/折叠
   loginBtn.addEventListener("click", () => { if (!authed) openLoginModal(); });
   // 设置面板内 logout 按钮
-  const settingsLogoutBtn = document.getElementById("settingsLogout");
   if (settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", () => doLogout());
 
   // 设置面板内「设置/修改密码」：首次进入无需旧密码，已设密码则须验旧密码
@@ -1880,22 +1704,22 @@
   loginPassword.addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
 
   galleryTitleInput.addEventListener("input", e => {
-    galleryTitle = e.target.value;   // 清空 = 没设过 → 回退品牌链，不再写死 "Gallery"
+    state.galleryTitle = e.target.value;   // 清空 = 没设过 → 回退品牌链，不再写死 "Gallery"
     applyBrandText();
     applyTabMeta();
     saveSettings();
   });
   faviconInput.addEventListener("input", e => {
-    favicon = e.target.value || "";
+    state.favicon = e.target.value || "";
     applyTabMeta();
     saveSettings();
   });
 
   function renderSettings() {
-    galleryTitleInput.value = galleryTitle;
+    galleryTitleInput.value = state.galleryTitle;
     // 输入框空着时用品牌标题做占位提示：空 = 跟随品牌（env/.env/清单/默认）
-    galleryTitleInput.placeholder = String(brand.title || "").trim() || "My Gallery";
-    faviconInput.value = favicon;
+    galleryTitleInput.placeholder = String(state.brand.title || "").trim() || "My Gallery";
+    faviconInput.value = state.favicon;
     renderCategories();
     renderDirectories();
     renderUserImages();
@@ -2113,7 +1937,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       try {
-        await window.API.apiPost("/lumigather", { title: galleryTitle, categories, directories });
+        await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories, directories });
         showNotification(t("settingsSaved"), "success");
         if (reload) await loadAPIImages();
       } catch (e) {
@@ -2246,6 +2070,17 @@
   document.addEventListener("click", e => {
     if (gridDragMoved) { e.stopPropagation(); e.preventDefault(); gridDragMoved = false; }
   }, true);
+
+  /* ─── 渲染入口注册（其他模块通过 hooks.js 调用，避免循环 import） ─── */
+  // 语言字典换掉后，依赖语言的界面要整体刷新一遍（顺序：导航按钮 → 目录树 → 画廊 → 设置面板）
+  function refreshLangUi() {
+    renderNavBtns();
+    renderDirTree();
+    render();
+    renderSettings();
+  }
+  setRebuildImpl(render);
+  setLangUiRefreshImpl(refreshLangUi);
 
   /* ─── Init ─── */
   init();

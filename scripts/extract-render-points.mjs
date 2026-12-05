@@ -31,10 +31,13 @@ const PATTERNS = [
   { kind: "lightbox-update", re: /updateLightbox\s*\(/, note: "更新 lightbox（不重建画廊）" },
 ];
 
-/** 待扫描的前端源码（按存在性取第一个）。web/app.js 是构建产物，行号与函数上下文会漂，
- *  渲染点基线必须对着源码建，所以这里指向 web/src/main.js。 */
+/** 待扫描的前端源码。
+ *  前端源码由 web/src/ 下多个模块组成，渲染点可能落在任何一个模块里 ——
+ *  只扫单个文件会让搬进模块的渲染点从基线上**静默消失**（等于失去回归覆盖）。
+ *  因此优先扫描整个源码目录；目录不存在时（下游模板树仍是单文件形态）回落到单文件候选。
+ *  web/app.js 是构建产物，行号与函数上下文会漂，基线必须对着源码建。 */
+const SOURCE_DIR = "web/src";
 const CANDIDATES = [
-  "web/src/main.js",
   "templates/_lumigather/js/app.js",
   "js/app.js",
 ];
@@ -62,32 +65,42 @@ function enclosingFunction(lines, idx) {
   return "top-level";
 }
 
-/** 提取渲染点（返回按 kind/func/line 排序的数组，保证结果稳定可 diff） */
-export function extractRenderPoints(root) {
-  let file = null;
+/** 收集待扫描的源码文件：优先整个 web/src/ 目录，目录不存在时回落单文件候选 */
+function collectSourceFiles(root) {
+  const srcDir = path.join(root, SOURCE_DIR);
+  if (fs.existsSync(srcDir)) {
+    const names = fs.readdirSync(srcDir).filter(n => n.endsWith(".js")).sort();
+    if (names.length) return names.map(n => path.join(srcDir, n));
+  }
   for (const rel of CANDIDATES) {
     const p = path.join(root, rel);
-    if (fs.existsSync(p)) { file = p; break; }
+    if (fs.existsSync(p)) return [p];
   }
-  if (!file) throw new Error(`未找到前端产物，试过：${CANDIDATES.join(" / ")}`);
-  const rel = path.relative(root, file).split(path.sep).join("/");
-  const lines = fs.readFileSync(file, "utf8").split("\n");
+  throw new Error(`未找到前端源码，试过：${SOURCE_DIR}/ 与 ${CANDIDATES.join(" / ")}`);
+}
+
+/** 提取渲染点（返回按 kind/func/text 排序的数组，保证结果稳定可 diff） */
+export function extractRenderPoints(root) {
+  const files = collectSourceFiles(root);
   const points = [];
-  lines.forEach((line, i) => {
-    if (/^\s*(?:(\/\/)|(\*))/.test(line)) return;          // 跳过注释行
-    for (const pat of PATTERNS) {
-      if (pat.re.test(line)) {
-        points.push({
-          kind: pat.kind,
-          func: enclosingFunction(lines, i),
-          line: i + 1,
-          text: line.trim(),
-        });
-        break;                                              // 一行只记一次
+  for (const file of files) {
+    const lines = fs.readFileSync(file, "utf8").split("\n");
+    lines.forEach((line, i) => {
+      if (/^\s*(?:(\/\/)|(\*))/.test(line)) return;          // 跳过注释行
+      for (const pat of PATTERNS) {
+        if (pat.re.test(line)) {
+          points.push({
+            kind: pat.kind,
+            func: enclosingFunction(lines, i),
+            line: i + 1,
+            text: line.trim(),
+          });
+          break;                                              // 一行只记一次
+        }
       }
-    }
-  });
-  points.sort((a, b) => (a.kind + a.func + a.line).localeCompare(b.kind + b.func + b.line));
+    });
+  }
+  points.sort((a, b) => (a.kind + a.func + a.text + a.line).localeCompare(b.kind + b.func + b.text + b.line));
   // 注意：file 用**路径无关**的标签、且不记录具体扫描路径，保证「模板树」与「下游项目树」
   // 生成的基线逐字节一致（这样基线可以被 assemble 映射 + parity 校验）
   return { file: "app.js", count: points.length, points };

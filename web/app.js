@@ -1,7 +1,247 @@
 /* 本文件由 scripts/build-web.mjs 从 web/src/ 生成，请勿手改。 */
 (() => {
+  // web/src/state.js
+  var SUPPORTED_LANGS = ["zh-CN", "en"];
+  var storedLang = localStorage.getItem("galleryLang");
+  var state = {
+    /* ── 语言 ── */
+    lang: SUPPORTED_LANGS.includes(storedLang) ? storedLang : "zh-CN",
+    i18n: {},
+    // 当前语言字典（loadLang 填入）
+    /* ── 品牌与标题（设置页 > 品牌链；品牌只做兜底） ── */
+    galleryTitle: "",
+    // 设置页的标题（/api/lumigather → data.title）；空 = 没设过，回退品牌链
+    favicon: "",
+    // 由设置页决定：emoji 或图片 URL
+    brand: {}
+    // 品牌默认值（/api/lumigather → data.brand）：只兜底，绝不覆盖设置页的值
+  };
+
+  // web/src/dom.js
+  var dom = {
+    gallery: document.getElementById("gallery"),
+    breadcrumb: document.getElementById("breadcrumb"),
+    dirTree: document.getElementById("dirTree"),
+    lightbox: document.getElementById("lightbox"),
+    lbImgCur: document.getElementById("lbImgCur"),
+    lbImgPrev: document.getElementById("lbImgPrev"),
+    lbImgNext: document.getElementById("lbImgNext"),
+    lbCarousel: document.getElementById("lbCarousel"),
+    lbInfo: document.getElementById("lbInfo"),
+    empty: document.getElementById("empty"),
+    collapseBtn: document.getElementById("sidebarToggle"),
+    app: document.querySelector(".app"),
+    searchInput: document.getElementById("search"),
+    langBtn: document.getElementById("langBtn"),
+    settingsPanel: document.getElementById("settingsPanel"),
+    settingsBtn: document.getElementById("settingsBtn"),
+    settingsLogoutBtn: document.getElementById("settingsLogout"),
+    galleryTitleInput: document.getElementById("galleryTitleInput"),
+    faviconInput: document.getElementById("faviconInput"),
+    categoryList: document.getElementById("categoryList"),
+    dirList: document.getElementById("dirList"),
+    imageList: document.getElementById("imageList"),
+    loginBtn: document.getElementById("loginBtn"),
+    loginModal: document.getElementById("loginModal"),
+    loginClose: document.getElementById("loginClose"),
+    loginPassword: document.getElementById("loginPassword"),
+    loginError: document.getElementById("loginError"),
+    loginSubmit: document.getElementById("loginSubmit"),
+    pwOldEl: document.getElementById("pwOld"),
+    pwNewEl: document.getElementById("pwNew"),
+    pwConfirmEl: document.getElementById("pwConfirm"),
+    pwSubmitBtn: document.getElementById("pwSubmit"),
+    pwErrorEl: document.getElementById("pwError"),
+    pwOkEl: document.getElementById("pwOk"),
+    uploadBtn: document.getElementById("uploadBtn"),
+    fileInput: document.getElementById("fileInput")
+  };
+
+  // web/src/util.js
+  function escapeHTML(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[m]);
+  }
+  function fmtTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function fmtSize(bytes) {
+    if (bytes == null) return "";
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+  function isImageRef(value) {
+    const v = String(value || "").trim();
+    if (!v) return false;
+    if (/^(?:https?:|data:|\/|\.\/|\.\.\/)/i.test(v)) return true;
+    return /\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)(?:[?#]|$)/i.test(v);
+  }
+
+  // web/src/toast.js
+  var toastTimer = null;
+  function showNotification(msg, type = "info") {
+    let toast = document.getElementById("toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "toast";
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.className = "toast show " + type;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+
+  // web/src/hooks.js
+  var rebuildImpl = () => {
+  };
+  var langUiRefreshImpl = () => {
+  };
+  function setRebuildImpl(fn) {
+    rebuildImpl = fn;
+  }
+  function setLangUiRefreshImpl(fn) {
+    langUiRefreshImpl = fn;
+  }
+  function refreshLangDependentUi() {
+    langUiRefreshImpl();
+  }
+
+  // web/src/i18n.js
+  async function loadLang(l) {
+    state.lang = l;
+    localStorage.setItem("galleryLang", state.lang);
+    try {
+      const res = await fetch(`./locales/${state.lang}.json?t=${Date.now()}`);
+      state.i18n = await res.json();
+    } catch (e) {
+      console.warn("lang load failed:", e);
+      state.i18n = {};
+    }
+    document.documentElement.lang = state.lang;
+    applyI18nStatic();
+    if (dom.langBtn) {
+      dom.langBtn.textContent = state.lang === "en" ? "EN" : "中";
+      dom.langBtn.title = t("langSwitch");
+    }
+    refreshLangDependentUi();
+  }
+  function t(key, vars) {
+    let s = state.i18n[key] != null ? state.i18n[key] : key;
+    if (vars) for (const k in vars) s = s.split("{" + k + "}").join(vars[k]);
+    return s;
+  }
+  function applyI18nStatic() {
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.dataset.i18n;
+      if (state.i18n[key] != null) el.textContent = state.i18n[key];
+    });
+    document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
+      const key = el.dataset.i18nPh;
+      if (state.i18n[key] != null) el.placeholder = state.i18n[key];
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      const key = el.dataset.i18nTitle;
+      if (state.i18n[key] != null) el.title = state.i18n[key];
+    });
+  }
+
+  // web/src/brand.js
+  function effectiveTitle() {
+    return String(state.galleryTitle || "").trim() || String(state.brand.title || "").trim();
+  }
+  function applyBrandText() {
+    const text = String(state.galleryTitle || "").trim() || String(state.brand.displayTitle || "").trim() || String(state.brand.title || "").trim();
+    if (!text) return;
+    const el = document.querySelector(".logo-text");
+    if (el) el.textContent = text;
+  }
+  function applyTabMeta() {
+    const title = effectiveTitle();
+    if (title) document.title = title;
+    const brandIcon = String(state.brand.icon || "").trim();
+    let href = isImageRef(brandIcon) ? brandIcon : "./favicon.svg";
+    let logoContent = "◆";
+    const fav = String(state.favicon || "").trim();
+    if (fav) {
+      if (isImageRef(fav)) {
+        href = fav;
+        logoContent = "";
+      } else {
+        logoContent = fav;
+      }
+    }
+    if (isImageRef(href)) {
+      let icon = document.querySelector('link[rel="icon"]');
+      if (!icon) {
+        icon = document.createElement("link");
+        icon.rel = "icon";
+        document.head.appendChild(icon);
+      }
+      icon.href = href;
+    }
+    const logoIcon = document.getElementById("logoIcon");
+    if (logoIcon) {
+      if (logoContent && !logoContent.startsWith("http")) {
+        logoIcon.textContent = logoContent;
+        logoIcon.innerHTML = "";
+        logoIcon.textContent = logoContent;
+      } else if (logoContent === "" && fav) {
+        logoIcon.textContent = "";
+        logoIcon.innerHTML = `<img src="${escapeHTML(fav)}" alt="" style="width:1.2em;height:1.2em;vertical-align:middle"/>`;
+      }
+    }
+  }
+
   // web/src/main.js
   (() => {
+    const {
+      gallery,
+      breadcrumb,
+      dirTree,
+      lightbox,
+      lbImgCur,
+      lbImgPrev,
+      lbImgNext,
+      lbCarousel,
+      lbInfo,
+      empty,
+      collapseBtn,
+      app,
+      searchInput,
+      langBtn,
+      settingsPanel,
+      settingsBtn,
+      settingsLogoutBtn,
+      galleryTitleInput,
+      faviconInput,
+      categoryList,
+      dirList,
+      imageList,
+      loginBtn,
+      loginModal,
+      loginClose,
+      loginPassword,
+      loginError,
+      loginSubmit,
+      pwOldEl,
+      pwNewEl,
+      pwConfirmEl,
+      pwSubmitBtn,
+      pwErrorEl,
+      pwOkEl,
+      uploadBtn,
+      fileInput
+    } = dom;
     let activeFilter = "all";
     let activeDir = null;
     let currentPath = "";
@@ -14,9 +254,6 @@
     let favoriteImages = [];
     let favoriteSrcs = /* @__PURE__ */ new Set();
     let authedUser = false;
-    let galleryTitle = "";
-    let favicon = "";
-    let brand = {};
     let loading = false;
     let categories = [];
     let directories = [];
@@ -50,146 +287,6 @@
       } catch (_) {
       }
     }
-    const LANGS = ["zh-CN", "en"];
-    let lang = localStorage.getItem("galleryLang") || "zh-CN";
-    if (!LANGS.includes(lang)) lang = "zh-CN";
-    let i18n = {};
-    async function loadLang(l) {
-      lang = l;
-      localStorage.setItem("galleryLang", lang);
-      try {
-        const res = await fetch(`./locales/${lang}.json?t=${Date.now()}`);
-        i18n = await res.json();
-      } catch (e) {
-        console.warn("lang load failed:", e);
-        i18n = {};
-      }
-      document.documentElement.lang = lang;
-      applyI18nStatic();
-      const lb = document.getElementById("langBtn");
-      if (lb) {
-        lb.textContent = lang === "en" ? "EN" : "中";
-        lb.title = t("langSwitch");
-      }
-      renderNavBtns();
-      renderDirTree();
-      render();
-      renderSettings();
-    }
-    function t(key, vars) {
-      let s = i18n[key] != null ? i18n[key] : key;
-      if (vars) for (const k in vars) s = s.split("{" + k + "}").join(vars[k]);
-      return s;
-    }
-    function applyI18nStatic() {
-      document.querySelectorAll("[data-i18n]").forEach((el) => {
-        const key = el.dataset.i18n;
-        if (i18n[key] != null) el.textContent = i18n[key];
-      });
-      document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
-        const key = el.dataset.i18nPh;
-        if (i18n[key] != null) el.placeholder = i18n[key];
-      });
-      document.querySelectorAll("[data-i18n-title]").forEach((el) => {
-        const key = el.dataset.i18nTitle;
-        if (i18n[key] != null) el.title = i18n[key];
-      });
-    }
-    const gallery = document.getElementById("gallery");
-    const breadcrumb = document.getElementById("breadcrumb");
-    const dirTree = document.getElementById("dirTree");
-    const lightbox = document.getElementById("lightbox");
-    const lbImgCur = document.getElementById("lbImgCur");
-    const lbImgPrev = document.getElementById("lbImgPrev");
-    const lbImgNext = document.getElementById("lbImgNext");
-    const lbCarousel = document.getElementById("lbCarousel");
-    const lbInfo = document.getElementById("lbInfo");
-    const empty = document.getElementById("empty");
-    const collapseBtn = document.getElementById("sidebarToggle");
-    const app = document.querySelector(".app");
-    const searchInput = document.getElementById("search");
-    const settingsPanel = document.getElementById("settingsPanel");
-    const settingsBtn = document.getElementById("settingsBtn");
-    const loginBtn = document.getElementById("loginBtn");
-    const loginModal = document.getElementById("loginModal");
-    const loginClose = document.getElementById("loginClose");
-    const loginPassword = document.getElementById("loginPassword");
-    const loginError = document.getElementById("loginError");
-    const loginSubmit = document.getElementById("loginSubmit");
-    const galleryTitleInput = document.getElementById("galleryTitleInput");
-    const faviconInput = document.getElementById("faviconInput");
-    const categoryList = document.getElementById("categoryList");
-    const dirList = document.getElementById("dirList");
-    const imageList = document.getElementById("imageList");
-    const uploadBtn = document.getElementById("uploadBtn");
-    const fileInput = document.getElementById("fileInput");
-    let toastTimer = null;
-    function showNotification(msg, type = "info") {
-      let toast = document.getElementById("toast");
-      if (!toast) {
-        toast = document.createElement("div");
-        toast.id = "toast";
-        document.body.appendChild(toast);
-      }
-      toast.textContent = msg;
-      toast.className = "toast show " + type;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
-    }
-    function slugify(text) {
-      return text.toLowerCase().trim().replace(/[^\w\u4e00-\u9fa5]+/g, "-").replace(/^-+|-+$/g, "") || "cat-" + Date.now().toString(36);
-    }
-    function isImageRef(value) {
-      const v = String(value || "").trim();
-      if (!v) return false;
-      if (/^(?:https?:|data:|\/|\.\/|\.\.\/)/i.test(v)) return true;
-      return /\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)(?:[?#]|$)/i.test(v);
-    }
-    function effectiveTitle() {
-      return String(galleryTitle || "").trim() || String(brand.title || "").trim();
-    }
-    function applyBrandText() {
-      const text = String(galleryTitle || "").trim() || String(brand.displayTitle || "").trim() || String(brand.title || "").trim();
-      if (!text) return;
-      const el = document.querySelector(".logo-text");
-      if (el) el.textContent = text;
-    }
-    function applyTabMeta() {
-      const title = effectiveTitle();
-      if (title) document.title = title;
-      const brandIcon = String(brand.icon || "").trim();
-      let href = isImageRef(brandIcon) ? brandIcon : "./favicon.svg";
-      let logoContent = "◆";
-      const fav = String(favicon || "").trim();
-      if (fav) {
-        if (isImageRef(fav)) {
-          href = fav;
-          logoContent = "";
-        } else {
-          logoContent = fav;
-        }
-      }
-      if (isImageRef(href)) {
-        let icon = document.querySelector('link[rel="icon"]');
-        if (!icon) {
-          icon = document.createElement("link");
-          icon.rel = "icon";
-          document.head.appendChild(icon);
-        }
-        icon.href = href;
-      }
-      const logoIcon = document.getElementById("logoIcon");
-      if (logoIcon) {
-        if (logoContent && !logoContent.startsWith("http")) {
-          logoIcon.textContent = logoContent;
-          logoIcon.innerHTML = "";
-          logoIcon.textContent = logoContent;
-        } else if (logoContent === "" && fav) {
-          logoIcon.textContent = "";
-          logoIcon.innerHTML = `<img src="${escapeHTML(fav)}" alt="" style="width:1.2em;height:1.2em;vertical-align:middle"/>`;
-        }
-      }
-    }
     let authed = false;
     let passwordSet = false;
     async function refreshAuth() {
@@ -203,12 +300,6 @@
       }
       updateAuthUI();
     }
-    const pwOldEl = document.getElementById("pwOld");
-    const pwNewEl = document.getElementById("pwNew");
-    const pwConfirmEl = document.getElementById("pwConfirm");
-    const pwSubmitBtn = document.getElementById("pwSubmit");
-    const pwErrorEl = document.getElementById("pwError");
-    const pwOkEl = document.getElementById("pwOk");
     function syncPasswordUI() {
       if (pwOldEl) pwOldEl.style.display = passwordSet ? "block" : "none";
       if (pwSubmitBtn) pwSubmitBtn.textContent = t(passwordSet ? "pwChange" : "pwSet");
@@ -272,9 +363,9 @@
       await refreshAuth();
       try {
         const data = await window.API.apiGet("/lumigather");
-        galleryTitle = data.title || "";
-        favicon = data.favicon || "";
-        brand = data.brand || {};
+        state.galleryTitle = data.title || "";
+        state.favicon = data.favicon || "";
+        state.brand = data.brand || {};
         categories = Array.isArray(data.categories) ? data.categories : [];
         directories = Array.isArray(data.directories) ? data.directories : [];
         window.__LUMIGATHER_FS_ROOT = data.fsRoot || "/";
@@ -305,10 +396,10 @@
         } catch (_) {
         }
       }
-      await loadLang(lang);
+      await loadLang(state.lang);
       applyBrandText();
-      galleryTitleInput.value = galleryTitle;
-      faviconInput.value = favicon;
+      galleryTitleInput.value = state.galleryTitle;
+      faviconInput.value = state.favicon;
       applyTabMeta();
       renderNavBtns();
       renderDirTree();
@@ -683,27 +774,6 @@
       });
       return html;
     }
-    function escapeHTML(str) {
-      return String(str ?? "").replace(/[&<>"']/g, (m) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      })[m]);
-    }
-    function fmtTime(ts) {
-      if (!ts) return "";
-      const d = new Date(ts);
-      const p = (n) => String(n).padStart(2, "0");
-      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-    }
-    function fmtSize(bytes) {
-      if (bytes == null) return "";
-      if (bytes < 1024) return bytes + " B";
-      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-      return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-    }
     function saveNav() {
       if (activeDir) navByDir[activeDir] = currentPath;
       try {
@@ -716,11 +786,11 @@
     }
     function pushNavHistory() {
       if (navHistorySuppress) return;
-      const state = { activeDir, currentPath, activeFilter };
+      const state2 = { activeDir, currentPath, activeFilter };
       navHistory = navHistory.slice(0, navHistoryIdx + 1);
       const last = navHistory[navHistory.length - 1];
-      if (last && last.activeDir === state.activeDir && last.currentPath === state.currentPath) return;
-      navHistory.push(state);
+      if (last && last.activeDir === state2.activeDir && last.currentPath === state2.currentPath) return;
+      navHistory.push(state2);
       navHistoryIdx = navHistory.length - 1;
     }
     function navBack() {
@@ -1515,9 +1585,8 @@
       searchQuery = e.target.value;
       render();
     });
-    const langBtn = document.getElementById("langBtn");
     langBtn.addEventListener("click", () => {
-      const next = lang === "en" ? "zh-CN" : "en";
+      const next = state.lang === "en" ? "zh-CN" : "en";
       loadLang(next);
     });
     document.getElementById("lbDownload").addEventListener("click", async () => {
@@ -1630,7 +1699,6 @@
     loginBtn.addEventListener("click", () => {
       if (!authed) openLoginModal();
     });
-    const settingsLogoutBtn = document.getElementById("settingsLogout");
     if (settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", () => doLogout());
     async function submitPassword() {
       if (!pwNewEl || !pwSubmitBtn) return;
@@ -1679,20 +1747,20 @@
       if (e.key === "Enter") doLogin();
     });
     galleryTitleInput.addEventListener("input", (e) => {
-      galleryTitle = e.target.value;
+      state.galleryTitle = e.target.value;
       applyBrandText();
       applyTabMeta();
       saveSettings();
     });
     faviconInput.addEventListener("input", (e) => {
-      favicon = e.target.value || "";
+      state.favicon = e.target.value || "";
       applyTabMeta();
       saveSettings();
     });
     function renderSettings() {
-      galleryTitleInput.value = galleryTitle;
-      galleryTitleInput.placeholder = String(brand.title || "").trim() || "My Gallery";
-      faviconInput.value = favicon;
+      galleryTitleInput.value = state.galleryTitle;
+      galleryTitleInput.placeholder = String(state.brand.title || "").trim() || "My Gallery";
+      faviconInput.value = state.favicon;
       renderCategories();
       renderDirectories();
       renderUserImages();
@@ -1920,7 +1988,7 @@
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
         try {
-          await window.API.apiPost("/lumigather", { title: galleryTitle, categories, directories });
+          await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories, directories });
           showNotification(t("settingsSaved"), "success");
           if (reload) await loadAPIImages();
         } catch (e) {
@@ -2050,6 +2118,14 @@
         gridDragMoved = false;
       }
     }, true);
+    function refreshLangUi() {
+      renderNavBtns();
+      renderDirTree();
+      render();
+      renderSettings();
+    }
+    setRebuildImpl(render);
+    setLangUiRefreshImpl(refreshLangUi);
     init();
   })();
 })();
