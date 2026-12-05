@@ -22,6 +22,34 @@ const { readDimensions } = require("./image-dimensions");
 // 抽成常量是为了避免下次又在四处 `version: 1` 里漏改一处。
 const INDEX_VERSION = 2;
 
+// 压缩判据：JSONL 行数超过"唯一目录数 × 该倍数"才重写一次。
+// 追加会产生同一目录的多行（每次 mtime 变就多一行），这个倍数控制允许的冗余。
+const COMPACT_LINE_RATIO = 2;
+
+// 追加写的攒批大小：每 N 个目录 flush 一次（见 walkWithIndex 里的取舍说明）
+const FLUSH_EVERY = 24;
+
+// 各 JSONL 的**行数**缓存：只在流式载入时顺带统计（那次本来就要逐行读），
+// 供"文件膨胀到唯一目录数的 2 倍才压缩"的判据使用 —— 不为了数行再读一遍大文件。
+// 任何写操作（追加/重写/单条更新）之后都要让它失效，否则判据会基于过期数字。
+const LINE_COUNTS = new Map();
+
+// 追加写之前确保文件有 header 行。**已有内容时绝不覆盖**：
+// 追加只发生在文件末尾，header 永远是第一行；只有文件不存在/为空时才补写。
+function ensureJsonlHeader(file, category) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  let size = 0;
+  try { size = fs.statSync(file).size; } catch (_) { size = 0; }
+  if (size > 0) return false;
+  const header = JSON.stringify({
+    version: INDEX_VERSION,
+    category: category || "uncategorized",
+    updatedAt: new Date().toISOString(),
+  });
+  fs.writeFileSync(file, header + "\n");
+  return true;
+}
+
 // header 行（JSONL 第一行）里的版本号；坏 header 返回 null（视为不可用）
 function readHeaderVersion(line) {
   try {
@@ -147,6 +175,7 @@ function readDirEntryJsonlFromDisk(category, key) {
     let rest = "";
     let lineNo = 0;
     let headerVersion = null;
+    let found = null;   // 最后一条匹配胜出：流式追加会让同一目录出现多行
     while (true) {
       const n = fs.readSync(fd, buf, 0, bufSize, null);
       if (n <= 0) break;
@@ -165,7 +194,7 @@ function readDirEntryJsonlFromDisk(category, key) {
         if (line.indexOf('"' + key + '"') < 0) continue; // 便宜的预筛，避免对每行 JSON.parse
         try {
           const obj = JSON.parse(line);
-          if (obj && obj.k === key) return obj;
+          if (obj && obj.k === key) found = obj;
         } catch (_) {
           /* 坏行跳过：单行损坏不应影响其它条目 */
         }
@@ -174,10 +203,10 @@ function readDirEntryJsonlFromDisk(category, key) {
     if (rest.trim()) {
       try {
         const obj = JSON.parse(rest);
-        if (obj && obj.k === key) return obj;
+        if (obj && obj.k === key) found = obj;
       } catch (_) { /* 同上 */ }
     }
-    return null;
+    return found;
   } finally {
     try { fs.closeSync(fd); } catch (_) { /* ignore */ }
   }
@@ -218,7 +247,7 @@ function upsertDirEntryJsonl(category, key, entry) {
     if (inFd !== null) {
       const bufSize = 1 << 20;
       const buf = Buffer.alloc(bufSize);
-    const dec = new StringDecoder("utf8");   // 跨块多字节字符安全解码（原因见文件头注释）
+      const dec = new StringDecoder("utf8");   // 跨块多字节字符安全解码（原因见文件头注释）
       let rest = "";
       let lineNo = 0;
       while (true) {
@@ -269,6 +298,8 @@ function loadAllJsonl(category) {
 function loadAllJsonlFromDisk(category) {
   const file = jsonlPathFor(category);
   const map = new Map();
+  // 行数在 finally 里要记账，所以必须声明在 try 之外（放进去会 ReferenceError）
+  let lineNo = 0;
   let fd;
   try { fd = fs.openSync(file, "r"); } catch (_) { return map; }
   try {
@@ -276,7 +307,6 @@ function loadAllJsonlFromDisk(category) {
     const buf = Buffer.alloc(bufSize);
     const dec = new StringDecoder("utf8");   // 跨块多字节字符安全解码（原因见文件头注释）
     let rest = "";
-    let lineNo = 0;
     let headerVersion = null;
     const take = (line) => {
       lineNo++;
@@ -305,6 +335,8 @@ function loadAllJsonlFromDisk(category) {
     if (rest.trim()) take(rest);
   } finally {
     try { fs.closeSync(fd); } catch (_) { /* ignore */ }
+    // 顺带记下行数（含 header）：压缩判据要用，但不值得为它再读一遍文件
+    LINE_COUNTS.set(file, lineNo);
   }
   return map;
 }
@@ -333,6 +365,7 @@ function writeAllJsonl(category, map) {
   fs.renameSync(tmp, file);
   // 落盘后立刻失效缓存（理由同 upsertDirEntryJsonl：指纹在极端情况下可能不变）
   indexCache.invalidate(file);
+  LINE_COUNTS.set(file, map.size + 1);   // 重写后一定不膨胀：条目数 + header
   return map.size;
 }
 
@@ -497,6 +530,25 @@ async function walkWithIndex(category, root, opts) {
   const options = opts || {};
   // 流式载入本分类条目（内存只保留条目本身）；不再整份解析 + 整份重写单文件
   const entries = options.persist === false ? new Map() : loadAllJsonl(category);
+  // 流式追加：遍历一开始就以 append 模式打开一次，之后每扫完一个目录立刻写一行。
+  // 这样"扫到一半被杀"时已扫的目录仍在文件里，下次访问直接命中 —— JSONL 的意义就在这。
+  const jsonlFile = jsonlPathFor(category);
+  let appendFd = null;
+  let appendedCount = 0;
+  let appendFailures = 0;
+  // 攒批再写：fs.writeSync 是同步 syscall，每目录一次会让同步调用数暴涨，
+  // 而同步调用本身就是"扫描期间服务卡"的一部分。攒 FLUSH_EVERY 个再写一次：
+  // 中断最多丢这一批（相对几万个目录可以忽略），同步调用降到 1/FLUSH_EVERY。
+  // 24 是拍的：再大丢得更多、再小收益不明显；有实测依据可以调，但别调成 1。
+  const pendingLines = [];
+  if (options.persist !== false) {
+    try {
+      ensureJsonlHeader(jsonlFile, category);
+      appendFd = fs.openSync(jsonlFile, "a");
+    } catch (_) {
+      appendFd = null;   // 打不开就退回"只改内存"，扫描照常
+    }
+  }
   const exclude = new Set((options.excludeDirs || []).map((s) => String(s)));
   // skipDirs：本次遍历**不下钻**的子树（绝对路径）。
   // 用途：前端「当前目录优先」时第一步已单独取过该子树，第二步请求整根时把它跳过 ⇒
@@ -507,6 +559,21 @@ async function walkWithIndex(category, root, opts) {
   let hits = 0;
   let scans = 0;
 
+  function flushPending() {
+    if (appendFd === null || pendingLines.length === 0) return;
+    try {
+      fs.writeSync(appendFd, pendingLines.join(""));
+      appendedCount += pendingLines.length;
+    } catch (_) {
+      // 写失败不中断扫描：内存里仍有，本轮返回照常；只记数便于事后发现磁盘问题
+      appendFailures += pendingLines.length;
+    }
+    pendingLines.length = 0;
+  }
+
+  // 单个目录的"查缓存 / 扫一层"都在这里收口。
+  // 下一步把 readdirSync/statSync 换成 fs.promises 时，只需要改这里（entryOf 变成 async、
+  // 调用点加 await），遍历结构与追加逻辑都不用动。
   function entryOf(dir) {
     const abs = path.resolve(dir);
     const key = dirKey(abs);
@@ -519,7 +586,13 @@ async function walkWithIndex(category, root, opts) {
     const scanned = scanDirShallow(abs);
     const entry = { k: key, dir: abs, dirMtime: scanned.dirMtime, items: scanned.items, images: scanned.images };
     if (options.persist !== false) {
-      entries.set(key, entry);   // 只在内存里改；遍历结束后一次性写盘（见函数末尾 writeAllJsonl）
+      entries.set(key, entry);
+      // 边扫边落盘：立即追加一行（不是只改内存）。
+      // 写失败**不中断扫描**：内存里仍有这条，本轮返回照常；只记数，便于事后发现磁盘问题。
+      if (appendFd !== null) {
+        pendingLines.push(JSON.stringify(entry) + "\n");
+        if (pendingLines.length >= FLUSH_EVERY) flushPending();
+      }
     }
     scans++;
     return entry;
@@ -529,6 +602,7 @@ async function walkWithIndex(category, root, opts) {
   //   又不会长时间占死事件循环（此前纯同步递归会把服务器堵到首页 HTML 都发不出去）。
   const YIELD_EVERY = 64;                     // 每处理 64 个目录让出一次（与 scan.js 的既有做法一致）
   const stack = [{ dir: path.resolve(String(root)), items: null, idx: 0 }];
+  try {
   while (stack.length) {
     const frame = stack[stack.length - 1];
     if (frame.items === null || !Array.isArray(frame.items)) {
@@ -553,10 +627,31 @@ async function walkWithIndex(category, root, opts) {
     }
   }
 
-  // 遍历期间只在内存里改，收尾一次性写盘（避免每目录 open→rename 造成的句柄堆积与 O(n²) 重写）
+  } finally {
+    // 无论正常结束还是中途抛错：先把攒着的这批写掉，再关句柄
+    flushPending();
+    if (appendFd !== null) {
+      try { fs.closeSync(appendFd); } catch (_) { /* ignore */ }
+      appendFd = null;
+    }
+  }
+
+  if (appendFailures > 0) {
+    console.warn(`[index-store] 追加写失败 ${appendFailures} 次（分类 ${category}）：磁盘问题，扫描未受影响`);
+  }
+
+  // 压缩：**只在遍历结束后**判断，中途压缩等于回到"全量重写"的老问题。
+  // 判据：文件行数超过唯一目录数的 2 倍（说明同一目录被追加了多次）。
   if (scans > 0 && options.persist !== false) {
     try {
-      writeAllJsonl(category, entries);
+      const linesBefore = LINE_COUNTS.get(jsonlFile) || 0;
+      const totalLines = linesBefore + appendedCount;
+      if (totalLines > entries.size * COMPACT_LINE_RATIO) {
+        writeAllJsonl(category, entries);   // 内部会重设 LINE_COUNTS 并失效缓存
+      } else {
+        // 没压缩：行数已因追加而变化，让缓存数字失效（下次载入时重算）
+        LINE_COUNTS.delete(jsonlFile);
+      }
     } catch (_) {
       /* 落盘失败不影响本次返回（下次访问重建即可） */
     }
