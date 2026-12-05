@@ -73,6 +73,27 @@ function apiDirectories(query, res, opts) {
 }
 
 // GET /api/images?root=&path=&recursive=false&noCache=
+/**
+ * 该路径是否落在某个**已配置**目录下（含配置目录自身）。
+ *
+ * 只服务配置过的目录是刻意设计：早期让未匹配路径落到 uncategorized 兜底桶，
+ * 于是从图库根开始递归扫描一切 —— 实测该分片达 313MB / 13.3 万个目录 / 约百万文件条目，
+ * 且超出内存缓存上限后每次请求都要全量重读那份 JSONL，同步 IO 把 Node 单线程事件循环堵死
+ *（表现为端口在监听但所有请求超时）。用户没把某目录加进配置，就是不需要它。
+ *
+ * 判定口径：配置目录本身、以及它的子路径算「已配置」；父路径（如图库根）算未配置。
+ */
+function resolveConfiguredCategory(searchPath) {
+  const dirsCfg = (loadConfig() || {}).directories || [];
+  for (const d of dirsCfg) {
+    const configuredPath = d && d.path ? path.resolve(String(d.path)) : null;
+    if (configuredPath && (searchPath === configuredPath || searchPath.startsWith(configuredPath + path.sep))) {
+      return { configured: true, category: d.category || "uncategorized" };
+    }
+  }
+  return { configured: false, category: null };
+}
+
 async function apiImages(query, res) {
   // 2026-10-14 黑名单模式：命中黑名单的请求**在读盘前**直接 403（避免既越权又触发扫描）
   if (query && query.root && require("../lib/config").isBlockedPath(String(query.root))) {
@@ -88,6 +109,26 @@ async function apiImages(query, res) {
       return jsonRes(res, 200, { path: searchPath, count: 0, images: [] });
     }
 
+    // 只服务配置过的目录：不在 directories[] 任何路径下的请求一律返回空，不扫描、不建索引。
+    //
+    // 早期设计让未匹配路径落到 uncategorized 兜底桶，于是从图库根开始递归扫描一切 ——
+    // 实测 uncategorized 索引达 313MB / 13.3 万个目录 / 约百万文件条目，且超出内存缓存上限后
+    // 每次请求都要全量重读那份 JSONL，同步 IO 把 Node 单线程事件循环堵死（端口在听但全部超时）。
+    // 用户没有把某个目录加进配置，就是不需要它，不该替用户扫。
+    //
+    // 判定口径：配置目录本身、以及它的子路径算「已配置」；父路径（如图库根）算未配置。
+    // 前端「全部」视图是遍历各配置根、不请求根目录，因此不受本改动影响。
+    const configured = resolveConfiguredCategory(searchPath);
+    if (!configured.configured) {
+      return jsonRes(res, 200, {
+        path: searchPath,
+        count: 0,
+        images: [],
+        unconfigured: true,
+      });
+    }
+    const categoryForPath = configured.category;
+
     let files = [];
 
     if (recursive) {
@@ -98,17 +139,7 @@ async function apiImages(query, res) {
       //   · noCache 语义保留：跳过外层进程内缓存标记，重新走一次索引（索引内部仍按 mtime 判命中）
       const noCache = query.noCache === "true";
       const idx = require("../lib/index-store");
-      const cfgForIndex = loadConfig();
-      // 该目录所属分类：取「已配置目录中作为其前缀」的那一个（找不到则归入 uncategorized）
-      const dirsCfg = (cfgForIndex && cfgForIndex.directories) || [];
-      let categoryForPath = "uncategorized";
-      for (const d of dirsCfg) {
-        const p = d && d.path ? path.resolve(String(d.path)) : null;
-        if (p && (searchPath === p || searchPath.startsWith(p + path.sep))) {
-          categoryForPath = d.category || "uncategorized";
-          break;
-        }
-      }
+      // 所属分类已在上面统一解析（未配置的路径不会走到这里）
       // skip：本次不下钻的相对子树（前端两步加载用）——第一步已单独取过它，第二步整根请求跳过它，
       //   于是「两个请求合计 = 一次完整遍历」，总耗时≈原来的一次请求，而当前目录提前到手。
       const skipRel = query.skip ? String(query.skip) : "";
@@ -294,6 +325,20 @@ async function apiDir(query, res) {
   try {
     if (!fs.existsSync(searchPath)) {
       return jsonRes(res, 200, { root, path: relativePath, subdirs: [], images: [], sig: 0 });
+    }
+
+    // 未配置的目录不浏览、不扫描（见 resolveConfiguredCategory 的说明）。
+    // 返回空而不是 404：前端拿到空列表即可，不必区分「不存在」与「未配置」；
+    // unconfigured 标记供排查用。
+    if (!resolveConfiguredCategory(searchPath).configured) {
+      return jsonRes(res, 200, {
+        root,
+        path: relativePath,
+        subdirs: [],
+        images: [],
+        sig: 0,
+        unconfigured: true,
+      });
     }
 
     const dirMtime = statMtime(searchPath);

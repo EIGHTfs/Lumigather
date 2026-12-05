@@ -85,6 +85,13 @@ done
 export PATH="${TOOL_DIR:+$TOOL_DIR/node/bin:}/usr/local/bin:/opt/homebrew/bin:/opt/node/bin:/var/packages/Node.js_v24/target/usr/local/bin:/var/packages/Node.js_v22/target/usr/local/bin:/var/packages/Node.js_v20/target/usr/local/bin:$PATH"
 if [ -n "$TOOL_DIR" ]; then export FFMPEG="${FFMPEG:-$TOOL_DIR/ffmpeg}"; fi
 
+# 索引内存缓存上限（MB）。默认 128MB 装不下大分类分片 —— 曾出现 uncategorized 索引
+# 313MB（13 万目录 / 约百万文件条目），超出上限后每次请求都要全量重读那份 JSONL，
+# 同步 IO 把 Node 单线程事件循环堵死，表现为「端口在监听但所有请求超时」。
+# 512MB 可覆盖当前最大分片；若将来又超出，优先考虑把大分类拆成多个索引分片，
+# 而不是继续无限调大（每 MB 都是常驻内存）。
+export LUMIGATHER_INDEX_CACHE_MB="${LUMIGATHER_INDEX_CACHE_MB:-512}"
+
 # ---------- Node 定位 ----------
 # start.sh 是「独立可搬运」脚本：它会被直接拷进项目根，而项目里没有 scripts/。
 # 因此这里内联定位逻辑，不 source 外部文件——否则换了环境就找不到 node
