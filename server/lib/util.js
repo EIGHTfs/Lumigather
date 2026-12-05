@@ -93,8 +93,13 @@ function streamFile(res, filePath, a, b, c) {
       notModified = !isNaN(t) && Math.floor(st.mtimeMs / 1000) * 1000 <= t;
     }
     if (notModified) {
-      // 304：不带响应体，但仍回校验器与缓存策略，让浏览器续用本地副本
-      res.writeHead(304, { ETag: etag, "Last-Modified": lastModified, "Cache-Control": cacheControl });
+      // 304：不带响应体，但仍回校验器与缓存策略，让浏览器续用本地副本。
+      // 也必须带上调用方给的 extraHeaders —— 否则 200 有、304 没有，
+      // 客户端在"内容没变"这条路径上就取不到那些附加信息（例如图片像素尺寸）。
+      res.writeHead(304, Object.assign(
+        { ETag: etag, "Last-Modified": lastModified, "Cache-Control": cacheControl },
+        extraHeaders
+      ));
       res.end();
       return;
     }

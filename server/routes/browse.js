@@ -12,6 +12,7 @@ const path = require("path");
 
 const { jsonRes, streamFile, formatSize } = require("../lib/util");
 const { readDimensions } = require("../lib/image-dimensions");
+const { readDimensionsCached } = require("../lib/image-dimensions-cache");
 const { queryRoot, resolveFsRoot, browseRoot, getExcludeDirs, loadConfig } = require("../lib/config");
 
 // 图片响应缓存时长（秒）——走配置 mediaCacheMaxAge（不硬编码）。
@@ -414,9 +415,26 @@ function apiMedia(query, res, reqHeaders) {
     res.end("Not found");
     return;
   }
+  // 像素尺寸随图返回：客户端从任何来源（收藏 / 上传 / 压缩包）打开都能显示尺寸，
+  // 不必依赖只有 /api/images 才有的索引字段。
+  // 读不出来（非图片 / 损坏 / 无权限）就**不带头**，图片照常返回 —— 绝不能因此 404 或断流。
+  const headers = {};
+  try {
+    let mtimeMs = null;
+    try { mtimeMs = fs.statSync(filePath).mtimeMs; } catch (_) { mtimeMs = null; }
+    const dimensions = readDimensionsCached(filePath, mtimeMs);
+    if (dimensions) {
+      headers["X-Image-Width"] = String(dimensions.width);
+      headers["X-Image-Height"] = String(dimensions.height);
+    }
+  } catch (_) {
+    /* 尺寸只是附加信息，任何异常都吞掉 */
+  }
+
   // 2026-10-14：带上请求头以支持条件请求（If-None-Match / If-Modified-Since ⇒ 304 零字节）；
   // 缓存时长优先取配置 mediaCacheMaxAge（不硬编码），读不到则由 streamFile 兜底。
-  streamFile(res, filePath, { reqHeaders: reqHeaders || {}, maxAge: mediaMaxAge() });
+  // headers 同时在 200 与 304 两条路径上生效（streamFile 内部两处都合并 extraHeaders）。
+  streamFile(res, filePath, { reqHeaders: reqHeaders || {}, maxAge: mediaMaxAge(), headers });
 }
 
 module.exports = { apiDirectories, apiImages, apiDir, apiMedia };
