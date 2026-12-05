@@ -97,14 +97,15 @@ function parseMarkerLine(line) {
  * @param {object} opts
  * @param {string}   opts.root       项目根目录（rel 以此为基准）
  * @param {string[]} [opts.scanDirs] 扫描目录（相对 root，默认 ["server"]）
- * @param {string[]} [opts.skipDirs] 跳过目录名（默认 ["node_modules","public"]）
+ * @param {string[]} [opts.skipDirs] 跳过目录名（默认 ["node_modules","web","framework","infra"]）
  * @param {boolean}  [opts.cache]    是否缓存（默认 true）
  * @returns {Map<string, {files:Array, dirs:Array}>} key = json 文件名
  */
 function scanMarkers(opts) {
   const root = opts.root;
   const scanDirs = opts.scanDirs || ["server"];
-  const skipDirs = opts.skipDirs || ["node_modules", "public", "framework"];
+  // 跳过三方依赖与框架自带代码：它们不承载本项目的 userdata 标记，扫进来只是噪音
+  const skipDirs = opts.skipDirs || ["node_modules", "web", "framework", "infra"];
   const useCache = opts.cache !== false;
 
   const cacheKey = [root, scanDirs.join(","), skipDirs.join(",")].join("|");
