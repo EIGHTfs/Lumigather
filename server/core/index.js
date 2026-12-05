@@ -10,12 +10,12 @@ const { sendJson, readBody, parseCredentialText, cleanCookie } = require("../htt
 const fsAsync = require("../http/fs-async.js");
 const htmlUtils = require("../http/html-utils.js");
 const appLog = require("./app-log");
-const jsonDir = require("../store/json-dir.js");
+const jsonDir = require("../data/json-dir.js");
 const auth = require("../auth/auth.js");
 const routesAuth = require("../framework/routes-auth.js");
-const { createBackup } = require("../store/data-backup.js");
+const { createBackup } = require("../data/data-backup.js");
 const { createAutoUpdate } = require("../update/auto-update.js");
-const markerManifest = require("../store/marker-manifest.js");
+const markerManifest = require("../data/marker-manifest.js");
 const pathSafe = require("../http/path-safe.js");
 
 module.exports = {
