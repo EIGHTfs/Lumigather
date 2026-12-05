@@ -177,25 +177,28 @@ if (!fs.existsSync(path.join(__dirname, "config.schema.json"))) {
   process.exit(1);
 }
 
-// HTML/CSS 片段组装：public/ 下的页面写 <!-- @frag:名称 -->、style.css 写 /* @frag:名称 */，
-// 运行时由组装器从 public/fragments/ 取对应片段替换。缺这段，页面会原样输出 @frag 注释
-// （页面看着「没坏」但内容全是空 / 样式全丢 —— 2026-09-28 实测踩坑：style.css 拆成
-//   @frag 骨架后 gallery 未接入组装器，CSS 全部丢失）。
-// pages：页面名 → 框架文件；style.css 也走片段。brand：@brand:key 占位符的取值（见 ./config/brand）。
-const FRAGMENT_PAGES = ["index.html", "style.css"];
-const fragmentPages = {};
-for (const name of FRAGMENT_PAGES) {
-  const f = path.join(PUBLIC, name);
-  if (fs.existsSync(f) && fs.statSync(f).isFile()) fragmentPages[name] = f;
-}
+// 样式加载（替代已废弃的运行时拼装）：
+//   以前 public/style.css 只是 9 行 /* @frag:... */ 骨架，由 fragment-assembler 把
+//   public/fragments/styles/ 的片段拼成一份大 CSS。拼装机制已废弃（模板仓库不再是真源），
+//   现在浏览器直接各自请求 public/styles/ 下的 9 个 CSS，顺序由 config/styles-manifest.js
+//   这个数组决定，服务端只做「按清单生成 <link>」（见 config/styles-factory.js）。
+//   教训（2026-09-28）：骨架拆片段后某个片段没接进组装器，CSS 会整份丢失 ——
+//   所以注入完必须确认 9 条 <link> 全在且都能 200。
+const styleManifest = require("./config/styles-manifest");
+const { createHtmlTransform } = require("./config/styles-factory");
 
 createServer({
   config,
   auth: fwAuth,
   publicDir: PUBLIC,
-  fragments: Object.keys(fragmentPages).length
-    ? { dir: path.join(PUBLIC, "fragments"), pages: fragmentPages, watch: true, brand: readBrand(__dirname) }
-    : null,
+  // 片段组装整体停用：index.html 里已无 @frag（拼装只服务旧的 style.css 骨架），
+  // 品牌替换与资源版本化改由 styles-factory 的 transformHtml 承担（见上方注释）。
+  fragments: null,
+  transformHtml: createHtmlTransform({
+    publicDir: PUBLIC,
+    manifest: styleManifest,
+    brand: readBrand(__dirname),
+  }),
   routes: [
     // 鉴权路由（登录/登出/状态/改密）：表内写的是【全路径】/api/login，
     // 故 prefix 必须为空 —— createServer 会切掉 prefix 再进路由表匹配，

@@ -1,5 +1,6 @@
 // auto-update-card.js — 自动更新卡片（蓝图通用·自包含）
-// 用法：页面里插入 @frag:auto-update-card 卡片 HTML 后，调用 AutoUpdateCard.mount() 即可。
+// 用法：把卡片 HTML 直接内联进宿主页面（本项目在 index.html 的 #autoUpdateCard 区块），
+//       再调用 AutoUpdateCard.mount() 即可。运行时片段拼装机制已废弃，不要再按片段方式接。
 // 不依赖宿主页面的 api()/setStatus()/$()，内部自封装 fetch，直接嵌入即可使用。
 // 实测接口（各项目 routes/auto-update.js 提供，1:1 对齐）：
 //   GET  /api/auto-update/status   → { ok, config:{enabled,mode,interval}, status:{enabled,mode,lastSha,lastCommitDate,...} }

@@ -6,7 +6,8 @@
   <!-- 品牌由服务端注入（环境变量 → 项目根 .env → 清单 brand 段 → 内置默认）；图标只留一条，键名 BRAND_ICON -->
   <title><!-- @brand:title --></title>
   <link rel="icon" type="image/png" href="@brand:icon@" />
-  <link rel="stylesheet" href="./style.css?v=48" />
+  <!-- 样式由服务端按 config/styles-manifest.js 注入 9 条 <link>（顺序即层叠顺序，勿手写 <link> 覆盖） -->
+  <!-- @styles -->
 </head>
 <body>
   <div class="app">
