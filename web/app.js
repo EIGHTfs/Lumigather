@@ -655,6 +655,7 @@
     // │ 已采用的增量判据：第一步渲染后取一次可见指纹 firstFp（上面 scopeFingerprint），
     // │   第二步合并后再取一次 → 相同则完全不重建 DOM；不同才走下面的重建分支（并套用上面的保滚动做法）。
     // └────────────────────────────────────────────────────────────────────────────
+    layerLoaded = true;   // 数据已合并进内存：此后 arrangeLayer() 的「空」才是真的空
     const afterFp = scopeFingerprint();
     if (afterFp === firstFp) {
       // 可见内容没变（典型：你停在某个目录里，第二步补的是其它目录/更深层的图，当前视图用不到）
@@ -892,6 +893,9 @@
   // 从"记忆"恢复路径时置位：用于区分「恢复的旧路径可能已失效」与「用户主动点进真空目录」。
   // 只有前者才允许自动回退 —— 后者回退会让用户根本看不到真空目录。
   let navRestoredFromMemory = false;
+  // 本层数据是否已至少加载过一次：首次 render() 发生在 loadAPIImages() 之前，
+  // 那时 arrangeLayer() 必然为空 —— 不能把「还没加载」当成「记忆路径已失效」。
+  let layerLoaded = false;
 
   function restoreNav() {
     try {
@@ -1208,7 +1212,8 @@
     // 恢复自记忆的路径可能已失效（目录被删/改名）。此时 arrangeLayer() 会算出空层，
     // 用户只看到一片空白、也不知道能往上退。这里自动退一级（只退一级，避免连发渲染）。
     // 只在"从记忆恢复"时生效：用户主动点进的真空目录必须保持原样，不能被弹走。
-    if (navRestoredFromMemory && currentPath) {
+    // 必须等本层数据加载完成后再判空：首次 render() 早于 loadAPIImages()，那时空是「还没加载」而非「路径失效」。
+    if (navRestoredFromMemory && currentPath && layerLoaded) {
       const restoredScope = arrangeLayer();
       if (!restoredScope.subDirs.length && !restoredScope.images.length) {
         const parentPath = currentPath.split("/").slice(0, -1).join("/");
