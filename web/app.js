@@ -1571,7 +1571,7 @@
         const favCat = (p) => {
           if (p.cat) return p.cat;
           const roots = [p.root, p.dir, p.path].filter(Boolean);
-          const byPath = [...directories].sort((a, b) => b.path.length - a.path.length);
+          const byPath = [...state.directories].sort((a, b) => b.path.length - a.path.length);
           for (const r of roots) {
             const hit = byPath.find((d) => r && (r === d.path || r.startsWith(d.path + "/")));
             if (hit) return hit.category;
@@ -1611,7 +1611,7 @@
         gallery.style.display = "";
         const seen = /* @__PURE__ */ new Set();
         const guestImgs = [];
-        [...uploadedImages, ...userImages.filter((p) => p.cat === "guest")].forEach((p) => {
+        [...state.uploadedImages, ...state.userImages.filter((p) => p.cat === "guest")].forEach((p) => {
           const k = p.src || p.id || "";
           if (!k || seen.has(k)) return;
           seen.add(k);
