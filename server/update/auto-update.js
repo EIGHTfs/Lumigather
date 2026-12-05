@@ -39,10 +39,8 @@ const { spawn, execSync } = require("child_process");
 function _findRequireSibling() {
   const direct = [
     "../infra/require-sibling.js",             // server/<子目录>/ → server/infra/
-    "./require-sibling.js",                    // 同目录（整体拷到 lib/ 时）
+    "./require-sibling.js",                    // 同目录
     "../require-sibling.js",                   // lib/ → 旁边
-    "../framework/http/require-sibling.js",    // 上一层的 framework/ 里
-    "../framework/require-sibling.js",         // 上一层 framework/ 平铺版
   ];
   for (const p of direct) {
     try { return require(p); } catch (_) { /* 试下一个 */ }
@@ -254,12 +252,10 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
   /**
    * 变更是否应触发重启。
    *
-   * 不该触发重启的三类：
+   * 不该触发重启的两类：
    *   1. 运行态数据文件——由源码注释自动汇总（写文件处标注 //runtime-manifest.json 注释，见 marker-manifest.js），
    *      避免清单与代码脱节：业务运行时频繁写这些文件，触发重启会导致「登录一次重启一次」
-   *   2. public/fragments/ HTML 片段——由 fragment-assembler 按 mtime 热更新，
-   *      改片段刷新即生效，重启反而打断下载任务
-   *   3. 项目通过 extraWatchExclude 追加的路径
+   *   2. 项目通过 extraWatchExclude 追加的路径
    */
   let runtimePaths = [];
   try {
@@ -281,7 +277,6 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
     if (!/\.(js|cjs|html|css|json)$/i.test(filename)) return false;
     const p = String(filename).replace(/\\/g, "/");
     if (p.startsWith("json/")) return false;
-    if (p.includes("public/fragments/") || p.startsWith("fragments/")) return false;
 
     // 运行态清单（源码注释自动生成）
     const base = p.slice(p.lastIndexOf("/") + 1);
@@ -310,8 +305,8 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
       _log(`检测到变更: ${filename}`);
       scheduleRestart();
     });
-    // 递归监控 server/ 子目录（routes/ lib/ utils/ public/ services/）
-    for (const sub of ["routes", "lib", "utils", "services", "public"]) {
+    // 递归监控 server/ 下的代码目录（前端静态目录不需要重启，故不在列表里）
+    for (const sub of ["config", "data", "framework", "infra", "lib", "routes", "tool", "update"]) {
       watchRecursive(path.join(SERVER_DIR, sub));
     }
   }
