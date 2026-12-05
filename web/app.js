@@ -1,151 +1,7 @@
-/* GIF 合成规则（本文件内的实现供前端判定使用）
+/* 图库前端主脚本。
  *
- * 口径约束：与服务端的合成判定必须完全一致 —— 前端只决定「要不要显示合成入口/提示」，
- * 真正的合成由服务端执行。两侧口径不一致会出现「前端说有、后端没合成」。
- *
- * 本文件定义两条合成规则（2026-10-14 口径）：
- *   ┌ 规则一 · mod 合成 GIF：3DMigoto mod（包内/目录含 .ini，贴图倒置存储）且是序列帧且 ini 有 $speed
- *   │                        → 合成，输出前 180° 翻转（flip=true），帧间隔按 1000/(fps×$speed)
- *   └ 规则二 · 图包合成 GIF：图包（压缩包名带间隔 @40ms / 2s，Pixiv 图包）且是序列帧
- *                            → 按该间隔合成，不翻转（flip=false）
- *   两条都不命中 → 不合成、原样显示。
- *
- * 目录（文件夹）口径：上述两条规则都只针对**压缩包**；目录内图片一律平铺原图，不合成
- *   —— 卡面/图集这类数字编号图（tex_support_card_10001.png…）与动画帧在命名上无法区分，只能按来源判定。
- *
- * 环境约定：本文件同时被 Node（module.exports）与浏览器（globalThis.GifRule）加载，
- *   故用 UMD 包装；只含纯函数，不依赖任何宿主 API，便于测试。
+ * GIF 合成判定在服务端：前端只读接口返回的 gifUrl（null = 不合成），不做任何帧/规则判定。
  */
-(function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.GifRule = factory();
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  // 少于 3 张不算序列帧（与原实现一致）
-  const MIN_FRAMES = 3;
-
-  /** 文件名拆成「前缀 + 数字 + 扩展名」；不匹配返回 null */
-  function splitFrameName(name) {
-    const m = String(name).match(/^(.*?)(\d+)(\.\w+)$/);
-    if (!m) return null;
-    return { prefix: m[1], num: parseInt(m[2], 10), ext: m[3] };
-  }
-
-  /**
-   * 序列帧检测：同前缀 + 编号连续递增，取最长连续段（两条规则的公共前置条件）。
-   * @param {string[]} names 图片文件名数组
-   * @returns {{name:string,file:string,num:number,ext:string}[]} 连续帧数组（不足 3 张返回 []）
-   */
-  function detectFrames(names) {
-    if (!names || names.length < MIN_FRAMES) return [];
-    const groups = new Map();
-    for (const n of names) {
-      const s = splitFrameName(n);
-      if (!s) continue;
-      if (!groups.has(s.prefix)) groups.set(s.prefix, []);
-      groups.get(s.prefix).push({ name: String(n), file: String(n), num: s.num, ext: s.ext });
-    }
-    let best = [];
-    for (const arr of groups.values()) {
-      if (arr.length < MIN_FRAMES) continue;
-      const sorted = arr.slice().sort((a, b) => a.num - b.num);
-      let run = [sorted[0]];
-      let bestRun = run;
-      for (let i = 1; i < sorted.length; i++) {
-        if (sorted[i].num === sorted[i - 1].num + 1) run.push(sorted[i]);
-        else { if (run.length > bestRun.length) bestRun = run; run = [sorted[i]]; }
-      }
-      if (run.length > bestRun.length) bestRun = run;
-      if (bestRun.length > best.length) best = bestRun;
-    }
-    return best.length >= MIN_FRAMES ? best : [];
-  }
-
-  /** 兼容原前端签名：是否序列帧（布尔） */
-  function detectFramesFromNames(names) {
-    return detectFrames(names).length >= MIN_FRAMES;
-  }
-
-  /**
-   * 规则一 · mod 合成 GIF。
-   * 成立条件：序列帧 + 含 .ini（3DMigoto mod） + ini 有 $speed>0。
-   * 输出约定：翻转（包内贴图倒置存储）；帧间隔由调用方按 1000/(fps×$speed) 换算（fps 默认 60）。
-   * @param {{names?:string[], hasIni?:boolean, speed?:number}} opts
-   */
-  function modGifRule(opts) {
-    const o = opts || {};
-    const frames = detectFrames(o.names || []);
-    const isSeq = frames.length >= MIN_FRAMES;
-    const speed = Number(o.speed);
-    const hit = isSeq && !!o.hasIni && speed > 0;
-    // flip 不再写死：交给 rule/flip-rule.js 依「ini 是否声明了这张贴图」判定（2026-10-15 拆分，
-    // 原因见 routes/archive.js 与 lib/gif.js 的注释：有 ini 就翻会误伤 mod 包里的预览图）
-    // ⚠️ 此前用 root.FlipRule 在浏览器端抛 ReferenceError ⇒ 整个压缩包渲染炸掉（用户报「压缩包不显示」）
-    // ⚠️ 修法：浏览器端没有 flip-rule.js 也不需要翻转（翻转是服务端 /api/zip/img 做的）⇒ 永远 false
-    //    服务端有 flip-rule.js ⇒ require 成功 ⇒ 正常判定 ✓
-    const flip = (typeof require === "function")
-      ? require("./flip-rule").shouldFlip({ imageName: frames[0] && frames[0].name, iniText: opts && opts.iniText })
-      : false;
-    return { rule: "mod", synth: hit, flip: flip, frames: frames, isSeq: isSeq, speed: speed > 0 ? speed : 0 };
-  }
-
-  /**
-   * 规则二 · 图包合成 GIF。
-   * 成立条件：序列帧 + 包名带帧间隔（@40ms / 500ms / 2s）。
-   * 输出约定：按该间隔合成；不翻转。
-   * @param {{names?:string[], packageName?:string}} opts
-   */
-  function imagePackGifRule(opts) {
-    const o = opts || {};
-    const frames = detectFrames(o.names || []);
-    const isSeq = frames.length >= MIN_FRAMES;
-    const frameMs = parseFrameMs(o.packageName || "");
-    const hit = isSeq && frameMs > 0;
-    return { rule: "imagePack", synth: hit, flip: false, frames: frames, isSeq: isSeq, frameMs: frameMs };
-  }
-
-  /**
-   * 目录（文件夹）是否允许合成 GIF。
-   * 口径：不允许 —— 上述两条规则只针对压缩包；目录一律平铺原图。
-   * 保留成函数（而不是删掉调用点）是为了让口径有单一出处，日后要改只改这里。
-   */
-  function shouldSynthDir() {
-    return false;
-  }
-
-  /**
-   * 压缩包合成判定：两条规则任一命中即合成（mod 优先，命中时带 flip 与 speed）。
-   * @param {{names?:string[], packageName?:string, hasIni?:boolean, speed?:number}} opts
-   */
-  function shouldSynthZip(opts) {
-    const o = opts || {};
-    const mod = modGifRule(o);
-    const pack = imagePackGifRule(o);
-    if (mod.synth) return { synth: true, rule: "mod", flip: mod.flip, frames: mod.frames, frameMs: 0, speed: mod.speed };
-    if (pack.synth) return { synth: true, rule: "imagePack", flip: false, frames: pack.frames, frameMs: pack.frameMs, speed: 0 };
-    return { synth: false, rule: null, flip: false, frames: mod.frames.length ? mod.frames : pack.frames, frameMs: pack.frameMs, speed: 0 };
-  }
-
-  /** 包名里的帧间隔："2s"/"500ms"/"@40ms" → 毫秒；无则 0（默认总时长 2 秒均分） */
-  function parseFrameMs(name) {
-    if (!name) return 0;
-    let m = String(name).match(/(\d+(?:\.\d+)?)\s*(?:s|sec|秒)/i);
-    if (m) { const v = Math.round(parseFloat(m[1]) * 1000); return v > 0 ? v : 0; }
-    m = String(name).match(/(\d+)\s*ms/i);
-    if (m) { const v = parseInt(m[1], 10); return v > 0 ? v : 0; }
-    return 0;
-  }
-
-  return {
-    MIN_FRAMES: MIN_FRAMES,
-    detectFrames: detectFrames,
-    detectFramesFromNames: detectFramesFromNames,
-    modGifRule: modGifRule,
-    imagePackGifRule: imagePackGifRule,
-    shouldSynthDir: shouldSynthDir,
-    shouldSynthZip: shouldSynthZip,
-    parseFrameMs: parseFrameMs,
-  };
-});
 (() => {
   /* ─── State ─── */
   let activeFilter  = "all";    // selected category name, or "all"
@@ -1048,41 +904,6 @@
     render();
   }
 
-  // ─── 序列帧检测 / 帧间隔解析：规则已抽到唯一实现文件 ───
-  // 规则文件：server/lib/rule/gif-rule.js（前端由 js/manifest.json 内联，后端由 assemble.json 映射后 require）
-  // 此处只做转发，保证调用点不变；口径改动请只改规则文件。
-  // 【原实现】保留痕迹便于回退：
-  // function detectFramesFromNames(names) {
-  //   if (!names || names.length < 3) return false;
-  //   const byPre = {};
-  //   for (const n of names) {
-  //     const m = String(n).match(/^(.*?)(\d+)(\.\w+)$/);
-  //     if (!m) continue;
-  //     (byPre[m[1]] = byPre[m[1]] || []).push(parseInt(m[2], 10));
-  //   }
-  //   let best = 0;
-  //   for (const ns of Object.values(byPre)) {
-  //     ns.sort((a, b) => a - b);
-  //     let run = 1;
-  //     for (let i = 1; i < ns.length; i++) {
-  //       if (ns[i] - ns[i - 1] === 1) { run++; if (run > best) best = run; }
-  //       else run = 1;
-  //     }
-  //     if (ns.length && best < 1) best = ns.length ? 1 : 0;
-  //   }
-  //   return best >= 3;
-  // }
-  // function parseFrameMs(name) {
-  //   if (!name) return 0;
-  //   let m = String(name).match(/(\d+(?:\.\d+)?)\s*(?:s|sec|秒)/i);
-  //   if (m) { const v = Math.round(parseFloat(m[1]) * 1000); return v > 0 ? v : 0; }
-  //   m = String(name).match(/(\d+)\s*ms/i);
-  //   if (m) { const v = parseInt(m[1], 10); return v > 0 ? v : 0; }
-  //   return 0;
-  // }
-  function detectFramesFromNames(names) { return globalThis.GifRule.detectFramesFromNames(names); }
-  function parseFrameMs(name) { return globalThis.GifRule.parseFrameMs(name); }
-
   // ─── 压缩包：当前目录下 zip/7z/rar 扫描 + 内图平铺 ───
   const ZIP_EXT_RE = /\.(zip|7z|rar)$/i;
   function scanZipsInDir(absDir) {
@@ -1093,12 +914,6 @@
 
   function zipImgUrl(zipPath, fileName) {
     return `${window.API.apiUrl(`/api/zip/img?path=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(fileName)}`)}`;
-  }
-  function zipGifUrl(zipPath, durMs) {
-    return `${window.API.apiUrl(`/api/zip/gif?path=${encodeURIComponent(zipPath)}&dur_ms=${durMs || 0}`)}`;
-  }
-  function dirGifUrl(absDir, durMs) {
-    return `${window.API.apiUrl(`/api/gif?dir=${encodeURIComponent(absDir)}&dur_ms=${durMs || 0}`)}`;
   }
 
   /* ─── Filtering ─── */
@@ -1608,26 +1423,8 @@
             leafSection.appendChild(leafHeader);
             const grid = document.createElement("div");
             grid.className = "dir-grid";
-            // 【2026-10-14 口径修正】目录一律平铺原图；是否合成由规则文件统一判定
-            // （server/lib/rule/gif-rule.js 的 shouldSynthDir()——口径：只认「压缩包 / ini」）。
-            // 原判定把「卡面」这类数字编号图集（tex_support_card_10001.png…）误当动画帧整目录合成
-            // （实测：赛马娘 卡面 489 张被合成为一个 GIF，与口径不符）。
-            // 【原代码】保留痕迹便于回退：
-            // const isSeq = detectFramesFromNames(sd.leafImages.map(p => p.name));
-            // if (isSeq && sd.root) {
-            //   const absDir = sd.root + (sd.relPath ? "/" + sd.relPath : "");
-            //   const gifUrl = dirGifUrl(absDir, 0);
-            //   const gifItem = { src: gifUrl, title: t("gifTitle", { name: sd.name, n: sd.leafImages.length }), name: sd.name, isGif: true, frameCount: sd.leafImages.length, cat: sd.leafImages[0]?.cat };
-            //   grid.appendChild(makeCard(gifItem, { dir: sd.name, lbList: [gifItem] }));
-            // } else {
-            if (globalThis.GifRule.shouldSynthDir()) {
-              const absDir = sd.root + (sd.relPath ? "/" + sd.relPath : "");
-              const gifUrl = dirGifUrl(absDir, 0);
-              const gifItem = { src: gifUrl, title: t("gifTitle", { name: sd.name, n: sd.leafImages.length }), name: sd.name, isGif: true, frameCount: sd.leafImages.length, cat: sd.leafImages[0]?.cat };
-              grid.appendChild(makeCard(gifItem, { dir: sd.name, lbList: [gifItem] }));
-            } else {
-              sd.leafImages.forEach(p => grid.appendChild(makeCard(p, { dir: sd.name, lbList: sd.leafImages })));
-            }
+            // 目录内图片一律平铺原图（是否合成由服务端口径决定，目录当前不合成）
+            sd.leafImages.forEach(p => grid.appendChild(makeCard(p, { dir: sd.name, lbList: sd.leafImages })));
             leafSection.appendChild(grid);
             return leafSection;
           }
@@ -1693,7 +1490,7 @@
       gallery.appendChild(folderWrap);
     }
 
-    // 叶子文件夹：📂+名称 单行标题，下面直接平铺该文件夹图片（序列帧→合成GIF）
+    // 叶子文件夹：📂+名称 单行标题，下面平铺该文件夹图片（是否合成只读服务端 gifUrl）
     leafDirs.forEach(sd => {
       const section = document.createElement("div");
       section.className = "dir-section";
@@ -1711,38 +1508,17 @@
 
       const grid = document.createElement("div");
       grid.className = "dir-grid";
-      // 【2026-10-14 口径修正】目录是否合成统一由规则文件判定（shouldSynthDir()：只认压缩包 / ini）
-      // 【原代码】序列帧检测 → 该文件夹用动画GIF替代帧图：
-      // const isSeq = detectFramesFromNames(sd.leafImages.map(p => p.name));
-      // if (isSeq && sd.root) { ... 合成 GIF 卡 ... } else { 平铺 }
-      if (globalThis.GifRule.shouldSynthDir()) {
-        const absDir = sd.root + (sd.relPath ? "/" + sd.relPath : "");
-        const gifUrl = dirGifUrl(absDir, 0);
-        const gifItem = { src: gifUrl, title: t("gifTitle", { name: sd.name, n: sd.leafImages.length }), name: sd.name, isGif: true, frameCount: sd.leafImages.length, cat: sd.leafImages[0]?.cat };
-        grid.appendChild(makeCard(gifItem, { dir: sd.name, lbList: [gifItem] }));
-      } else {
-        sd.leafImages.forEach(p => grid.appendChild(makeCard(p, { dir: sd.name, lbList: sd.leafImages })));
-      }
+      // 目录内图片一律平铺原图（目录当前不合成，合成只针对压缩包）
+      sd.leafImages.forEach(p => grid.appendChild(makeCard(p, { dir: sd.name, lbList: sd.leafImages })));
       section.appendChild(grid);
       gallery.appendChild(section);
     });
 
-    // 当前文件夹直接图片（平铺；序列帧→合成GIF）
+    // 当前文件夹直接图片：平铺原图（目录当前不合成）
     if (images.length) {
       const grid = document.createElement("div");
       grid.className = "dir-grid";
-      // 【2026-10-14 口径修正】目录是否合成统一由规则文件判定（shouldSynthDir()：只认压缩包 / ini）
-      // 【原代码】const isSeq = detectFramesFromNames(images.map(p => p.name));
-      // if (isSeq && activeDir) { ... 合成 GIF 卡 ... } else { 平铺 }
-      if (globalThis.GifRule.shouldSynthDir()) {
-        const absDir = activeDir + (currentPath ? "/" + currentPath : "");
-        const gifUrl = dirGifUrl(absDir, 0);
-        const curName = currentPath.split("/").pop() || t("currentDir");
-        const gifItem = { src: gifUrl, title: t("gifTitle", { name: curName, n: images.length }), name: curName, isGif: true, frameCount: images.length };
-        grid.appendChild(makeCard(gifItem, { dir: currentPath, lbList: [gifItem] }));
-      } else {
-        images.forEach(p => grid.appendChild(makeCard(p, { dir: currentPath, lbList: images })));
-      }
+      images.forEach(p => grid.appendChild(makeCard(p, { dir: currentPath, lbList: images })));
       gallery.appendChild(grid);
     }
 
@@ -1765,12 +1541,8 @@
           const collapsed = collapsedZips.has(z.path);
           const group = document.createElement("div");
           group.className = "zip-group" + (collapsed ? " collapsed" : "");
-          // 合成条件由规则文件统一判定（两条具名规则：mod 合成 / 图包合成）。
-          // 含 ini 的包图片由 /api/zip/img 自动翻转 180°，前端不需要处理翻转。
-          const gifDecision = globalThis.GifRule.shouldSynthZip({ names: z.images.map(i => i.name), packageName: z.name, hasIni: z.hasIni, speed: z.speed });
-          const durMs = gifDecision.frameMs;   // 图包：包名带间隔（Pixiv 图包 @40ms / 2s）；mod 为 0（帧间隔由 ini $speed 在后端换算）
-          const isSeq = gifDecision.frames.length >= globalThis.GifRule.MIN_FRAMES;
-          const useGif = gifDecision.synth;
+          // 是否合成由服务端判定并给出地址：z.gifUrl 非空即显示 GIF 卡（帧长与翻转都在服务端）。
+          const useGif = !!z.gifUrl;
           const head = document.createElement("div");
           head.className = "zip-group-head";
           head.innerHTML = `
@@ -1789,8 +1561,7 @@
             const grid = document.createElement("div");
             grid.className = "dir-grid";
             if (useGif) {
-              const gifUrl = zipGifUrl(z.path, durMs);
-              const gifItem = { src: gifUrl, title: t("gifTitle", { name: z.name, n: z.images.length }), name: z.name, isGif: true, frameCount: z.images.length };
+              const gifItem = { src: z.gifUrl, title: t("gifTitle", { name: z.name, n: z.images.length }), name: z.name, isGif: true, frameCount: z.images.length };
               grid.appendChild(makeCard(gifItem, { dir: z.name, lbList: [gifItem] }));
             } else {
               const items = z.images.map(im => ({ src: zipImgUrl(z.path, im.name), title: im.name, name: im.name, size: im.size ? fmtSize(im.size) : "" }));
