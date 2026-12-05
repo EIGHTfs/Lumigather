@@ -13,8 +13,8 @@
 "use strict";
 
 const { sendJson, readBody } = require("../core/index.js");
-const { tableFromRegister } = require("../route/routes-adapter.js");
-const routesAutoUpdate = require("../route/routes-auto-update.js");
+const { tableFromRegister } = require("../framework/routes-adapter.js");
+const routesAutoUpdate = require("../framework/routes-auto-update.js");
 // 项目实例：lib/auto-update.js（引框架工厂 + 传 gallery 参数）
 const autoUpdate = require("../lib/auto-update");
 
