@@ -15,21 +15,24 @@ const fs = require("fs");
 const path = require("path");
 
 const APP_JS = path.join(__dirname, "..", "web", "src", "main.js");
+const STATE_JS = path.join(__dirname, "..", "web", "src", "state.js");
 
 test("恢复记忆路径的兜底必须等本层数据加载完成（源码契约）", function () {
   const source = fs.readFileSync(APP_JS, "utf8");
+  const stateSource = fs.readFileSync(STATE_JS, "utf8");
 
   // ① 兜底判断必须带 layerLoaded 前置条件
-  const guardPattern = /if\s*\(\s*navRestoredFromMemory\s*&&\s*currentPath\s*&&\s*layerLoaded\s*\)/;
+  const guardPattern = /if\s*\(\s*state\.navRestoredFromMemory\s*&&\s*state\.currentPath\s*&&\s*state\.layerLoaded\s*\)/;
   assert.ok(guardPattern.test(source), "兜底块缺少 layerLoaded 前置条件：会把「尚未加载」当成「路径失效」");
 
-  // ② 不能存在不带前置条件的旧写法（漏掉这一条就等于没修）
-  const unguardedPattern = /if\s*\(\s*navRestoredFromMemory\s*&&\s*currentPath\s*\)/;
+  // ② 不能存在不带前置条件的写法（漏掉这一条就等于没修）
+  const unguardedPattern = /if\s*\(\s*state\.navRestoredFromMemory\s*&&\s*state\.currentPath\s*\)/;
   assert.ok(!unguardedPattern.test(source), "仍存在不带 layerLoaded 的兜底判断");
 
   // ③ 标志必须在数据合并之后置真（在 loadAPIImages 内部出现，且早于函数内的二次渲染判断）
-  assert.ok(/layerLoaded\s*=\s*true/.test(source), "layerLoaded 从未被置真，兜底将永不生效");
-  assert.ok(/let\s+layerLoaded\s*=\s*false/.test(source), "layerLoaded 缺少初始声明");
+  assert.ok(/state\.layerLoaded\s*=\s*true/.test(source), "layerLoaded 从未被置真，兜底将永不生效");
+  // 初始值声明在共享状态对象里（跨模块共享同一份状态，见 web/src/state.js）
+  assert.ok(/layerLoaded:\s*false/.test(stateSource), "layerLoaded 缺少初始声明");
 });
 
 test("空层语义：加载前不算失效、加载后真空才允许上退一级", function () {

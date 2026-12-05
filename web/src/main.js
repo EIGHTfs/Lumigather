@@ -8,6 +8,8 @@ import { escapeHTML, fmtTime, fmtSize } from "./util.js";
 import { showNotification } from "./toast.js";
 import { t, loadLang } from "./i18n.js";
 import { applyBrandText, applyTabMeta } from "./brand.js";
+import { loadFavorites, toggleFavorite, updateFavoriteMarks, normalizeFavSrc, getPathFromSrc } from "./favorites.js";
+import { openLightbox, updateLightbox, closeLightbox, lbSlide, lbPrev, lbNext, lbDragStart, lbDragMove, lbDragEnd, isLbDragging } from "./lightbox.js";
 import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
 (() => {
@@ -23,86 +25,56 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   } = dom;
 
   /* ─── State ─── */
-  let activeFilter  = "all";    // selected category name, or "all"
-  let activeDir     = null;     // 当前配置根目录 path
-  let currentPath   = "";       // 当前相对路径（相对根目录，""=根）
-  let searchQuery   = "";
-  let sortBy        = "name";   // "name" | "count" | "time"
-  let lightboxIdx   = -1;
-  // “顶部导航栏前后加< >实现文件路径后退前进”
-  let navHistory = [];           // 路径历史栈 [{activeDir, currentPath, activeFilter}, ...]
-  let navHistoryIdx = -1;        // 当前指针（-1=空栈）
-  let navHistorySuppress = false; // 恢复历史时不 push（防循环）
-  // “增加收藏功能🩷，预设个不可删改的收藏分类，点了收藏的图片都会在里面平铺；登录用户可点收藏，游客可以看”
-  let favoriteImages = [];       // 收藏图片列表 [{src, name, title, cat, ...}]
-  let favoriteSrcs = new Set();  // 收藏 src 集合（快速查找）
-  let authedUser = false;        // 是否登录（登录后才能点收藏）
-  let loading       = false;
-
-  let categories = [];          // [{ name, label, color }]
-  let directories = [];         // [{ path, category }]
-  let apiImages  = [];          // from server filesystem
-  let userImages = [];          // locally uploaded
-  // 服务端给的子目录结构：root → Map(绝对 relPath → {name, relPath, count, mtime, hasSub})。
-  // 目录事实由服务端产出（/api/images?recursive=true 的 dirs），前端只做展示编排。
-  const dirTreeByRoot = new Map();
-  let uploadedImages = [];      // 服务端 uploads/ 目录图片（游客上传，重启后仍可见）
-  let lbList = [];              // 当前 lightbox 可浏览数组
-  let collapsedZips = new Set(); // 手动收起的压缩包（key=zip路径）
+  // 可变共享状态全部集中在 state.js（跨模块共享同一引用），本文件不再声明状态变量。
   // 折叠状态持久化：localStorage
   const ZIPS_KEY = 'galleryCollapsedZips';
   const GROUPS_KEY = 'galleryExpandedGroups';
   const TREENODES_KEY = 'galleryCollapsedTreeNodes';
-  let expandedGroups = new Set(); // 手动展开的分组（默认折叠，key=分组名）
-  let collapsedTreeNodes = new Set(); // “侧边栏只能展开不能折叠”→ 手动折叠的侧边栏节点（key=rootPath|relPath）
 
   function loadCollapsed() {
     try {
       const z = JSON.parse(localStorage.getItem(ZIPS_KEY) || '[]');
-      if (Array.isArray(z)) collapsedZips = new Set(z);
+      if (Array.isArray(z)) state.collapsedZips = new Set(z);
       const g = JSON.parse(localStorage.getItem(GROUPS_KEY) || '[]');
-      if (Array.isArray(g)) expandedGroups = new Set(g);
+      if (Array.isArray(g)) state.expandedGroups = new Set(g);
       const tn = JSON.parse(localStorage.getItem(TREENODES_KEY) || '[]');
-      if (Array.isArray(tn)) collapsedTreeNodes = new Set(tn);
+      if (Array.isArray(tn)) state.collapsedTreeNodes = new Set(tn);
     } catch (_) {}
   }
   function saveCollapsed() {
     try {
-      localStorage.setItem(ZIPS_KEY, JSON.stringify([...collapsedZips]));
-      localStorage.setItem(GROUPS_KEY, JSON.stringify([...expandedGroups]));
-      localStorage.setItem(TREENODES_KEY, JSON.stringify([...collapsedTreeNodes]));
+      localStorage.setItem(ZIPS_KEY, JSON.stringify([...state.collapsedZips]));
+      localStorage.setItem(GROUPS_KEY, JSON.stringify([...state.expandedGroups]));
+      localStorage.setItem(TREENODES_KEY, JSON.stringify([...state.collapsedTreeNodes]));
     } catch (_) {}
   }
 
   /* ─── 登录：游客可浏览，登录后才能修改设置 ─── */
-  let authed = false;       // 当前会话已登录
-  let passwordSet = false;  // 服务端是否设置了访问密码
-
   async function refreshAuth() {
     try {
       const s = await window.API.apiAuthStatus();
-      authed = !!s.authed;
-      passwordSet = !!s.passwordSet;
+      state.authed = !!s.authed;
+      state.passwordSet = !!s.passwordSet;
     } catch (e) {
-      authed = false; passwordSet = false;
+      state.authed = false; state.passwordSet = false;
     }
     updateAuthUI();
   }
 
   // 已设密码 → 显示旧密码框、按钮文案改「修改密码」；未设 → 首次设置
   function syncPasswordUI() {
-    if (pwOldEl) pwOldEl.style.display = passwordSet ? "block" : "none";
-    if (pwSubmitBtn) pwSubmitBtn.textContent = t(passwordSet ? "pwChange" : "pwSet");
+    if (pwOldEl) pwOldEl.style.display = state.passwordSet ? "block" : "none";
+    if (pwSubmitBtn) pwSubmitBtn.textContent = t(state.passwordSet ? "pwChange" : "pwSet");
   }
 
   function updateAuthUI() {
     if (!loginBtn || !settingsBtn) return;
     // “登录之前设置按钮不显示，点击锁了输入正确密码，显示设置按钮。然后不再显示🔒的图片”
-    if (!passwordSet) {
+    if (!state.passwordSet) {
       // 未设密码：无需登录，设置直接可用，不显锁
       loginBtn.style.display = "none";
       settingsBtn.style.display = "inline-block";
-    } else if (authed) {
+    } else if (state.authed) {
       // 已登录：只显⚙设置，不显🔒/🔓（logout 移到设置面板内）
       loginBtn.style.display = "none";
       settingsBtn.style.display = "inline-block";
@@ -115,7 +87,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     }
     // 设置面板内的 logout 按钮
     const settingsLogout = document.getElementById("settingsLogout");
-    if (settingsLogout) settingsLogout.style.display = (passwordSet && authed) ? "block" : "none";
+    if (settingsLogout) settingsLogout.style.display = (state.passwordSet && state.authed) ? "block" : "none";
     syncPasswordUI();
   }
 
@@ -133,8 +105,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     const pw = loginPassword.value || "";
     const r = await window.API.apiLogin(pw);
     if (r && r.ok) {
-      authed = true;
-      authedUser = true;            // 登录后立即可收藏（原来只设 authed，收藏按钮仍报未登录）
+      state.authed = true;
+      state.authedUser = true;            // 登录后立即可收藏（原来只设 authed，收藏按钮仍报未登录）
       closeLoginModal();
       updateAuthUI();
       showNotification(t("loginSuccess") || "登录成功", "success");
@@ -148,10 +120,10 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   }
   async function doLogout() {
     await window.API.apiLogout();
-    authed = false;
-    authedUser = false;
-    favoriteImages = [];
-    favoriteSrcs = new Set();
+    state.authed = false;
+    state.authedUser = false;
+    state.favoriteImages = [];
+    state.favoriteSrcs = new Set();
     updateAuthUI();
     settingsPanel.classList.remove("open");
     showNotification(t("logoutSuccess") || "已退出登录", "success");
@@ -166,8 +138,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       state.galleryTitle = data.title || "";   // 设置页的值；空 = 没设过（回退品牌链），不写死默认标题
       state.favicon      = data.favicon || "";
       state.brand        = data.brand || {};   // 品牌默认值（env/.env → 清单 brand 段 → 内置默认）
-      categories   = Array.isArray(data.categories) ? data.categories : [];
-      directories  = Array.isArray(data.directories) ? data.directories : [];
+      state.categories   = Array.isArray(data.categories) ? data.categories : [];
+      state.directories    = Array.isArray(data.directories) ? data.directories : [];
       window.__LUMIGATHER_FS_ROOT = data.fsRoot || "/";
       // 每行图片数量（服务端下发：.env LUMIGATHER_IMAGES_PER_ROW → /api/lumigather；前端不硬编码，取不到时兜底 20）
       window.__LUMIGATHER_IMAGES_PER_ROW = Number(data.imagesPerRow) > 0 ? Number(data.imagesPerRow) : 20;
@@ -182,16 +154,16 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     // 优先级高于 localStorage 里存的导航状态；root 名从 directories 匹配（后缀匹配），剩余部分作为 currentPath
     try {
       const urlDir = new URLSearchParams(location.search).get("dir");
-      if (urlDir && directories.length) {
-        for (const d of directories) {
+      if (urlDir && state.directories.length) {
+        for (const d of state.directories) {
           const rootBasename = (d.path || "").split("/").pop();
           if (urlDir.startsWith(rootBasename)) {
-            activeDir = d.path;
+            state.activeDir = d.path;
             const rest = urlDir.slice(rootBasename.length).replace(/^\//, "");
-            currentPath = rest;
+            state.currentPath = rest;
             // 直达链接与记忆恢复是同一类风险：路径可能已经不存在。共用同一套回退。
-            navRestoredFromMemory = rest !== "";
-            activeFilter = d.category || "all";
+            state.navRestoredFromMemory = rest !== "";
+            state.activeFilter = d.category || "all";
             break;
           }
         }
@@ -222,115 +194,11 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   async function loadUploaded() {
     try {
       const list = await window.API.apiGet('/uploaded');
-      uploadedImages = Array.isArray(list) ? list : [];
-    } catch (_) { uploadedImages = []; }
+      state.uploadedImages = Array.isArray(list) ? list : [];
+    } catch (_) { state.uploadedImages = []; }
   }
 
-  /* ─── 收藏功能（“增加收藏功能🩷，预设个不可删改的收藏分类，登录可点收藏，游客可看”）─── */
-  // 规范化收藏 src：旧数据可能存了完整 URL（含端口），重启/换端口后裂开
-  // “重启过后，收藏下的图片裂开不能显示”→ 统一转成相对 /api/... 路径
-  function normalizeFavSrc(src) {
-    if (!src) return src;
-    // 已经是相对路径 → 直接用
-    if (!/^https?:\/\//i.test(src)) return src;
-    try {
-      const u = new URL(src);
-      // 完整 URL → 只保留 pathname+search（同源后相对路径即可）
-      return u.pathname + u.search;
-    } catch (_) { return src; }
-  }
-  // 从 src 提取完整文件路径：/api/media?file=<urlencoded绝对路径> 或完整URL
-  // 旧收藏没存 path，只有 root（根目录）；完整路径藏在 src 的 file 参数里
-  // “图片路径明明有全路径，目录描述你只到根目录”→ 解析 file 参数补全
-  function getPathFromSrc(src) {
-    if (!src) return "";
-    try {
-      let file = src;
-      // 若为完整 URL（http://host/api/media?file=...），取 pathname+search
-      if (/^https?:\/\//i.test(src)) {
-        const u = new URL(src);
-        file = u.pathname + u.search;
-      }
-      const m = file.match(/[?&]file=([^&]+)/);
-      if (!m) return "";
-      const decoded = decodeURIComponent(m[1]);
-      // 只保留绝对路径部分（若含主机前缀则去掉）
-      return decoded;
-    } catch (_) { return ""; }
-  }
-  async function loadFavorites() {
-    try {
-      const [favs, auth] = await Promise.all([
-        window.API.apiGet('/favorites'),
-        // 用 apiAuthStatus()（内部把框架 /status 的 needsAuth 转成 authed）判定登录态；
-        // 不要直接 apiGet('/status')——框架返回 needsAuth 字段而非 authed，
-        // 裸取 auth.authed 恒为 undefined → 已设密码时登录了 authedUser 仍为 false（收藏提示未登录）
-        window.API.apiAuthStatus()
-      ]);
-      // 规范化 src（兼容旧数据完整 URL）
-      favoriteImages = (Array.isArray(favs) ? favs : []).map(f => ({ ...f, src: normalizeFavSrc(f.src) }));
-      favoriteSrcs = new Set(favoriteImages.map(f => f.src));
-      authedUser = auth.needsSetup === true ? true : auth.authed === true;
-    } catch (_) { favoriteImages = []; favoriteSrcs = new Set(); }
-  }
-  /** 收藏状态就地更新：只增删匹配 src 的卡片 ❤️ 角标，不重建画廊 DOM
-   *  （2026-10-14 修 bug：原先 toggleFavorite 末尾无条件 render()，
-   *   而 render() 会 gallery.innerHTML="" 重建全部卡片 ⇒ 画廊滚动位置被重置到顶部，
-   *   表现为「点开图片→点收藏→图片回顶部」。）
-   *  @returns {number} 实际改动过的卡片数
-   */
-  function updateFavoriteMarks(p, src) {
-    const on = favoriteSrcs.has(src);
-    const targets = [p && p.src, src].filter(Boolean);
-    let touched = 0;
-    document.querySelectorAll("#gallery .card img").forEach((img) => {
-      const s = img.getAttribute("src");
-      if (!s || targets.indexOf(s) === -1) return;
-      const card = img.closest(".card");
-      if (!card) return;
-      const mark = card.querySelector(".card-fav");
-      if (on && !mark) {
-        const span = document.createElement("span");
-        span.className = "card-fav";
-        span.textContent = "❤️";
-        card.appendChild(span);
-        touched++;
-      } else if (!on && mark) {
-        mark.remove();
-        touched++;
-      }
-    });
-    return touched;
-  }
-
-  async function toggleFavorite(p) {
-    if (!authedUser) { showNotification(t("loginFirst") || "请先登录", "warn"); return; }
-    const src = normalizeFavSrc(p.src);
-    if (!src) return;
-    if (favoriteSrcs.has(src)) {
-      // 移除收藏
-      await window.API.apiDelete('/favorites', { src });
-      favoriteSrcs.delete(src);
-      favoriteImages = favoriteImages.filter(f => f.src !== src);
-    } else {
-      // 添加收藏（存相对 src + 来源路径，lightbox 里可显示路径）
-      // “收藏里面的图片可以点开后描述来源路径”→ 保存 path/root
-      const item = {
-        src, name: p.name, title: p.title || p.name, cat: p.cat,
-        dir: p.parentDir || p.dir, size: p.size,
-        root: p.rootPath || activeDir,
-        path: p.path || "",   // 绝对路径（lightbox 显示用）
-      };
-      await window.API.apiPost('/favorites', item);
-      favoriteSrcs.add(src);
-      favoriteImages.push({ ...item, src });
-    }
-    // 就地更新 ❤️ 角标 + 导航计数；**不**整体重渲染画廊（否则滚动位置回顶部）
-    updateFavoriteMarks(p, src);
-    renderNavBtns();
-    // 仅「收藏」视图需要整体重渲染：该视图的图片列表本身随收藏变化（其余视图内容不变）
-    if (activeFilter === "favorites") render();
-  }
+  /* ─── 收藏功能：实现见 favorites.js ─── */
 
   /* ─── Load images: assign each to deepest matching directory ─── */
   // onlyRoot：只刷新指定根目录（上传后局部刷新，其他目录保留旧数据）
@@ -346,10 +214,10 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
   /** 把「路径 → 原始图片」映射成前端图片对象（与原实现完全一致，保证显示不变） */
   function mapRawImages(rawMap) {
-    const deepest = [...directories].sort((a, b) => b.path.length - a.path.length);
+    const deepest = [...state.directories].sort((a, b) => b.path.length - a.path.length);
     return Array.from(rawMap.values()).map(im => {
       const d = deepest.find(x => im.path.startsWith(x.path))
-             || directories[0]
+             || state.directories[0]
              || { category: "all", path: "" };
       // 真实目录层级：相对根目录的子路径
       const rootPath = d.path || "";
@@ -375,8 +243,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   /** 合并一批服务端子目录到 root 的树（baseRel 为这批数据的相对基准；并集按 relPath，count 取较大者） */
   function mergeDirTree(root, baseRel, dirs) {
     if (!Array.isArray(dirs) || !dirs.length) return;
-    let tree = dirTreeByRoot.get(root);
-    if (!tree) { tree = new Map(); dirTreeByRoot.set(root, tree); }
+    let tree = state.dirTreeByRoot.get(root);
+    if (!tree) { tree = new Map(); state.dirTreeByRoot.set(root, tree); }
     for (const d of dirs) {
       const abs = baseRel ? baseRel + "/" + d.relPath : d.relPath;
       const prev = tree.get(abs);
@@ -389,19 +257,19 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   /** 合并规则与原实现一致：onlyRoot 时只替换该 root 的图片，否则整体替换 */
   function applyImages(mapped, onlyRoot) {
     if (onlyRoot) {
-      apiImages = [...apiImages.filter(x => x.rootPath !== onlyRoot), ...mapped];
+      state.apiImages = [...state.apiImages.filter(x => x.rootPath !== onlyRoot), ...mapped];
     } else {
-      apiImages = mapped;
+      state.apiImages = mapped;
     }
   }
 
   async function loadAPIImages(onlyRoot, noCache) {
-    if (loading) return;
-    loading = true;
+    if (state.loading) return;
+    state.loading = true;
     const runId = ++loadRunId;
     const targets = onlyRoot
-      ? directories.filter(d => d.path === onlyRoot)
-      : directories;
+      ? state.directories.filter(d => d.path === onlyRoot)
+      : state.directories;
 
     /** 取一层：root 指定根，path 指定相对子路径（空=根层），recursive 决定是否整棵
      *  skipRel：本次**不下钻**的相对子树（第二步整根取数时跳过第一步已取过的当前目录，
@@ -426,9 +294,9 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     // 未选中具体目录（如在「全部」视图）时，退化为各配置根的根层（同样只一层）。
     showNotification(t("loadingImages"), "info");
     const firstMap = new Map();
-    const firstTargets = (activeDir && !onlyRoot)
-      ? [{ dir: directories.find(d => d.path === activeDir), rel: currentPath || "" }]
-      : targets.map(dir => ({ dir, rel: (activeDir && dir.path === activeDir) ? (currentPath || "") : "" }));
+    const firstTargets = (state.activeDir && !onlyRoot)
+      ? [{ dir: state.directories.find(d => d.path === state.activeDir), rel: state.currentPath || "" }]
+      : targets.map(dir => ({ dir, rel: (state.activeDir && dir.path === state.activeDir) ? (state.currentPath || "") : "" }));
     const firstPairs = firstTargets.filter(t => t.dir);
     const firsts = await Promise.all(firstPairs
       .map(t => fetchLayer(t.dir, t.rel, true)));   // true：当前目录的**整棵子树**（界面上几百张就是它的聚合数）
@@ -462,10 +330,10 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     // ── 第二步：剩下全部（走索引；首次未索引时较慢）──
     // 对「第一步已单独取过的那个当前目录子树」传 skip ⇒ 服务端不下钻它，避免重复遍历：
     //   两个请求合计 = 一次完整遍历（总耗时≈原来一次请求），而当前目录 0.3s 级先到手。
-    const step1Rel = (activeDir && !onlyRoot) ? (currentPath || "") : "";
+    const step1Rel = (state.activeDir && !onlyRoot) ? (state.currentPath || "") : "";
     const fullMap = new Map();
     const results = await Promise.all(targets.map(dir =>
-      fetchLayer(dir, "", true, (step1Rel && dir.path === activeDir) ? step1Rel : "")));
+      fetchLayer(dir, "", true, (step1Rel && dir.path === state.activeDir) ? step1Rel : "")));
     if (runId !== loadRunId) return;                       // 同上
     targets.forEach((dir, i) => { if (results[i]) mergeDirTree(dir.path, "", results[i].dirs); });
     // 关键：第二步带 skip 时**不会**返回第一步那棵子树，所以必须与第一步的结果求并集。
@@ -478,17 +346,17 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     }
     applyImages(mapRawImages(mergedMap), onlyRoot);
 
-    loading = false;
-    showNotification(t("loadedImages", { n: apiImages.length }), "success");
+    state.loading = false;
+    showNotification(t("loadedImages", { n: state.apiImages.length }), "success");
     // ┌─ 本步已按「增量合并」实现：可见内容没变就不重建 DOM；确实变了才重建，并保住滚动位置 ────
-    // │ 现状（代码事实）：render() 入口即 `gallery.innerHTML = ""`（js/browse/render.js:59 / 113 / 155，
-    // │   分别对应 收藏视图 / 游客视图 / 常规视图 三个分支），随后由 arrangeLayer() 依据 apiImages
+    // │ 现状（代码事实）：render() 入口即 `gallery.innerHTML = ""`（对应 收藏视图 / 游客视图 /
+    // │   常规视图 三个分支），随后由 arrangeLayer() 依据 state.apiImages
     // │   重新派生 {subDirs, images} 并重建排序条、分组 section、图片行 .dir-grid、卡片，
     // │   最后 renderBreadcrumb() 写右侧张数、applyImageRowWrap(N) 做每行 N 张切块。
     // │   ⇒ 每次 render 都是「全屏重画」：副作用一是画廊滚动位置被重置到顶部，
     // │     二是已显示图片的 DOM 被重建（解码有缓存、通常不闪白，但会有一次重排）。
-    // │   同源记录：js/app.js:516-519（上次「点开图片→点收藏→图片回顶部」的修复注释，
-    // │   当时把 toggleFavorite 末尾的 render() 改成 updateFavoriteMarks() 就地更新角标）。
+    // │   同源约束：toggleFavorite 末尾只做 updateFavoriteMarks() 就地更新角标、不整体重渲染
+    // │   （见 favorites.js），否则点收藏会把画廊弹回顶部。
     // │
     // │ 本处为什么现在会触发：第一步先把「当前目录」渲染出来之后，第二步全量数据到达又 render 一次，
     // │   如果用户已经往下滚着看第一步的内容，就会被弹回顶部。
@@ -497,13 +365,13 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     // │   1) 渲染前记录：const keepTop = gallery.scrollTop（若有其它滚动容器一并记录）；
     // │   2) 渲染后恢复：把 keepTop 写回；由于图片是懒加载、恢复时布局高度可能还没稳定，
     // │      在 requestAnimationFrame 里再写一次（或恢复后校验 scrollHeight 是否已足够）；
-    // │   3) 只在「同一视图补数据」时恢复；用户切目录/切筛选（activeDir/currentPath/activeFilter 变化）
-    // │      时**不恢复**（切视图本来就该回到顶部），判据：进入本函数时快照这三个状态、渲染后比对；
+    // │   3) 只在「同一视图补数据」时恢复；用户切目录/切筛选（state.activeDir / state.currentPath /
+    // │      state.activeFilter 变化）时**不恢复**（切视图本来就该回到顶部），判据：进入本函数时快照这三个状态、渲染后比对；
     // │   4) 验收：进某目录 → 滚到中部 → 等第二步完成 → 滚动位置不变，且第一屏图片无重复闪烁。
     // │ 已采用的增量判据：第一步渲染后取一次可见指纹 firstFp（上面 scopeFingerprint），
     // │   第二步合并后再取一次 → 相同则完全不重建 DOM；不同才走下面的重建分支（并套用上面的保滚动做法）。
     // └────────────────────────────────────────────────────────────────────────────
-    layerLoaded = true;   // 数据已合并进内存：此后 arrangeLayer() 的「空」才是真的空
+    state.layerLoaded = true;   // 数据已合并进内存：此后 arrangeLayer() 的「空」才是真的空
     const afterFp = scopeFingerprint();
     if (afterFp === firstFp) {
       // 可见内容没变（典型：你停在某个目录里，第二步补的是其它目录/更深层的图，当前视图用不到）
@@ -520,19 +388,18 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
   /* ─── Nav buttons: one per category ─── */
   // “顶部的分类点了没有切换路径的功能，希望实现默认是根目录，分别记录用户点进去了哪个目录”
-  // 【原代码】点击分类只设 activeFilter，不切换 activeDir → 分类筛选但目录不变
-  // 【改为】点击分类 → 进入该分类对应根目录（默认根层），每个目录各自记录路径
+  // 点击分类 → 进入该分类对应根目录（默认根层），每个目录各自记录路径
   function renderNavBtns() {
     const nav = document.getElementById("nav");
-    // "全部" 按钮 + "收藏" 按钮 + "游客"按钮（“预设个不可删改的收藏分类”“不登录只能上传到预设分类游客”）
+    // "全部" 按钮 + "收藏" 按钮 + "游客"按钮（预设分类：收藏、游客不可删改）
     nav.innerHTML = `
-      <button class="nav-btn ${activeDir === null && activeFilter !== "favorites" && activeFilter !== "guest" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
-      <button class="nav-btn ${activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">🩷 ${escapeHTML(t("favorites") || "收藏")}</button>
-      <button class="nav-btn ${activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">👤 ${escapeHTML(t("guest") || "游客")}</button>
-      ${categories.map(c => {
-        // 该分类下第一个目录是否就是当前 activeDir
-        const dirs = directories.filter(d => d.category === c.name);
-        const isActive = dirs.some(d => d.path === activeDir);
+      <button class="nav-btn ${state.activeDir === null && state.activeFilter !== "favorites" && state.activeFilter !== "guest" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
+      <button class="nav-btn ${state.activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${state.activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">🩷 ${escapeHTML(t("favorites") || "收藏")}</button>
+      <button class="nav-btn ${state.activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${state.activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">👤 ${escapeHTML(t("guest") || "游客")}</button>
+      ${state.categories.map(c => {
+        // 该分类下第一个目录是否就是当前 state.activeDir
+        const dirs = state.directories.filter(d => d.category === c.name);
+        const isActive = dirs.some(d => d.path === state.activeDir);
         return `
         <button class="nav-btn ${isActive ? "active" : ""}"
                 data-filter="${c.name}"
@@ -546,37 +413,37 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
         const filter = btn.dataset.filter;
         if (filter === "all") {
           // "全部" → 回到概览
-          if (activeDir) { navByDir[activeDir] = currentPath; saveNav(); }
-          activeDir = null;
-          currentPath = "";
-          activeFilter = "all";
+          if (state.activeDir) { navByDir[state.activeDir] = state.currentPath; saveNav(); }
+          state.activeDir = null;
+          state.currentPath = "";
+          state.activeFilter = "all";
           saveNav(); pushNavHistory();
           renderNavBtns();
           renderDirTree();
           render();
         } else if (filter === "favorites") {
-          // 收藏 → 进入收藏视图（“点了收藏的图片都会在里面平铺”）
-          if (activeDir) { navByDir[activeDir] = currentPath; saveNav(); }
-          activeDir = null;
-          currentPath = "";
-          activeFilter = "favorites";
+          // 收藏 → 进入收藏视图（收藏的图片在这里平铺）
+          if (state.activeDir) { navByDir[state.activeDir] = state.currentPath; saveNav(); }
+          state.activeDir = null;
+          state.currentPath = "";
+          state.activeFilter = "favorites";
           saveNav(); pushNavHistory();
           renderNavBtns();
           renderDirTree();
           render();
         } else if (filter === "guest") {
           // 游客 → 显示本地上传图片（预设分类，不可删改）
-          if (activeDir) { navByDir[activeDir] = currentPath; saveNav(); }
-          activeDir = null;
-          currentPath = "";
-          activeFilter = "guest";
+          if (state.activeDir) { navByDir[state.activeDir] = state.currentPath; saveNav(); }
+          state.activeDir = null;
+          state.currentPath = "";
+          state.activeFilter = "guest";
           saveNav(); pushNavHistory();
           renderNavBtns();
           renderDirTree();
           render();
         } else {
           // 点击分类 → 进入该分类对应的第一个根目录
-          const dir = directories.find(d => d.category === filter);
+          const dir = state.directories.find(d => d.category === filter);
           if (dir) switchDir(dir.path);
         }
       });
@@ -584,10 +451,10 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   }
 
   /* ─── Directory tree (sidebar, hierarchical) ─── */
-  // 侧栏目录树：目录事实来自服务端（dirTreeByRoot），这里只把绝对 relPath 组装成树形结构
+  // 侧栏目录树：目录事实来自服务端（state.dirTreeByRoot），这里只把绝对 relPath 组装成树形结构
   function buildDirTreeFor(rootPath) {
     const root = { name: rootPath.split("/").pop() || rootPath, relPath: "", children: new Map() };
-    const tree = dirTreeByRoot.get(rootPath);
+    const tree = state.dirTreeByRoot.get(rootPath);
     if (!tree) return root;
     for (const rel of tree.keys()) {
       let node = root;
@@ -602,24 +469,24 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   }
 
   function renderDirTree() {
-    if (!categories.length) { dirTree.innerHTML = ""; return; }
-    let html = `<li class="dir-item ${activeDir === null ? "active" : ""}"
+    if (!state.categories.length) { dirTree.innerHTML = ""; return; }
+    let html = `<li class="dir-item ${state.activeDir === null ? "active" : ""}"
         data-root="all"><span class="dir-icon">◈</span><span>${escapeHTML(t("all"))}</span></li>`;
 
     // Group configured roots by category
     const catOrder = {};
-    categories.forEach((c, i) => catOrder[c.name] = i);
+    state.categories.forEach((c, i) => catOrder[c.name] = i);
     const grouped = {};
-    directories.forEach(d => {
-      const cat = catOrder[d.category] !== undefined ? d.category : (categories[0]?.name || "all");
+    state.directories.forEach(d => {
+      const cat = catOrder[d.category] !== undefined ? d.category : (state.categories[0]?.name || "all");
       if (!grouped[cat]) grouped[cat] = [];
       grouped[cat].push(d);
     });
 
-    const activeRoot = activeDir;
-    const activePath = currentPath;
+    const activeRoot = state.activeDir;
+    const activePath = state.currentPath;
 
-    categories.forEach(c => {
+    state.categories.forEach(c => {
       const dirs = grouped[c.name] || [];
       if (!dirs.length) return;
       html += `<li class="dir-group">
@@ -631,7 +498,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
         const name = d.path.split("/").pop() || d.path;
         const isActiveRoot = activeRoot === d.path;
         // 高亮当前激活的文件夹节点
-        const cls = (activeRoot === d.path && !currentPath) ? "active" : "";
+        const cls = (activeRoot === d.path && !state.currentPath) ? "active" : "";
         html += `<li class="dir-item ${cls}" data-root="${escapeHTML(d.path)}" data-path="">
           <span class="dir-icon">${isActiveRoot ? "🗂" : "📁"}</span><span title="${escapeHTML(d.path)}">${escapeHTML(name)}</span>
         </li>`;
@@ -646,16 +513,15 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     dirTree.innerHTML = html;
   }
 
-  // “侧边栏只能展开不能折叠”→ 已展开(ancestor)点击=折叠不导航；未展开点击=展开+导航
-  // 【原代码】展开条件 = active || isAncestor（无法手动折叠）
-  // 【改为】展开条件 = (active || isAncestor) && !collapsedTreeNodes.has(key)（手动折叠后不展开）
+  // 侧边栏节点「已展开=点击折叠不导航；未展开=点击展开并导航」；
+  // 展开条件 = (当前节点 || 祖先) && 未被手动折叠 —— 手动折叠后不再自动展开
   function renderTreeChildren(parentNode, activePath, depth, rootPath) {
     let html = "";
     parentNode.children.forEach(child => {
       const active = activePath === child.relPath;
       const isAncestor = !!activePath && (activePath === child.relPath || activePath.startsWith(child.relPath + "/"));
       const nodeKey = rootPath + "|" + child.relPath;
-      const manuallyCollapsed = collapsedTreeNodes.has(nodeKey);
+      const manuallyCollapsed = state.collapsedTreeNodes.has(nodeKey);
       const expanded = (active || isAncestor) && !manuallyCollapsed;
       const hasKids = child.children.size > 0;
       // 有子节点且展开着 → ▾；有子节点但折叠 → ▸；无子节点 → 📁
@@ -669,59 +535,50 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   }
 
   // ─── 路径保存/还原（刷新回到上次文件夹）───
-  // “分别记录用户点进去了哪个目录”→ 每个根目录独立记录 currentPath
-  // 【原代码】saveNav 只存一个 {activeDir, currentPath} → 切目录会覆盖上个目录的路径
-  // 【改为】navByDir: Map<rootPath, currentPath>，每个目录各自记录；activeDir 单独记
+  // 每个根目录独立记录路径（navByDir: rootPath -> currentPath），切换目录不会覆盖上一个目录的路径
   function saveNav() {
-    // 同步当前目录路径到 navByDir（“分别记录用户点进去了哪个目录”）
-    if (activeDir) navByDir[activeDir] = currentPath;
+    // 同步当前目录路径到 navByDir（每个根目录各自记录）
+    if (state.activeDir) navByDir[state.activeDir] = state.currentPath;
     try {
       localStorage.setItem("galleryNav", JSON.stringify({
-        activeDir,
+        activeDir: state.activeDir,
         navByDir: navByDir
       }));
     } catch (_) {}
   }
-  // “顶部导航栏前后加< >实现文件路径后退前进”
-  // 路径历史栈：每次导航 push 状态；后退/前进移动指针恢复状态
+  // 顶部导航栏 < > 的路径历史栈：每次导航 push 状态；后退/前进移动指针恢复状态
   function pushNavHistory() {
-    if (navHistorySuppress) return;  // 恢复历史时不 push（防循环）
-    const state = { activeDir, currentPath, activeFilter };
+    if (state.navHistorySuppress) return;  // 恢复历史时不 push（防循环）
+    const navPoint = { activeDir: state.activeDir, currentPath: state.currentPath, activeFilter: state.activeFilter };
     // 截断前进栈（当前指针之后的历史丢弃）
-    navHistory = navHistory.slice(0, navHistoryIdx + 1);
+    state.navHistory = state.navHistory.slice(0, state.navHistoryIdx + 1);
     // 避免连续重复
-    const last = navHistory[navHistory.length - 1];
-    if (last && last.activeDir === state.activeDir && last.currentPath === state.currentPath) return;
-    navHistory.push(state);
-    navHistoryIdx = navHistory.length - 1;
+    const last = state.navHistory[state.navHistory.length - 1];
+    if (last && last.activeDir === navPoint.activeDir && last.currentPath === navPoint.currentPath) return;
+    state.navHistory.push(navPoint);
+    state.navHistoryIdx = state.navHistory.length - 1;
   }
   function navBack() {
-    if (navHistoryIdx <= 0) return;
-    navHistoryIdx--;
-    const s = navHistory[navHistoryIdx];
-    navHistorySuppress = true;
-    activeDir = s.activeDir; currentPath = s.currentPath; activeFilter = s.activeFilter;
+    if (state.navHistoryIdx <= 0) return;
+    state.navHistoryIdx--;
+    const s = state.navHistory[state.navHistoryIdx];
+    state.navHistorySuppress = true;
+    state.activeDir = s.activeDir; state.currentPath = s.currentPath; state.activeFilter = s.activeFilter;
     saveNav(); renderNavBtns(); renderDirTree(); render();
-    navHistorySuppress = false;
+    state.navHistorySuppress = false;
   }
   function navForward() {
-    if (navHistoryIdx >= navHistory.length - 1) return;
-    navHistoryIdx++;
-    const s = navHistory[navHistoryIdx];
-    navHistorySuppress = true;
-    activeDir = s.activeDir; currentPath = s.currentPath; activeFilter = s.activeFilter;
+    if (state.navHistoryIdx >= state.navHistory.length - 1) return;
+    state.navHistoryIdx++;
+    const s = state.navHistory[state.navHistoryIdx];
+    state.navHistorySuppress = true;
+    state.activeDir = s.activeDir; state.currentPath = s.currentPath; state.activeFilter = s.activeFilter;
     saveNav(); renderNavBtns(); renderDirTree(); render();
-    navHistorySuppress = false;
+    state.navHistorySuppress = false;
   }
 
   // 每个根目录各自记录的 currentPath（切换目录时恢复）
   let navByDir = {};   // rootPath -> currentPath
-  // 从"记忆"恢复路径时置位：用于区分「恢复的旧路径可能已失效」与「用户主动点进真空目录」。
-  // 只有前者才允许自动回退 —— 后者回退会让用户根本看不到真空目录。
-  let navRestoredFromMemory = false;
-  // 本层数据是否已至少加载过一次：首次 render() 发生在 loadAPIImages() 之前，
-  // 那时 arrangeLayer() 必然为空 —— 不能把「还没加载」当成「记忆路径已失效」。
-  let layerLoaded = false;
 
   function restoreNav() {
     try {
@@ -729,10 +586,10 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       if (!s) return;
       const o = JSON.parse(s);
       if (o && o.navByDir) navByDir = o.navByDir;
-      if (o && o.activeDir && directories.some(d => d.path === o.activeDir)) {
-        activeDir = o.activeDir;
-        currentPath = navByDir[activeDir] || "";
-        navRestoredFromMemory = currentPath !== "";
+      if (o && o.activeDir && state.directories.some(d => d.path === o.activeDir)) {
+        state.activeDir = o.activeDir;
+        state.currentPath = navByDir[state.activeDir] || "";
+        state.navRestoredFromMemory = state.currentPath !== "";
       }
     } catch (_) {}
   }
@@ -740,11 +597,11 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   // 切换根目录时：保存旧目录路径 → 设新 activeDir → 恢复新目录路径
   function switchDir(newDir) {
     // 保存当前目录路径
-    if (activeDir) navByDir[activeDir] = currentPath;
-    activeDir = newDir;
-    currentPath = navByDir[newDir] || "";  // 恢复该目录上次路径（默认根目录）
-    navRestoredFromMemory = currentPath !== "";   // 同上：这次恢复的路径也可能是旧的
-    activeFilter = "all";
+    if (state.activeDir) navByDir[state.activeDir] = state.currentPath;
+    state.activeDir = newDir;
+    state.currentPath = navByDir[newDir] || "";  // 恢复该目录上次路径（默认根目录）
+    state.navRestoredFromMemory = state.currentPath !== "";   // 同上：这次恢复的路径也可能是旧的
+    state.activeFilter = "all";
     saveNav();
     pushNavHistory();
     renderNavBtns();
@@ -766,11 +623,11 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
   /* ─── Filtering ─── */
   function getFiltered() {
-    let list = [...apiImages, ...userImages];
-    if (activeFilter !== "all") list = list.filter(p => p.cat === activeFilter);
-    if (activeDir)             list = list.filter(p => p.dirId === activeDir);
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
+    let list = [...state.apiImages, ...state.userImages];
+    if (state.activeFilter !== "all") list = list.filter(p => p.cat === state.activeFilter);
+    if (state.activeDir)             list = list.filter(p => p.dirId === state.activeDir);
+    if (state.searchQuery) {
+      const q = state.searchQuery.toLowerCase();
       list = list.filter(p =>
         (p.title || "").toLowerCase().includes(q) ||
         (p.cat || "").toLowerCase().includes(q) ||
@@ -786,15 +643,15 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   /* dsh-skip-func-length：既有渲染主流程，拆分易引入独立回归，待独立重构 */
   function arrangeLayer() {
     const images = [];
-    const pool = [...apiImages, ...userImages];
-    const baseRel = currentPath || "";
+    const pool = [...state.apiImages, ...state.userImages];
+    const baseRel = state.currentPath || "";
     const prefix = baseRel ? baseRel + "/" : "";
 
     // 1) 服务端子目录（relPath 相对各自 root）：筛出当前层及其更深层，建父子关系
     const all = [];                       // [{name, relPath, count, mtime, hasSub, root}]
     const childMap = new Map();           // 父 relPath -> [子 relPath]
-    for (const [root, tree] of dirTreeByRoot) {
-      if (activeDir && root !== activeDir) continue;
+    for (const [root, tree] of state.dirTreeByRoot) {
+      if (state.activeDir && root !== state.activeDir) continue;
       for (const e of tree.values()) {
         if (baseRel && !e.relPath.startsWith(prefix)) continue;
         all.push({ name: e.name, relPath: e.relPath, count: e.count || 0, mtime: e.mtime || 0, hasSub: !!e.hasSub, root });
@@ -820,8 +677,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     // 3) 图片池：本层直接图片（受分类/搜索约束）+ 目录到直接图片的映射
     for (const p of pool) {
       const root = p.rootPath || p.dirId || "Uploaded";
-      if (activeFilter !== "all" && p.cat !== activeFilter) continue;
-      if (p.rootPath && activeDir && root !== activeDir) continue;
+      if (state.activeFilter !== "all" && p.cat !== state.activeFilter) continue;
+      if (p.rootPath && state.activeDir && root !== state.activeDir) continue;
       const rel = p.rootPath ? (p.relPath || "") : "";
       const parts = rel.split("/").filter(Boolean);
       const dir = parts.slice(0, -1).join("/");
@@ -831,7 +688,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
         directImagesOf.get(dir).push(p);
       }
       if (dir === baseRel) {
-        if (!searchQuery || (p.title || p.name || "").toLowerCase().includes(searchQuery.toLowerCase())) images.push(p);
+        if (!state.searchQuery || (p.title || p.name || "").toLowerCase().includes(state.searchQuery.toLowerCase())) images.push(p);
       }
     }
     for (const sd of subDirs.values()) {
@@ -894,8 +751,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     }
 
     const list = flat;
-    if (sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    else if (sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+    if (state.sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    else if (state.sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
     else list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
     return { subDirs: list, images };
   }
@@ -907,14 +764,14 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     card.className = "card" + (p.isGif ? " gif-card" : "");
     const title = p.title || p.name || "Untitled";
     const cat   = p.cat   || "unknown";
-    const catMeta = categories.find(c => c.name === cat);
+    const catMeta = state.categories.find(c => c.name === cat);
     const dir   = opts.dir || p.dirName || p.dir || "";
     const size  = p.size || "";
     const tag = p.isGif
       ? `<span class="card-tag" style="background:rgba(244,114,182,.9)">GIF ${p.frameCount || ""}${escapeHTML(t("gifFramesUnit"))}</span>`
       : `<span class="card-tag" style="background:${catMeta?.color || "rgba(0,0,0,.5)"}">${escapeHTML(catMeta?.label || cat)}</span>`;
     // 已收藏的图片显示 ❤️ 角标（“点了收藏的图片都会在里面平铺”）
-    const favMark = favoriteSrcs.has(p.src) ? `<span class="card-fav">❤️</span>` : "";
+    const favMark = state.favoriteSrcs.has(p.src) ? `<span class="card-fav">❤️</span>` : "";
     card.innerHTML = `
       <img src="${escapeHTML(p.src || "")}" alt="${escapeHTML(title)}" loading="lazy" decoding="async" draggable="false"/>
       ${tag}
@@ -957,13 +814,13 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
   function render() {  // dsh-skip-func-length 既有渲染主流程，拆分易引入显示回归，待独立重构
     // “增加收藏功能🩷，预设个不可删改的收藏分类，点了收藏的图片都会在里面平铺”
-    if (activeFilter === "favorites") {
+    if (state.activeFilter === "favorites") {
       gallery.innerHTML = "";
       empty.style.display = "none";
       gallery.style.display = "";
       const sortBar = document.createElement("div");
       sortBar.className = "sort-bar";
-      sortBar.innerHTML = `<span class="sort-count">🩷 ${favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
+      sortBar.innerHTML = `<span class="sort-count">🩷 ${state.favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
       gallery.appendChild(sortBar);
       // “收藏里面来自每个分类各一行，不都在一行”→ 按分类分组，每分类一个 section
       // cat 缺失的老收藏：用 root 路径匹配已配置目录反推分类，反推不到才归“未分类”
@@ -978,19 +835,19 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
         return "__uncat__";
       };
       const byCat = new Map();
-      for (const p of favoriteImages) {
+      for (const p of state.favoriteImages) {
         const cat = favCat(p);
         if (!byCat.has(cat)) byCat.set(cat, []);
         byCat.get(cat).push(p);
       }
       // 分类顺序：按已配置 categories 顺序，未知/未分类放最后
-      const catOrder = new Map(categories.map((c, i) => [c.name, i]));
+      const catOrder = new Map(state.categories.map((c, i) => [c.name, i]));
       const keys = [...byCat.keys()].sort((a, b) =>
         (catOrder.has(a) ? catOrder.get(a) : 999) - (catOrder.has(b) ? catOrder.get(b) : 999)
         || a.localeCompare(b, "zh-CN"));
       for (const cat of keys) {
         const imgs = byCat.get(cat);
-        const catMeta = categories.find(c => c.name === cat);
+        const catMeta = state.categories.find(c => c.name === cat);
         const label = cat === "__uncat__" ? (t("uncategorized") || "未分类") : (catMeta?.label || cat);
         const section = document.createElement("div");
         section.className = "dir-section";
@@ -1003,15 +860,15 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
         section.appendChild(header);
         const grid = document.createElement("div");
         grid.className = "dir-grid";
-        imgs.forEach(p => grid.appendChild(makeCard(p, { dir: p.dir || "", lbList: favoriteImages })));
+        imgs.forEach(p => grid.appendChild(makeCard(p, { dir: p.dir || "", lbList: state.favoriteImages })));
         section.appendChild(grid);
         gallery.appendChild(section);
       }
-      renderBreadcrumb(favoriteImages, favoriteImages.length);
+      renderBreadcrumb(state.favoriteImages, state.favoriteImages.length);
       return;
     }
     // 游客分类（预设，“不登录只能上传到预设分类游客，项目本地实际存储”）
-    if (activeFilter === "guest") {
+    if (state.activeFilter === "guest") {
       gallery.innerHTML = "";
       empty.style.display = "none";
       gallery.style.display = "";
@@ -1031,7 +888,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       const grid = document.createElement("div");
       grid.className = "dir-grid";
       guestImgs.forEach(p => grid.appendChild(makeCard(p, { dir: p.dir || "", lbList: guestImgs })));
-      gallery.appendChild(grid);
+gallery.appendChild(grid);
       renderBreadcrumb(guestImgs, guestImgs.length);
       return;
     }
@@ -1039,14 +896,14 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     // 用户只看到一片空白、也不知道能往上退。这里自动退一级（只退一级，避免连发渲染）。
     // 只在"从记忆恢复"时生效：用户主动点进的真空目录必须保持原样，不能被弹走。
     // 必须等本层数据加载完成后再判空：首次 render() 早于 loadAPIImages()，那时空是「还没加载」而非「路径失效」。
-    if (navRestoredFromMemory && currentPath && layerLoaded) {
+    if (state.navRestoredFromMemory && state.currentPath && state.layerLoaded) {
       const restoredScope = arrangeLayer();
       if (!restoredScope.subDirs.length && !restoredScope.images.length) {
-        const parentPath = currentPath.split("/").slice(0, -1).join("/");
-        currentPath = parentPath;
+        const parentPath = state.currentPath.split("/").slice(0, -1).join("/");
+        state.currentPath = parentPath;
         saveNav();
       }
-      navRestoredFromMemory = false;   // 无论是否回退，校验只做一次
+      state.navRestoredFromMemory = false;   // 无论是否回退，校验只做一次
     }
 
     // 自动下钻：当前层无直图且只有一个折叠链子目录（如 Mods → Mods/.Mods）→ 直接进入内部
@@ -1057,8 +914,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       if (sc.subDirs.length !== 1) break;                // 非单目录 → 停
       const only = sc.subDirs[0];
       if (!only.isGroup && !only.hasSub) break;          // 空子目录 → 停（防死循环）
-      if (currentPath === only.relPath) break;           // 防重复
-      currentPath = only.relPath;
+      if (state.currentPath === only.relPath) break;           // 防重复
+      state.currentPath = only.relPath;
       saveNav();
     }
     const { subDirs, images } = arrangeLayer();
@@ -1070,7 +927,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
     gallery.innerHTML = "";
     // 纯压缩包目录：无图无子文件夹但可能有压缩包 → 不在此处判空，交给 zip 扫描后决定
-    const curAbs0 = activeDir ? (activeDir + (currentPath ? "/" + currentPath : "")) : "";
+    const curAbs0 = state.activeDir ? (state.activeDir + (state.currentPath ? "/" + state.currentPath : "")) : "";
     if (!groups.length && !cardDirs.length && !leafDirs.length && !images.length && !curAbs0) {
       const pe = empty.querySelector("p"); if (pe) pe.textContent = t("emptyDir");
       empty.style.display = "flex"; gallery.style.display = "none"; return;
@@ -1084,13 +941,13 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       sortBar.className = "sort-bar";
       sortBar.innerHTML = `
         <span class="sort-label">${escapeHTML(t("sort"))}</span>
-        <button class="sort-btn ${sortBy === "name" ? "active" : ""}" data-sort="name">${escapeHTML(t("sortName"))}</button>
-        <button class="sort-btn ${sortBy === "count" ? "active" : ""}" data-sort="count">${escapeHTML(t("sortCount"))}</button>
-        <button class="sort-btn ${sortBy === "time" ? "active" : ""}" data-sort="time">${escapeHTML(t("sortTime"))}</button>
+        <button class="sort-btn ${state.sortBy === "name" ? "active" : ""}" data-sort="name">${escapeHTML(t("sortName"))}</button>
+        <button class="sort-btn ${state.sortBy === "count" ? "active" : ""}" data-sort="count">${escapeHTML(t("sortCount"))}</button>
+        <button class="sort-btn ${state.sortBy === "time" ? "active" : ""}" data-sort="time">${escapeHTML(t("sortTime"))}</button>
         <span class="sort-count">${subDirs.length} ${escapeHTML(t("folderCount"))}</span>`;
       sortBar.querySelectorAll(".sort-btn").forEach(btn =>
         btn.addEventListener("click", () => {
-          sortBy = btn.dataset.sort;
+          state.sortBy = btn.dataset.sort;
           render();
         })
       );
@@ -1105,7 +962,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       section.className = "dir-section";
       const header = document.createElement("div");
       header.className = "dir-section-header group";
-      const collapsed = !expandedGroups.has(g.name);
+      const collapsed = !state.expandedGroups.has(g.name);
       const timeStr = g.mtime ? fmtTime(g.mtime) : "";
       const metaText = `${timeStr ? timeStr : ""}${timeStr && g.count ? " · " : ""}${g.count ? g.count + " 张" : ""}${g.children && g.children.length ? " · " + g.children.length + " 项" : ""}`;
       // 前面：名称+meta → 点击=进入该分组目录
@@ -1115,8 +972,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       namePart.style.cursor = "pointer";
       namePart.title = t("enterDir") || "进入";
       namePart.addEventListener("click", () => {
-        if (activeDir) {
-          currentPath = g.relPath;
+        if (state.activeDir) {
+          state.currentPath = g.relPath;
           saveNav();
           renderDirTree();
           render();
@@ -1127,8 +984,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       metaPart.textContent = metaText;
       metaPart.style.cursor = "pointer";
       metaPart.addEventListener("click", () => {
-        if (activeDir) {
-          currentPath = g.relPath;
+        if (state.activeDir) {
+          state.currentPath = g.relPath;
           saveNav();
           renderDirTree();
           render();
@@ -1144,7 +1001,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       togglePart.title = t("toggle") || "展开/折叠";
       togglePart.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (expandedGroups.has(g.name)) expandedGroups.delete(g.name); else expandedGroups.add(g.name);
+        if (state.expandedGroups.has(g.name)) state.expandedGroups.delete(g.name); else state.expandedGroups.add(g.name);
         saveCollapsed();
         render();
       });
@@ -1162,7 +1019,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
             const subSection = document.createElement("div");
             subSection.className = "dir-section nested-group";
             subSection.style.marginLeft = (depth * 12) + "px";
-            const subCollapsed = !expandedGroups.has(sd.name);
+            const subCollapsed = !state.expandedGroups.has(sd.name);
             const subHeader = document.createElement("div");
             subHeader.className = "dir-section-header group nested";
             // 内层字体小
@@ -1172,7 +1029,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
             subName.textContent = sd.name;
             subName.style.cursor = "pointer";
             subName.addEventListener("click", () => {
-              if (activeDir) { currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render(); }
+              if (state.activeDir) { state.currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render(); }
             });
             const subMeta = document.createElement("span");
             subMeta.className = "dir-section-meta";
@@ -1180,7 +1037,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
             subMeta.textContent = `${st ? st : ""}${st && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}`;
             subMeta.style.cursor = "pointer";
             subMeta.addEventListener("click", () => {
-              if (activeDir) { currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render(); }
+              if (state.activeDir) { state.currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render(); }
             });
             const subToggle = document.createElement("span");
             subToggle.className = "dir-section-toggle";
@@ -1189,7 +1046,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
             subToggle.style.marginLeft = "auto";
             subToggle.addEventListener("click", (e) => {
               e.stopPropagation();
-              if (expandedGroups.has(sd.name)) expandedGroups.delete(sd.name); else expandedGroups.add(sd.name);
+              if (state.expandedGroups.has(sd.name)) state.expandedGroups.delete(sd.name); else state.expandedGroups.add(sd.name);
               saveCollapsed();
               render();
             });
@@ -1199,8 +1056,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
             subSection.appendChild(subHeader);
             if (!subCollapsed) {
               const subKids = (sd.children || []).slice();
-              if (sortBy === "count") subKids.sort((a, b) => (b.count||0) - (a.count||0) || a.name.localeCompare(b.name));
-              else if (sortBy === "time") subKids.sort((a, b) => (b.mtime||0) - (a.mtime||0) || a.name.localeCompare(b.name));
+              if (state.sortBy === "count") subKids.sort((a, b) => (b.count||0) - (a.count||0) || a.name.localeCompare(b.name));
+              else if (state.sortBy === "time") subKids.sort((a, b) => (b.mtime||0) - (a.mtime||0) || a.name.localeCompare(b.name));
               else subKids.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
               subKids.forEach(k => subSection.appendChild(renderChild(k, depth + 1)));
             }
@@ -1215,8 +1072,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
             leafHeader.style.fontSize = "0.8em";
             leafHeader.innerHTML = `<span class="dir-section-icon">📂</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
             leafHeader.addEventListener("click", () => {
-              if (!activeDir && sd.root) activeDir = sd.root;
-              currentPath = sd.relPath; saveNav(); renderDirTree(); render();
+              if (!state.activeDir && sd.root) state.activeDir = sd.root;
+              state.currentPath = sd.relPath; saveNav(); renderDirTree(); render();
             });
             leafSection.appendChild(leafHeader);
             const grid = document.createElement("div");
@@ -1235,15 +1092,15 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
             <span class="folder-name">${escapeHTML(sd.name)}</span>
             <span class="folder-meta">${escapeHTML(ctime)}${ctime && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}</span>`;
           fc.addEventListener("click", () => {
-            if (!activeDir && sd.root) activeDir = sd.root;
-            currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render();
+            if (!state.activeDir && sd.root) state.activeDir = sd.root;
+            state.currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render();
           });
           return fc;
         };
 
         const kids = (g.children || []).slice();
-        if (sortBy === "count") kids.sort((a, b) => (b.count||0) - (a.count||0) || a.name.localeCompare(b.name));
-        else if (sortBy === "time") kids.sort((a, b) => (b.mtime||0) - (a.mtime||0) || a.name.localeCompare(b.name));
+        if (state.sortBy === "count") kids.sort((a, b) => (b.count||0) - (a.count||0) || a.name.localeCompare(b.name));
+        else if (state.sortBy === "time") kids.sort((a, b) => (b.mtime||0) - (a.mtime||0) || a.name.localeCompare(b.name));
         else kids.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
         // “分组中分组还是独占一行”→ group/leaf 独占一行直接挂 section；folder-card 放 wrap 横排
         let wrap = null;  // 延迟创建 wrap，只有 folder-card 才放进去
@@ -1277,8 +1134,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
           <span class="folder-name">${escapeHTML(sd.name)}</span>
           <span class="folder-meta">${escapeHTML(timeStr)}${timeStr && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}</span>`;
         fc.addEventListener("click", () => {
-          if (!activeDir && sd.root) activeDir = sd.root;
-          currentPath = sd.relPath;
+          if (!state.activeDir && sd.root) state.activeDir = sd.root;
+          state.currentPath = sd.relPath;
           saveNav();
           pushNavHistory();
           renderDirTree(); render();
@@ -1296,8 +1153,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       header.className = "dir-section-header leaf";
       header.innerHTML = `<span class="dir-section-icon">📂</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
       header.addEventListener("click", () => {
-        if (!activeDir && sd.root) activeDir = sd.root;
-        currentPath = sd.relPath;
+        if (!state.activeDir && sd.root) state.activeDir = sd.root;
+        state.currentPath = sd.relPath;
         saveNav();
         pushNavHistory();
         renderDirTree(); render();
@@ -1316,12 +1173,12 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     if (images.length) {
       const grid = document.createElement("div");
       grid.className = "dir-grid";
-      images.forEach(p => grid.appendChild(makeCard(p, { dir: currentPath, lbList: images })));
+      images.forEach(p => grid.appendChild(makeCard(p, { dir: state.currentPath, lbList: images })));
       gallery.appendChild(grid);
     }
 
     // 压缩包分组（当前文件夹下 zip/7z/rar，默认展开，可手动收起）
-    const curAbs = activeDir ? (activeDir + (currentPath ? "/" + currentPath : "")) : "";
+    const curAbs = state.activeDir ? (state.activeDir + (state.currentPath ? "/" + state.currentPath : "")) : "";
     if (curAbs) {
       scanZipsInDir(curAbs).then(zips => {
         const zipList = zips.filter(z => z.images && z.images.length);
@@ -1336,7 +1193,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
         const zipWrap = document.createElement("div");
         zipWrap.className = "zip-wrap";
         zipList.forEach(z => {
-          const collapsed = collapsedZips.has(z.path);
+          const collapsed = state.collapsedZips.has(z.path);
           const group = document.createElement("div");
           group.className = "zip-group" + (collapsed ? " collapsed" : "");
           // 是否合成由服务端判定并给出地址：z.gifUrl 非空即显示 GIF 卡（帧长与翻转都在服务端）。
@@ -1349,7 +1206,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
             <span class="zip-name">${escapeHTML(z.name)}</span>
             <span class="zip-count">${z.images.length} ${escapeHTML(t("imagesCount"))}</span>`;
           head.addEventListener("click", () => {
-            if (collapsedZips.has(z.path)) collapsedZips.delete(z.path); else collapsedZips.add(z.path);
+            if (state.collapsedZips.has(z.path)) state.collapsedZips.delete(z.path); else state.collapsedZips.add(z.path);
             saveCollapsed();
             render();
           });
@@ -1376,7 +1233,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     }
 
     renderBreadcrumb(images, totalImgs);
-    // 2026-10-14 新增：按「每行图片数量」把每个图片行切块成多行（行数 = ceil(张数/N)）
+    // 按「每行图片数量」把每个图片行切块成多行（行数 = ceil(张数/N)）
     applyImageRowWrap(window.__LUMIGATHER_IMAGES_PER_ROW);
   }
 
@@ -1384,23 +1241,23 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   function renderBreadcrumb(items, totalImgs) {
     const count = totalImgs != null ? totalImgs : (items && items.length) || 0;
     // “顶部导航栏前后加< >实现文件路径后退前进”
-    const canBack = navHistoryIdx > 0;
-    const canForward = navHistoryIdx < navHistory.length - 1;
+    const canBack = state.navHistoryIdx > 0;
+    const canForward = state.navHistoryIdx < state.navHistory.length - 1;
     let html = `<button class="nav-arrow ${canBack ? "" : "disabled"}" id="navBack" title="${escapeHTML(t("back") || "后退")}" ${canBack ? "" : "disabled"}>‹</button>`;
-    html += `<span class="crumb ${!activeDir ? "active" : ""}" data-nav-root data-root="all">${escapeHTML(t("home"))}</span>`;
+    html += `<span class="crumb ${!state.activeDir ? "active" : ""}" data-nav-root data-root="all">${escapeHTML(t("home"))}</span>`;
     // 当前激活根目录
-    if (activeDir) {
-      const rootName = activeDir.split("/").pop() || activeDir;
-      const rootActive = !currentPath;
-      html += `<span class="crumb-sep">›</span><span class="crumb ${rootActive ? "active" : ""}" data-nav-root data-root="${escapeHTML(activeDir)}" data-path="">${escapeHTML(rootName)}</span>`;
+    if (state.activeDir) {
+      const rootName = state.activeDir.split("/").pop() || state.activeDir;
+      const rootActive = !state.currentPath;
+      html += `<span class="crumb-sep">›</span><span class="crumb ${rootActive ? "active" : ""}" data-nav-root data-root="${escapeHTML(state.activeDir)}" data-path="">${escapeHTML(rootName)}</span>`;
       // 当前路径层级
-      if (currentPath) {
-        const parts = currentPath.split("/");
+      if (state.currentPath) {
+        const parts = state.currentPath.split("/");
         let acc = "";
         parts.forEach((part, i) => {
           acc = acc ? acc + "/" + part : part;
           const isLast = i === parts.length - 1;
-          html += `<span class="crumb-sep">›</span><span class="crumb ${isLast ? "active" : ""}" data-nav-root data-root="${escapeHTML(activeDir)}" data-path="${escapeHTML(acc)}">${escapeHTML(part)}</span>`;
+          html += `<span class="crumb-sep">›</span><span class="crumb ${isLast ? "active" : ""}" data-nav-root data-root="${escapeHTML(state.activeDir)}" data-path="${escapeHTML(acc)}">${escapeHTML(part)}</span>`;
         });
       }
     }
@@ -1411,8 +1268,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       el.addEventListener("click", () => {
         const root = el.dataset.root;
         const path = el.dataset.path || "";
-        if (root === "all") { activeDir = null; currentPath = ""; }
-        else { activeDir = root; currentPath = path; }
+        if (root === "all") { state.activeDir = null; state.currentPath = ""; }
+        else { state.activeDir = root; state.currentPath = path; }
         saveNav();
         pushNavHistory();
         renderNavBtns(); renderDirTree(); render();
@@ -1423,71 +1280,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     document.getElementById("navForward")?.addEventListener("click", navForward);
   }
 
-  /* ─── Lightbox ─── */
-  function openLightbox(idx, items) {
-    lbList = items || [];
-    lightboxIdx = idx;
-    updateLightbox(lbList);
-    lightbox.classList.add("open");
-    document.body.style.overflow = "hidden";
-  }
-  function updateLightbox(items) {
-    const total = items.length;
-    const cur = items[Math.min(lightboxIdx, total - 1)];
-    if (!cur) return;
-    const prev = items[(lightboxIdx - 1 + total) % total];
-    const next = items[(lightboxIdx + 1) % total];
-    lbImgCur.src = cur.src || "";
-    lbImgPrev.src = prev ? prev.src : "";
-    lbImgNext.src = next ? next.src : "";
-    lbCarousel.style.transform = "";   // 切换后重置轮播位置
-    const title = cur.title || cur.name || "Untitled";
-    const catMeta = categories.find(c => c.name === cur.cat);
-    const dir = cur.dirName || cur.dir || "";
-    // 收藏分类打开 → 下方描述显示来源路径
-    const srcPath = (activeFilter === "favorites")
-      ? (cur.path || getPathFromSrc(cur.src) || cur.root || "")
-      : "";
-    lbInfo.innerHTML = `
-      <div class="lb-title">${escapeHTML(title)}</div>
-      <div class="lb-cat">${escapeHTML(dir)}${cur.size ? " · " + cur.size : ""} · ${escapeHTML(catMeta?.label || cur.cat || "")}</div>
-      ${srcPath ? `<div class="lb-path">📁 ${escapeHTML(srcPath)}</div>` : ""}`;
-    // 更新收藏按钮状态
-    const lbFav = document.getElementById("lbFav");
-    if (lbFav) {
-      const isFav = favoriteSrcs.has(cur.src);
-      lbFav.textContent = isFav ? "❤️" : "🩷";
-      lbFav.style.opacity = authedUser ? "1" : "0.5";
-      lbFav.title = authedUser ? (isFav ? t("removeFav") || "取消收藏" : t("addFav") || "收藏") : (t("loginFirst") || "请先登录");
-    }
-  }
-  function closeLightbox() {
-    lightbox.classList.remove("open");
-    document.body.style.overflow = "";
-  }
-  // 轮播切换动画（“点开图片还是缺少过渡”→ 平滑滑动切换，不硬切）
-  // 经典轮播：先把容器平滑滑到目标位置 → transitionend 后换图 → 瞬移回原位（视觉无感）
-  let lbAnimating = false;
-  function lbSlide(dir) {   // dir: 1=下一张(左滑), -1=上一张(右滑)
-    if (!lbList.length || lbAnimating) return;
-    lbAnimating = true;
-    const slideW = (lbImgCur.offsetWidth || Math.min(window.innerWidth * 0.7, 600)) + 40;  // 当前图宽 + gap 40px
-    lbCarousel.style.transition = "transform .32s cubic-bezier(.25,.8,.35,1)";
-    lbCarousel.style.transform = `translateX(${-dir * slideW}px)`;
-    const done = () => {
-      if (!lbAnimating) return;
-      lbAnimating = false;
-      lbCarousel.style.transition = "none";          // 关闭过渡，瞬移回位
-      lightboxIdx = (lightboxIdx + dir + lbList.length) % lbList.length;
-      updateLightbox(lbList);                        // 换图 + transform 归零（视觉无感）
-      setTimeout(() => { lbCarousel.style.transition = ""; }, 50);
-    };
-    const onEnd = ev => { if (ev.propertyName === "transform") { lbCarousel.removeEventListener("transitionend", onEnd); done(); } };
-    lbCarousel.addEventListener("transitionend", onEnd);
-    setTimeout(done, 420);                           // 兜底：transitionend 万一不触发
-  }
-  function lbPrev() { lbSlide(-1); }
-  function lbNext() { lbSlide(1); }
+  /* ─── Lightbox：实现见 lightbox.js ─── */
 
   /* ─── Events ─── */
   // “如果它已展开（是 ancestor），点击应该折叠它（而不是导航到它）。如果是未展开，点击就是展开它并导航到它”
@@ -1498,34 +1291,34 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     const path = item.dataset.path || "";
     const nodeKey = item.dataset.nodeKey || "";
     // 判断当前是否已展开（是 ancestor/active 且未被手动折叠）
-    const isAncestor = !!path && (currentPath === path || (currentPath && currentPath.startsWith(path + "/")));
-    const isExpanded = isAncestor && !collapsedTreeNodes.has(nodeKey);
+    const isAncestor = !!path && (state.currentPath === path || (state.currentPath && state.currentPath.startsWith(path + "/")));
+    const isExpanded = isAncestor && !state.collapsedTreeNodes.has(nodeKey);
     const hasKids = item.querySelector(".dir-icon")?.textContent === "▾" || item.querySelector(".dir-icon")?.textContent === "▸";
 
     if (root === "all" || !hasKids) {
       // "全部"或叶子节点 → 直接导航
-      if (root === "all") { activeDir = null; currentPath = ""; activeFilter = "all"; }
+      if (root === "all") { state.activeDir = null; state.currentPath = ""; state.activeFilter = "all"; }
       else {
-        if (root) activeDir = root;
-        currentPath = path;
+        if (root) state.activeDir = root;
+        state.currentPath = path;
         // “选择收藏/游客分类后，不能通过左侧边栏跳转其他分类”→ 点侧边栏目录时切回该目录所属分类
-        const dir = directories.find(d => d.path === root);
-        if (dir) activeFilter = dir.category;
+        const dir = state.directories.find(d => d.path === root);
+        if (dir) state.activeFilter = dir.category;
       }
     } else if (isExpanded) {
       // 已展开 → 折叠（不导航）
-      collapsedTreeNodes.add(nodeKey);
+      state.collapsedTreeNodes.add(nodeKey);
       saveCollapsed();
       renderDirTree();
       return;
     } else {
       // 未展开 → 展开 + 导航
-      collapsedTreeNodes.delete(nodeKey);
-      if (root) activeDir = root;
-      currentPath = path;
+      state.collapsedTreeNodes.delete(nodeKey);
+      if (root) state.activeDir = root;
+      state.currentPath = path;
       if (root) {
-        const dir = directories.find(d => d.path === root);
-        if (dir) activeFilter = dir.category;
+        const dir = state.directories.find(d => d.path === root);
+        if (dir) state.activeFilter = dir.category;
       }
     }
     renderNavBtns();
@@ -1535,7 +1328,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     render();
   });
 
-  searchInput.addEventListener("input", e => { searchQuery = e.target.value; render(); });
+  searchInput.addEventListener("input", e => { state.searchQuery = e.target.value; render(); });
 
   // ─── 语言切换 ───
   langBtn.addEventListener("click", () => {
@@ -1552,7 +1345,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   // 【原代码】a.href=p.src; a.download=... → 跨源(:3000)图片浏览器忽略 download 属性，直接跳转
   // 【改为】fetch blob → URL.createObjectURL → a.download → 真正下载
   document.getElementById("lbDownload").addEventListener("click", async () => {
-    const p = lbList[Math.min(lightboxIdx, lbList.length - 1)];
+    const p = state.lbList[Math.min(state.lightboxIdx, state.lbList.length - 1)];
     if (!p || !p.src) return;
     const filename = (p.name || "image").replace(/[\\/:*?"<>|]/g, "_");
     try {
@@ -1578,8 +1371,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   // “登录用户可点收藏，游客可以看”
   document.getElementById("lbFav").addEventListener("click", e => {
     e.stopPropagation();
-    const p = lbList[Math.min(lightboxIdx, lbList.length - 1)];
-    if (p) toggleFavorite(p).then(() => updateLightbox(lbList));
+    const p = state.lbList[Math.min(state.lightboxIdx, state.lbList.length - 1)];
+    if (p) toggleFavorite(p).then(() => updateLightbox(state.lbList));
   });
   lightbox.addEventListener("click", e => { if (e.target === lightbox) closeLightbox(); });
   document.addEventListener("keydown", e => {
@@ -1589,41 +1382,11 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     if (e.key === "ArrowRight") lbNext();
   });
 
-  // “③点开图片之后，除了按钮切换图片，加上可以滑动切换”
-  // “点开图片之后，前后图片也都被点开，中间稍微有几厘米间距，滑动时前后图片一起滑动”
-  // → 三图轮播：拖动整个 .lb-carousel 容器（前后图一起动），松手超阈值切换、否则弹回
-  let lbDrag = null; // { startX, startY, moved }
-  function lbDragStart(x, y) {
-    lbDrag = { startX: x, startY: y, moved: false };
-    lbCarousel.style.transition = "none";          // 拖动中禁用过渡，跟手
-  }
-  function lbDragMove(x, y) {
-    if (!lbDrag) return;
-    const dx = x - lbDrag.startX;
-    const dy = y - lbDrag.startY;
-    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) lbDrag.moved = true;
-    if (lbDrag.moved && Math.abs(dx) > Math.abs(dy)) {
-      lbCarousel.style.transform = `translateX(${dx}px)`;
-    }
-  }
-  function lbDragEnd(x, y) {
-    if (!lbDrag) return;
-    const dx = x - lbDrag.startX;
-    const moved = lbDrag.moved;
-    lbDrag = null;
-    if (moved && Math.abs(dx) > 80) {
-      // 切换走 lbSlide：从当前拖动位置平滑滑到目标（transitionend 后换图）
-      if (dx > 0) lbPrev(); else lbNext();
-    } else {
-      lbCarousel.style.transition = "transform .3s ease";
-      lbCarousel.style.transform = "";                     // 弹回原位
-      setTimeout(() => { lbCarousel.style.transition = ""; }, 350);
-    }
-  }
+  // 触摸/鼠标拖拽切换：实现见 lightbox.js（lbDragStart / lbDragMove / lbDragEnd）
   // 触摸（绑定到 lightbox，前后图也可见时整体可拖动）
   lightbox.addEventListener("touchstart", e => { lbDragStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
   lightbox.addEventListener("touchmove", e => {
-    if (lbDrag && lbDrag.moved) e.preventDefault();
+    if (isLbDragging()) e.preventDefault();
     lbDragMove(e.touches[0].clientX, e.touches[0].clientY);
   }, { passive: false });
   lightbox.addEventListener("touchend", e => { lbDragEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY); }, { passive: true });
@@ -1651,12 +1414,12 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   /* ─── Settings ─── */
   // “展开折叠都是点设置按钮，单独搞个关闭按钮”→ ⚙ 切换 open，✕ 只关不切换
   settingsBtn.addEventListener("click", () => {
-    if (passwordSet && !authed) { openLoginModal(); return; }  // 登录后才能修改设置
+    if (state.passwordSet && !state.authed) { openLoginModal(); return; }  // 登录后才能修改设置
     const isOpen = settingsPanel.classList.toggle("open");
     if (isOpen) renderSettings();
   });
   // “展开折叠都是点设置按钮，单独搞个关闭按钮”→ 已删 ✕ 关闭按钮，⚙ 即可展开/折叠
-  loginBtn.addEventListener("click", () => { if (!authed) openLoginModal(); });
+  loginBtn.addEventListener("click", () => { if (!state.authed) openLoginModal(); });
   // 设置面板内 logout 按钮
   if (settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", () => doLogout());
 
@@ -1670,7 +1433,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     const fail = (msg) => { if (pwErrorEl) { pwErrorEl.textContent = msg; pwErrorEl.style.display = "block"; } };
     if (next.length < 4) return fail(t("pwTooShort"));
     if (next !== (pwConfirmEl ? pwConfirmEl.value : "")) return fail(t("pwMismatch"));
-    if (passwordSet && !(pwOldEl && pwOldEl.value)) return fail(t("pwNeedOld"));
+    if (state.passwordSet && !(pwOldEl && pwOldEl.value)) return fail(t("pwNeedOld"));
 
     pwSubmitBtn.disabled = true;
     try {
@@ -1679,8 +1442,8 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
         oldPassword: pwOldEl ? pwOldEl.value : "",
       });
       // 首次设置后服务端即要求登录，本机已是设置态 → 标记为已登录
-      passwordSet = true;
-      authed = true;
+      state.passwordSet = true;
+      state.authed = true;
       updateAuthUI();
       syncPasswordUI();
       if (pwOldEl) pwOldEl.value = "";
@@ -1749,7 +1512,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   }
 
   function renderCategories() {
-    categoryList.innerHTML = categories.map((c, i) => `
+    categoryList.innerHTML = state.categories.map((c, i) => `
       <li class="category-item">
         <label class="category-color" title="${escapeHTML(t("editColor"))}">
           <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
@@ -1762,25 +1525,25 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     categoryList.querySelectorAll(".cat-name-input").forEach(inp => {
       inp.addEventListener("input", e => {
         const idx = +e.target.dataset.idx;
-        categories[idx].label = e.target.value;
+        state.categories[idx].label = e.target.value;
         renderNavBtns(); renderDirTree(); renderDirectories(); render();
       });
     });
     categoryList.querySelectorAll(".cat-color-input").forEach(inp => {
       inp.addEventListener("input", e => {
         const idx = +e.target.dataset.idx;
-        categories[idx].color = e.target.value;
+        state.categories[idx].color = e.target.value;
         renderNavBtns(); renderDirTree(); renderDirectories(); render();
       });
     });
     categoryList.querySelectorAll(".category-del").forEach(btn => {
       btn.addEventListener("click", () => {
         const idx = +btn.dataset.idx;
-        const removed = categories[idx].name;
-        categories.splice(idx, 1);
+        const removed = state.categories[idx].name;
+        state.categories.splice(idx, 1);
         // 引用被删分类的目录 → 回退 "all"
-        directories.forEach(d => { if (d.category === removed) d.category = "all"; });
-        if (activeFilter === removed) activeFilter = "all";
+        state.directories.forEach(d => { if (d.category === removed) d.category = "all"; });
+        if (state.activeFilter === removed) state.activeFilter = "all";
         renderCategories(); renderNavBtns(); renderDirTree(); renderDirectories(); render();
         saveSettings();
       });
@@ -1788,13 +1551,13 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   }
 
   function renderDirectories() {
-    dirList.innerHTML = directories.map((d, i) => `
+    dirList.innerHTML = state.directories.map((d, i) => `
       <li class="dir-item-settings">
         <span class="dir-icon">📁</span>
         <input type="text" value="${escapeHTML(d.path)}" data-idx="${i}" class="dir-path-input" placeholder="${escapeHTML(t("dirPath"))}"/>
         <select data-idx="${i}" class="dir-cat-select" title="${escapeHTML(t("belongsTo"))}">
           <option value="all" ${d.category === "all" || !d.category ? "selected" : ""}>${escapeHTML(t("all"))}</option>
-          ${categories.map(c =>
+          ${state.categories.map(c =>
             `<option value="${c.name}" ${d.category === c.name ? "selected" : ""}>${escapeHTML(c.label)}</option>`
           ).join("")}
         </select>
@@ -1804,22 +1567,22 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
     dirList.querySelectorAll(".dir-path-input").forEach(inp => {
       inp.addEventListener("input", e => {
-        directories[+e.target.dataset.idx].path = e.target.value;
+        state.directories[+e.target.dataset.idx].path = e.target.value;
         renderDirTree(); render();
         saveSettings();
       });
     });
     dirList.querySelectorAll(".dir-cat-select").forEach(sel => {
       sel.addEventListener("change", e => {
-        directories[+e.target.dataset.idx].category = e.target.value;
+        state.directories[+e.target.dataset.idx].category = e.target.value;
         renderDirTree();
         saveSettings(true); // reload images (category assignment changed)
       });
     });
     dirList.querySelectorAll(".dir-del").forEach(btn => {
       btn.addEventListener("click", () => {
-        directories.splice(+btn.dataset.idx, 1);
-        if (activeDir && !directories.find(d => d.path === activeDir)) activeDir = null;
+        state.directories.splice(+btn.dataset.idx, 1);
+        if (state.activeDir && !state.directories.find(d => d.path === state.activeDir)) state.activeDir = null;
         renderDirectories(); renderDirTree(); render();
         saveSettings(true);
       });
@@ -1827,7 +1590,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
   }
 
   function renderUserImages() {
-    imageList.innerHTML = userImages.map((img, i) => `
+    imageList.innerHTML = state.userImages.map((img, i) => `
       <li class="image-item">
         <img src="${escapeHTML(img.src)}" alt=""/>
         <span>${escapeHTML(img.title)}</span>
@@ -1836,7 +1599,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     `).join("");
     imageList.querySelectorAll(".img-del").forEach(btn => {
       btn.addEventListener("click", () => {
-        userImages.splice(+btn.dataset.idx, 1);
+        state.userImages.splice(+btn.dataset.idx, 1);
         renderUserImages(); render();
       });
     });
@@ -1860,7 +1623,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       //   原先 name = slugify(label)，会把「崩坏3」变成 id「bh3」——索引目录按 id 命名
       //   （cache-index/<id>），于是前端显示「崩坏3」而索引文件夹叫「bh3」，看着对不上。
       //   目录名由 index-store 的 slugKey() 负责文件系统安全，不需要在这里 slug 化。
-      categories.push({ name: name, label: name, color: colors[categories.length % colors.length] });
+      state.categories.push({ name: name, label: name, color: colors[state.categories.length % colors.length] });
       renderCategories(); renderNavBtns(); renderDirTree(); renderDirectories(); render();
       saveSettings();
     }
@@ -1922,7 +1685,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     });
     li.querySelector(".db-select").addEventListener("click", () => {
       // “直接默认指向all，作为里面的子文件夹。然后可以再分类”
-      directories.push({ path: cwd, category: "all" });
+      state.directories.push({ path: cwd, category: "all" });
       li.remove(); dirBrowserOpen = false;
       renderDirectories(); renderNavBtns(); renderDirTree(); render();
       saveSettings(true);
@@ -1937,7 +1700,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       try {
-        await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories, directories });
+        await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories: state.categories, directories: state.directories });
         showNotification(t("settingsSaved"), "success");
         if (reload) await loadAPIImages();
       } catch (e) {
@@ -1977,11 +1740,11 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
   async function handleFiles(files) {
     // 上传权限（“上传功能不能上传到收藏目录；不登录只能上传到预设分类游客”）
-    if (activeFilter === "favorites") {
+    if (state.activeFilter === "favorites") {
       showNotification(t("favNoUpload") || "收藏分类不可上传", "error");
       return;
     }
-    const isGuest = !authedUser;
+    const isGuest = !state.authedUser;
     let targetCat, targetDir = "";
     if (isGuest) {
       // 游客：只能上传到预设“游客”分类，实际存储项目本地 uploads/（无 targetDir）
@@ -1989,12 +1752,12 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     } else {
       // 登录后：可以上传到其他目录（若当前在真实目录，则写文件到该目录；否则存本地）
       // 分类只从配置来（categories 由 /api/lumigather 下发）；拿不到就明确报错终止，不写死任何默认分类
-      targetCat = activeFilter !== "all" && activeFilter !== "guest" ? activeFilter : (categories[0]?.name || "");
+      targetCat = state.activeFilter !== "all" && state.activeFilter !== "guest" ? state.activeFilter : (state.categories[0]?.name || "");
       if (!targetCat) {
         window.alert("请先在设置里创建分类，或先进入某个分类再上传");
         return;
       }
-      if (activeDir) targetDir = activeDir;
+      if (state.activeDir) targetDir = state.activeDir;
     }
     for (const file of files) {
       if (!file.type.startsWith("image/")) continue;
@@ -2007,7 +1770,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
           continue;
         }
         // 本地 uploads（游客 或 登录后无 activeDir 时）
-        userImages.push({
+        state.userImages.push({
           id:    result.id,
           src:   window.API.apiUrl(result.url),
           w:     600, h: 800,
@@ -2020,7 +1783,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       } catch (e) {
         const reader = new FileReader();
         reader.onload = ev => {
-          userImages.push({
+          state.userImages.push({
             src: ev.target.result, w: 600, h: 800,
             title: file.name.replace(/\.[^/.]+$/, ""),
             cat: targetCat, dirId: "Uploaded", dirName: "Uploaded",
@@ -2034,7 +1797,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
     }
     // 如果有上传到真实目录，只刷新上传目录所属的根（带 noCache 强制服务端跳过 30s 缓存）
     if (targetDir) {
-      const root = directories
+      const root = state.directories
         .map(d => d.path)
         .filter(p => targetDir === p || targetDir.startsWith(p + '/'))
         .sort((a, b) => b.length - a.length)[0];

@@ -13,8 +13,66 @@
     // 设置页的标题（/api/lumigather → data.title）；空 = 没设过，回退品牌链
     favicon: "",
     // 由设置页决定：emoji 或图片 URL
-    brand: {}
+    brand: {},
     // 品牌默认值（/api/lumigather → data.brand）：只兜底，绝不覆盖设置页的值
+    /* ── 当前浏览位置 ── */
+    activeFilter: "all",
+    // 选中的分类名，或 "all" / "favorites" / "guest"
+    activeDir: null,
+    // 当前配置根目录 path
+    currentPath: "",
+    // 当前相对路径（相对根目录，""=根）
+    searchQuery: "",
+    sortBy: "name",
+    // "name" | "count" | "time"
+    /* ── 导航历史（顶部 < > 后退前进）─── */
+    navHistory: [],
+    // 路径历史栈 [{activeDir, currentPath, activeFilter}, ...]
+    navHistoryIdx: -1,
+    // 当前指针（-1=空栈）
+    navHistorySuppress: false,
+    // 恢复历史时不 push（防循环）
+    navRestoredFromMemory: false,
+    // 本层是否刚从"记忆路径"恢复（决定路径失效时能否自动回退）
+    /* ── 收藏 ── */
+    favoriteImages: [],
+    // [{src, name, title, cat, ...}]
+    favoriteSrcs: /* @__PURE__ */ new Set(),
+    // 收藏 src 集合（快速查找）
+    authedUser: false,
+    // 是否登录（登录后才能点收藏）
+    /* ── 登录态 ── */
+    authed: false,
+    // 当前会话已登录
+    passwordSet: false,
+    // 服务端是否设置了访问密码
+    /* ── 数据 ── */
+    loading: false,
+    layerLoaded: false,
+    // 本层数据是否已至少加载过一次（区分"还没加载"与"路径已失效"）
+    categories: [],
+    // [{ name, label, color }]
+    directories: [],
+    // [{ path, category }]
+    apiImages: [],
+    // 来自服务端文件系统
+    userImages: [],
+    // 本地上传
+    uploadedImages: [],
+    // 服务端 uploads/ 目录图片（游客上传，重启后仍可见）
+    dirTreeByRoot: /* @__PURE__ */ new Map(),
+    // 服务端子目录结构：root → Map(绝对 relPath → {name, relPath, count, mtime, hasSub})
+    /* ── 灯箱 ── */
+    lightboxIdx: -1,
+    lbList: [],
+    // 当前 lightbox 可浏览数组
+    /* ── 折叠/展开（localStorage 持久化）─── */
+    collapsedZips: /* @__PURE__ */ new Set(),
+    // 手动收起的压缩包（key=zip路径）
+    expandedGroups: /* @__PURE__ */ new Set(),
+    // 手动展开的分组（默认折叠，key=分组名）
+    collapsedTreeNodes: /* @__PURE__ */ new Set()
+    // 手动折叠的侧边栏节点（key=rootPath|relPath）
   };
 
   // web/src/dom.js
@@ -106,14 +164,22 @@
   };
   var langUiRefreshImpl = () => {
   };
+  var navBtnsRenderImpl = () => {
+  };
   function setRebuildImpl(fn) {
     rebuildImpl = fn;
+  }
+  function requestRebuild() {
+    rebuildImpl();
   }
   function setLangUiRefreshImpl(fn) {
     langUiRefreshImpl = fn;
   }
   function refreshLangDependentUi() {
     langUiRefreshImpl();
+  }
+  function requestNavBtnsRender() {
+    navBtnsRenderImpl();
   }
 
   // web/src/i18n.js
@@ -202,6 +268,206 @@
     }
   }
 
+  // web/src/favorites.js
+  function normalizeFavSrc(src) {
+    if (!src) return src;
+    if (!/^https?:\/\//i.test(src)) return src;
+    try {
+      const u = new URL(src);
+      return u.pathname + u.search;
+    } catch (_) {
+      return src;
+    }
+  }
+  function getPathFromSrc(src) {
+    if (!src) return "";
+    try {
+      let file = src;
+      if (/^https?:\/\//i.test(src)) {
+        const u = new URL(src);
+        file = u.pathname + u.search;
+      }
+      const m = file.match(/[?&]file=([^&]+)/);
+      if (!m) return "";
+      const decoded = decodeURIComponent(m[1]);
+      return decoded;
+    } catch (_) {
+      return "";
+    }
+  }
+  async function loadFavorites() {
+    try {
+      const [favs, auth] = await Promise.all([
+        window.API.apiGet("/favorites"),
+        window.API.apiAuthStatus()
+      ]);
+      state.favoriteImages = (Array.isArray(favs) ? favs : []).map((f) => ({ ...f, src: normalizeFavSrc(f.src) }));
+      state.favoriteSrcs = new Set(state.favoriteImages.map((f) => f.src));
+      state.authedUser = auth.needsSetup === true ? true : auth.authed === true;
+    } catch (_) {
+      state.favoriteImages = [];
+      state.favoriteSrcs = /* @__PURE__ */ new Set();
+    }
+  }
+  function updateFavoriteMarks(p, src) {
+    const on = state.favoriteSrcs.has(src);
+    const targets = [p && p.src, src].filter(Boolean);
+    let touched = 0;
+    document.querySelectorAll("#gallery .card img").forEach((img) => {
+      const s = img.getAttribute("src");
+      if (!s || targets.indexOf(s) === -1) return;
+      const card = img.closest(".card");
+      if (!card) return;
+      const mark = card.querySelector(".card-fav");
+      if (on && !mark) {
+        const span = document.createElement("span");
+        span.className = "card-fav";
+        span.textContent = "❤️";
+        card.appendChild(span);
+        touched++;
+      } else if (!on && mark) {
+        mark.remove();
+        touched++;
+      }
+    });
+    return touched;
+  }
+  async function toggleFavorite(p) {
+    if (!state.authedUser) {
+      showNotification(t("loginFirst") || "请先登录", "warn");
+      return;
+    }
+    const src = normalizeFavSrc(p.src);
+    if (!src) return;
+    if (state.favoriteSrcs.has(src)) {
+      await window.API.apiDelete("/favorites", { src });
+      state.favoriteSrcs.delete(src);
+      state.favoriteImages = state.favoriteImages.filter((f) => f.src !== src);
+    } else {
+      const item = {
+        src,
+        name: p.name,
+        title: p.title || p.name,
+        cat: p.cat,
+        dir: p.parentDir || p.dir,
+        size: p.size,
+        root: p.rootPath || state.activeDir,
+        path: p.path || ""
+        // 绝对路径（lightbox 显示用）
+      };
+      await window.API.apiPost("/favorites", item);
+      state.favoriteSrcs.add(src);
+      state.favoriteImages.push({ ...item, src });
+    }
+    updateFavoriteMarks(p, src);
+    requestNavBtnsRender();
+    if (state.activeFilter === "favorites") requestRebuild();
+  }
+
+  // web/src/lightbox.js
+  var lbAnimating = false;
+  var lbDrag = null;
+  function openLightbox(idx, items) {
+    state.lbList = items || [];
+    state.lightboxIdx = idx;
+    updateLightbox(state.lbList);
+    dom.lightbox.classList.add("open");
+    document.body.style.overflow = "hidden";
+  }
+  function updateLightbox(items) {
+    const total = items.length;
+    const cur = items[Math.min(state.lightboxIdx, total - 1)];
+    if (!cur) return;
+    const prev = items[(state.lightboxIdx - 1 + total) % total];
+    const next = items[(state.lightboxIdx + 1) % total];
+    dom.lbImgCur.src = cur.src || "";
+    dom.lbImgPrev.src = prev ? prev.src : "";
+    dom.lbImgNext.src = next ? next.src : "";
+    dom.lbCarousel.style.transform = "";
+    const title = cur.title || cur.name || "Untitled";
+    const catMeta = state.categories.find((c) => c.name === cur.cat);
+    const dir = cur.dirName || cur.dir || "";
+    const srcPath = state.activeFilter === "favorites" ? cur.path || getPathFromSrc(cur.src) || cur.root || "" : "";
+    dom.lbInfo.innerHTML = `
+    <div class="lb-title">${escapeHTML(title)}</div>
+    <div class="lb-cat">${escapeHTML(dir)}${cur.size ? " · " + cur.size : ""} · ${escapeHTML(catMeta?.label || cur.cat || "")}</div>
+    ${srcPath ? `<div class="lb-path">📁 ${escapeHTML(srcPath)}</div>` : ""}`;
+    const lbFav = document.getElementById("lbFav");
+    if (lbFav) {
+      const isFav = state.favoriteSrcs.has(cur.src);
+      lbFav.textContent = isFav ? "❤️" : "🩷";
+      lbFav.style.opacity = state.authedUser ? "1" : "0.5";
+      lbFav.title = state.authedUser ? isFav ? t("removeFav") || "取消收藏" : t("addFav") || "收藏" : t("loginFirst") || "请先登录";
+    }
+  }
+  function closeLightbox() {
+    dom.lightbox.classList.remove("open");
+    document.body.style.overflow = "";
+  }
+  function lbSlide(dir) {
+    if (!state.lbList.length || lbAnimating) return;
+    lbAnimating = true;
+    const slideW = (dom.lbImgCur.offsetWidth || Math.min(window.innerWidth * 0.7, 600)) + 40;
+    dom.lbCarousel.style.transition = "transform .32s cubic-bezier(.25,.8,.35,1)";
+    dom.lbCarousel.style.transform = `translateX(${-dir * slideW}px)`;
+    const done = () => {
+      if (!lbAnimating) return;
+      lbAnimating = false;
+      dom.lbCarousel.style.transition = "none";
+      state.lightboxIdx = (state.lightboxIdx + dir + state.lbList.length) % state.lbList.length;
+      updateLightbox(state.lbList);
+      setTimeout(() => {
+        dom.lbCarousel.style.transition = "";
+      }, 50);
+    };
+    const onEnd = (ev) => {
+      if (ev.propertyName === "transform") {
+        dom.lbCarousel.removeEventListener("transitionend", onEnd);
+        done();
+      }
+    };
+    dom.lbCarousel.addEventListener("transitionend", onEnd);
+    setTimeout(done, 420);
+  }
+  function lbPrev() {
+    lbSlide(-1);
+  }
+  function lbNext() {
+    lbSlide(1);
+  }
+  function isLbDragging() {
+    return !!(lbDrag && lbDrag.moved);
+  }
+  function lbDragStart(x, y) {
+    lbDrag = { startX: x, startY: y, moved: false };
+    dom.lbCarousel.style.transition = "none";
+  }
+  function lbDragMove(x, y) {
+    if (!lbDrag) return;
+    const dx = x - lbDrag.startX;
+    const dy = y - lbDrag.startY;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) lbDrag.moved = true;
+    if (lbDrag.moved && Math.abs(dx) > Math.abs(dy)) {
+      dom.lbCarousel.style.transform = `translateX(${dx}px)`;
+    }
+  }
+  function lbDragEnd(x, y) {
+    if (!lbDrag) return;
+    const dx = x - lbDrag.startX;
+    const moved = lbDrag.moved;
+    lbDrag = null;
+    if (moved && Math.abs(dx) > 80) {
+      if (dx > 0) lbPrev();
+      else lbNext();
+    } else {
+      dom.lbCarousel.style.transition = "transform .3s ease";
+      dom.lbCarousel.style.transform = "";
+      setTimeout(() => {
+        dom.lbCarousel.style.transition = "";
+      }, 350);
+    }
+  }
+
   // web/src/main.js
   (() => {
     const {
@@ -242,74 +508,49 @@
       uploadBtn,
       fileInput
     } = dom;
-    let activeFilter = "all";
-    let activeDir = null;
-    let currentPath = "";
-    let searchQuery = "";
-    let sortBy = "name";
-    let lightboxIdx = -1;
-    let navHistory = [];
-    let navHistoryIdx = -1;
-    let navHistorySuppress = false;
-    let favoriteImages = [];
-    let favoriteSrcs = /* @__PURE__ */ new Set();
-    let authedUser = false;
-    let loading = false;
-    let categories = [];
-    let directories = [];
-    let apiImages = [];
-    let userImages = [];
-    const dirTreeByRoot = /* @__PURE__ */ new Map();
-    let uploadedImages = [];
-    let lbList = [];
-    let collapsedZips = /* @__PURE__ */ new Set();
     const ZIPS_KEY = "galleryCollapsedZips";
     const GROUPS_KEY = "galleryExpandedGroups";
     const TREENODES_KEY = "galleryCollapsedTreeNodes";
-    let expandedGroups = /* @__PURE__ */ new Set();
-    let collapsedTreeNodes = /* @__PURE__ */ new Set();
     function loadCollapsed() {
       try {
         const z = JSON.parse(localStorage.getItem(ZIPS_KEY) || "[]");
-        if (Array.isArray(z)) collapsedZips = new Set(z);
+        if (Array.isArray(z)) state.collapsedZips = new Set(z);
         const g = JSON.parse(localStorage.getItem(GROUPS_KEY) || "[]");
-        if (Array.isArray(g)) expandedGroups = new Set(g);
+        if (Array.isArray(g)) state.expandedGroups = new Set(g);
         const tn = JSON.parse(localStorage.getItem(TREENODES_KEY) || "[]");
-        if (Array.isArray(tn)) collapsedTreeNodes = new Set(tn);
+        if (Array.isArray(tn)) state.collapsedTreeNodes = new Set(tn);
       } catch (_) {
       }
     }
     function saveCollapsed() {
       try {
-        localStorage.setItem(ZIPS_KEY, JSON.stringify([...collapsedZips]));
-        localStorage.setItem(GROUPS_KEY, JSON.stringify([...expandedGroups]));
-        localStorage.setItem(TREENODES_KEY, JSON.stringify([...collapsedTreeNodes]));
+        localStorage.setItem(ZIPS_KEY, JSON.stringify([...state.collapsedZips]));
+        localStorage.setItem(GROUPS_KEY, JSON.stringify([...state.expandedGroups]));
+        localStorage.setItem(TREENODES_KEY, JSON.stringify([...state.collapsedTreeNodes]));
       } catch (_) {
       }
     }
-    let authed = false;
-    let passwordSet = false;
     async function refreshAuth() {
       try {
         const s = await window.API.apiAuthStatus();
-        authed = !!s.authed;
-        passwordSet = !!s.passwordSet;
+        state.authed = !!s.authed;
+        state.passwordSet = !!s.passwordSet;
       } catch (e) {
-        authed = false;
-        passwordSet = false;
+        state.authed = false;
+        state.passwordSet = false;
       }
       updateAuthUI();
     }
     function syncPasswordUI() {
-      if (pwOldEl) pwOldEl.style.display = passwordSet ? "block" : "none";
-      if (pwSubmitBtn) pwSubmitBtn.textContent = t(passwordSet ? "pwChange" : "pwSet");
+      if (pwOldEl) pwOldEl.style.display = state.passwordSet ? "block" : "none";
+      if (pwSubmitBtn) pwSubmitBtn.textContent = t(state.passwordSet ? "pwChange" : "pwSet");
     }
     function updateAuthUI() {
       if (!loginBtn || !settingsBtn) return;
-      if (!passwordSet) {
+      if (!state.passwordSet) {
         loginBtn.style.display = "none";
         settingsBtn.style.display = "inline-block";
-      } else if (authed) {
+      } else if (state.authed) {
         loginBtn.style.display = "none";
         settingsBtn.style.display = "inline-block";
       } else {
@@ -319,7 +560,7 @@
         settingsBtn.style.display = "none";
       }
       const settingsLogout = document.getElementById("settingsLogout");
-      if (settingsLogout) settingsLogout.style.display = passwordSet && authed ? "block" : "none";
+      if (settingsLogout) settingsLogout.style.display = state.passwordSet && state.authed ? "block" : "none";
       syncPasswordUI();
     }
     function openLoginModal() {
@@ -336,8 +577,8 @@
       const pw = loginPassword.value || "";
       const r = await window.API.apiLogin(pw);
       if (r && r.ok) {
-        authed = true;
-        authedUser = true;
+        state.authed = true;
+        state.authedUser = true;
         closeLoginModal();
         updateAuthUI();
         showNotification(t("loginSuccess") || "登录成功", "success");
@@ -350,10 +591,10 @@
     }
     async function doLogout() {
       await window.API.apiLogout();
-      authed = false;
-      authedUser = false;
-      favoriteImages = [];
-      favoriteSrcs = /* @__PURE__ */ new Set();
+      state.authed = false;
+      state.authedUser = false;
+      state.favoriteImages = [];
+      state.favoriteSrcs = /* @__PURE__ */ new Set();
       updateAuthUI();
       settingsPanel.classList.remove("open");
       showNotification(t("logoutSuccess") || "已退出登录", "success");
@@ -366,8 +607,8 @@
         state.galleryTitle = data.title || "";
         state.favicon = data.favicon || "";
         state.brand = data.brand || {};
-        categories = Array.isArray(data.categories) ? data.categories : [];
-        directories = Array.isArray(data.directories) ? data.directories : [];
+        state.categories = Array.isArray(data.categories) ? data.categories : [];
+        state.directories = Array.isArray(data.directories) ? data.directories : [];
         window.__LUMIGATHER_FS_ROOT = data.fsRoot || "/";
         window.__LUMIGATHER_IMAGES_PER_ROW = Number(data.imagesPerRow) > 0 ? Number(data.imagesPerRow) : 20;
       } catch (e) {
@@ -376,15 +617,15 @@
       restoreNav();
       try {
         const urlDir = new URLSearchParams(location.search).get("dir");
-        if (urlDir && directories.length) {
-          for (const d of directories) {
+        if (urlDir && state.directories.length) {
+          for (const d of state.directories) {
             const rootBasename = (d.path || "").split("/").pop();
             if (urlDir.startsWith(rootBasename)) {
-              activeDir = d.path;
+              state.activeDir = d.path;
               const rest = urlDir.slice(rootBasename.length).replace(/^\//, "");
-              currentPath = rest;
-              navRestoredFromMemory = rest !== "";
-              activeFilter = d.category || "all";
+              state.currentPath = rest;
+              state.navRestoredFromMemory = rest !== "";
+              state.activeFilter = d.category || "all";
               break;
             }
           }
@@ -414,113 +655,16 @@
     async function loadUploaded() {
       try {
         const list = await window.API.apiGet("/uploaded");
-        uploadedImages = Array.isArray(list) ? list : [];
+        state.uploadedImages = Array.isArray(list) ? list : [];
       } catch (_) {
-        uploadedImages = [];
+        state.uploadedImages = [];
       }
-    }
-    function normalizeFavSrc(src) {
-      if (!src) return src;
-      if (!/^https?:\/\//i.test(src)) return src;
-      try {
-        const u = new URL(src);
-        return u.pathname + u.search;
-      } catch (_) {
-        return src;
-      }
-    }
-    function getPathFromSrc(src) {
-      if (!src) return "";
-      try {
-        let file = src;
-        if (/^https?:\/\//i.test(src)) {
-          const u = new URL(src);
-          file = u.pathname + u.search;
-        }
-        const m = file.match(/[?&]file=([^&]+)/);
-        if (!m) return "";
-        const decoded = decodeURIComponent(m[1]);
-        return decoded;
-      } catch (_) {
-        return "";
-      }
-    }
-    async function loadFavorites() {
-      try {
-        const [favs, auth] = await Promise.all([
-          window.API.apiGet("/favorites"),
-          // 用 apiAuthStatus()（内部把框架 /status 的 needsAuth 转成 authed）判定登录态；
-          // 不要直接 apiGet('/status')——框架返回 needsAuth 字段而非 authed，
-          // 裸取 auth.authed 恒为 undefined → 已设密码时登录了 authedUser 仍为 false（收藏提示未登录）
-          window.API.apiAuthStatus()
-        ]);
-        favoriteImages = (Array.isArray(favs) ? favs : []).map((f) => ({ ...f, src: normalizeFavSrc(f.src) }));
-        favoriteSrcs = new Set(favoriteImages.map((f) => f.src));
-        authedUser = auth.needsSetup === true ? true : auth.authed === true;
-      } catch (_) {
-        favoriteImages = [];
-        favoriteSrcs = /* @__PURE__ */ new Set();
-      }
-    }
-    function updateFavoriteMarks(p, src) {
-      const on = favoriteSrcs.has(src);
-      const targets = [p && p.src, src].filter(Boolean);
-      let touched = 0;
-      document.querySelectorAll("#gallery .card img").forEach((img) => {
-        const s = img.getAttribute("src");
-        if (!s || targets.indexOf(s) === -1) return;
-        const card = img.closest(".card");
-        if (!card) return;
-        const mark = card.querySelector(".card-fav");
-        if (on && !mark) {
-          const span = document.createElement("span");
-          span.className = "card-fav";
-          span.textContent = "❤️";
-          card.appendChild(span);
-          touched++;
-        } else if (!on && mark) {
-          mark.remove();
-          touched++;
-        }
-      });
-      return touched;
-    }
-    async function toggleFavorite(p) {
-      if (!authedUser) {
-        showNotification(t("loginFirst") || "请先登录", "warn");
-        return;
-      }
-      const src = normalizeFavSrc(p.src);
-      if (!src) return;
-      if (favoriteSrcs.has(src)) {
-        await window.API.apiDelete("/favorites", { src });
-        favoriteSrcs.delete(src);
-        favoriteImages = favoriteImages.filter((f) => f.src !== src);
-      } else {
-        const item = {
-          src,
-          name: p.name,
-          title: p.title || p.name,
-          cat: p.cat,
-          dir: p.parentDir || p.dir,
-          size: p.size,
-          root: p.rootPath || activeDir,
-          path: p.path || ""
-          // 绝对路径（lightbox 显示用）
-        };
-        await window.API.apiPost("/favorites", item);
-        favoriteSrcs.add(src);
-        favoriteImages.push({ ...item, src });
-      }
-      updateFavoriteMarks(p, src);
-      renderNavBtns();
-      if (activeFilter === "favorites") render();
     }
     let loadRunId = 0;
     function mapRawImages(rawMap) {
-      const deepest = [...directories].sort((a, b) => b.path.length - a.path.length);
+      const deepest = [...state.directories].sort((a, b) => b.path.length - a.path.length);
       return Array.from(rawMap.values()).map((im) => {
-        const d = deepest.find((x) => im.path.startsWith(x.path)) || directories[0] || { category: "all", path: "" };
+        const d = deepest.find((x) => im.path.startsWith(x.path)) || state.directories[0] || { category: "all", path: "" };
         const rootPath = d.path || "";
         const relPath = rootPath && im.path.startsWith(rootPath + "/") ? im.path.slice(rootPath.length + 1) : im.path;
         const slashIdx = relPath.lastIndexOf("/");
@@ -543,10 +687,10 @@
     }
     function mergeDirTree(root, baseRel, dirs) {
       if (!Array.isArray(dirs) || !dirs.length) return;
-      let tree = dirTreeByRoot.get(root);
+      let tree = state.dirTreeByRoot.get(root);
       if (!tree) {
         tree = /* @__PURE__ */ new Map();
-        dirTreeByRoot.set(root, tree);
+        state.dirTreeByRoot.set(root, tree);
       }
       for (const d of dirs) {
         const abs = baseRel ? baseRel + "/" + d.relPath : d.relPath;
@@ -558,16 +702,16 @@
     }
     function applyImages(mapped, onlyRoot) {
       if (onlyRoot) {
-        apiImages = [...apiImages.filter((x) => x.rootPath !== onlyRoot), ...mapped];
+        state.apiImages = [...state.apiImages.filter((x) => x.rootPath !== onlyRoot), ...mapped];
       } else {
-        apiImages = mapped;
+        state.apiImages = mapped;
       }
     }
     async function loadAPIImages(onlyRoot, noCache) {
-      if (loading) return;
-      loading = true;
+      if (state.loading) return;
+      state.loading = true;
       const runId = ++loadRunId;
-      const targets = onlyRoot ? directories.filter((d) => d.path === onlyRoot) : directories;
+      const targets = onlyRoot ? state.directories.filter((d) => d.path === onlyRoot) : state.directories;
       async function fetchLayer(dir, relPath, recursive, skipRel) {
         try {
           const qs = `/images?root=${encodeURIComponent(dir.path)}` + (relPath ? `&path=${encodeURIComponent(relPath)}` : "") + (recursive ? "&recursive=true" : "") + (skipRel ? `&skip=${encodeURIComponent(skipRel)}` : "") + (noCache ? "&noCache=true" : "");
@@ -579,7 +723,7 @@
       }
       showNotification(t("loadingImages"), "info");
       const firstMap = /* @__PURE__ */ new Map();
-      const firstTargets = activeDir && !onlyRoot ? [{ dir: directories.find((d) => d.path === activeDir), rel: currentPath || "" }] : targets.map((dir) => ({ dir, rel: activeDir && dir.path === activeDir ? currentPath || "" : "" }));
+      const firstTargets = state.activeDir && !onlyRoot ? [{ dir: state.directories.find((d) => d.path === state.activeDir), rel: state.currentPath || "" }] : targets.map((dir) => ({ dir, rel: state.activeDir && dir.path === state.activeDir ? state.currentPath || "" : "" }));
       const firstPairs = firstTargets.filter((t2) => t2.dir);
       const firsts = await Promise.all(firstPairs.map((t2) => fetchLayer(t2.dir, t2.rel, true)));
       if (runId !== loadRunId) return;
@@ -604,9 +748,9 @@
         }
       }
       const firstFp = scopeFingerprint();
-      const step1Rel = activeDir && !onlyRoot ? currentPath || "" : "";
+      const step1Rel = state.activeDir && !onlyRoot ? state.currentPath || "" : "";
       const fullMap = /* @__PURE__ */ new Map();
-      const results = await Promise.all(targets.map((dir) => fetchLayer(dir, "", true, step1Rel && dir.path === activeDir ? step1Rel : "")));
+      const results = await Promise.all(targets.map((dir) => fetchLayer(dir, "", true, step1Rel && dir.path === state.activeDir ? step1Rel : "")));
       if (runId !== loadRunId) return;
       targets.forEach((dir, i) => {
         if (results[i]) mergeDirTree(dir.path, "", results[i].dirs);
@@ -617,9 +761,9 @@
         for (const im of imgData.images || []) mergedMap.set(im.path, im);
       }
       applyImages(mapRawImages(mergedMap), onlyRoot);
-      loading = false;
-      showNotification(t("loadedImages", { n: apiImages.length }), "success");
-      layerLoaded = true;
+      state.loading = false;
+      showNotification(t("loadedImages", { n: state.apiImages.length }), "success");
+      state.layerLoaded = true;
       const afterFp = scopeFingerprint();
       if (afterFp === firstFp) {
         try {
@@ -638,12 +782,12 @@
     function renderNavBtns() {
       const nav = document.getElementById("nav");
       nav.innerHTML = `
-      <button class="nav-btn ${activeDir === null && activeFilter !== "favorites" && activeFilter !== "guest" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
-      <button class="nav-btn ${activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">🩷 ${escapeHTML(t("favorites") || "收藏")}</button>
-      <button class="nav-btn ${activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">👤 ${escapeHTML(t("guest") || "游客")}</button>
-      ${categories.map((c) => {
-        const dirs = directories.filter((d) => d.category === c.name);
-        const isActive = dirs.some((d) => d.path === activeDir);
+      <button class="nav-btn ${state.activeDir === null && state.activeFilter !== "favorites" && state.activeFilter !== "guest" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
+      <button class="nav-btn ${state.activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${state.activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">🩷 ${escapeHTML(t("favorites") || "收藏")}</button>
+      <button class="nav-btn ${state.activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${state.activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">👤 ${escapeHTML(t("guest") || "游客")}</button>
+      ${state.categories.map((c) => {
+        const dirs = state.directories.filter((d) => d.category === c.name);
+        const isActive = dirs.some((d) => d.path === state.activeDir);
         return `
         <button class="nav-btn ${isActive ? "active" : ""}"
                 data-filter="${c.name}"
@@ -656,46 +800,46 @@
         btn.addEventListener("click", () => {
           const filter = btn.dataset.filter;
           if (filter === "all") {
-            if (activeDir) {
-              navByDir[activeDir] = currentPath;
+            if (state.activeDir) {
+              navByDir[state.activeDir] = state.currentPath;
               saveNav();
             }
-            activeDir = null;
-            currentPath = "";
-            activeFilter = "all";
+            state.activeDir = null;
+            state.currentPath = "";
+            state.activeFilter = "all";
             saveNav();
             pushNavHistory();
             renderNavBtns();
             renderDirTree();
             render();
           } else if (filter === "favorites") {
-            if (activeDir) {
-              navByDir[activeDir] = currentPath;
+            if (state.activeDir) {
+              navByDir[state.activeDir] = state.currentPath;
               saveNav();
             }
-            activeDir = null;
-            currentPath = "";
-            activeFilter = "favorites";
+            state.activeDir = null;
+            state.currentPath = "";
+            state.activeFilter = "favorites";
             saveNav();
             pushNavHistory();
             renderNavBtns();
             renderDirTree();
             render();
           } else if (filter === "guest") {
-            if (activeDir) {
-              navByDir[activeDir] = currentPath;
+            if (state.activeDir) {
+              navByDir[state.activeDir] = state.currentPath;
               saveNav();
             }
-            activeDir = null;
-            currentPath = "";
-            activeFilter = "guest";
+            state.activeDir = null;
+            state.currentPath = "";
+            state.activeFilter = "guest";
             saveNav();
             pushNavHistory();
             renderNavBtns();
             renderDirTree();
             render();
           } else {
-            const dir = directories.find((d) => d.category === filter);
+            const dir = state.directories.find((d) => d.category === filter);
             if (dir) switchDir(dir.path);
           }
         });
@@ -703,7 +847,7 @@
     }
     function buildDirTreeFor(rootPath) {
       const root = { name: rootPath.split("/").pop() || rootPath, relPath: "", children: /* @__PURE__ */ new Map() };
-      const tree = dirTreeByRoot.get(rootPath);
+      const tree = state.dirTreeByRoot.get(rootPath);
       if (!tree) return root;
       for (const rel of tree.keys()) {
         let node = root;
@@ -717,23 +861,23 @@
       return root;
     }
     function renderDirTree() {
-      if (!categories.length) {
+      if (!state.categories.length) {
         dirTree.innerHTML = "";
         return;
       }
-      let html = `<li class="dir-item ${activeDir === null ? "active" : ""}"
+      let html = `<li class="dir-item ${state.activeDir === null ? "active" : ""}"
         data-root="all"><span class="dir-icon">◈</span><span>${escapeHTML(t("all"))}</span></li>`;
       const catOrder = {};
-      categories.forEach((c, i) => catOrder[c.name] = i);
+      state.categories.forEach((c, i) => catOrder[c.name] = i);
       const grouped = {};
-      directories.forEach((d) => {
-        const cat = catOrder[d.category] !== void 0 ? d.category : categories[0]?.name || "all";
+      state.directories.forEach((d) => {
+        const cat = catOrder[d.category] !== void 0 ? d.category : state.categories[0]?.name || "all";
         if (!grouped[cat]) grouped[cat] = [];
         grouped[cat].push(d);
       });
-      const activeRoot = activeDir;
-      const activePath = currentPath;
-      categories.forEach((c) => {
+      const activeRoot = state.activeDir;
+      const activePath = state.currentPath;
+      state.categories.forEach((c) => {
         const dirs = grouped[c.name] || [];
         if (!dirs.length) return;
         html += `<li class="dir-group">
@@ -744,7 +888,7 @@
         dirs.forEach((d) => {
           const name = d.path.split("/").pop() || d.path;
           const isActiveRoot = activeRoot === d.path;
-          const cls = activeRoot === d.path && !currentPath ? "active" : "";
+          const cls = activeRoot === d.path && !state.currentPath ? "active" : "";
           html += `<li class="dir-item ${cls}" data-root="${escapeHTML(d.path)}" data-path="">
           <span class="dir-icon">${isActiveRoot ? "🗂" : "📁"}</span><span title="${escapeHTML(d.path)}">${escapeHTML(name)}</span>
         </li>`;
@@ -763,7 +907,7 @@
         const active = activePath === child.relPath;
         const isAncestor = !!activePath && (activePath === child.relPath || activePath.startsWith(child.relPath + "/"));
         const nodeKey = rootPath + "|" + child.relPath;
-        const manuallyCollapsed = collapsedTreeNodes.has(nodeKey);
+        const manuallyCollapsed = state.collapsedTreeNodes.has(nodeKey);
         const expanded = (active || isAncestor) && !manuallyCollapsed;
         const hasKids = child.children.size > 0;
         const icon = hasKids ? expanded ? "▾" : "▸" : "📁";
@@ -775,75 +919,73 @@
       return html;
     }
     function saveNav() {
-      if (activeDir) navByDir[activeDir] = currentPath;
+      if (state.activeDir) navByDir[state.activeDir] = state.currentPath;
       try {
         localStorage.setItem("galleryNav", JSON.stringify({
-          activeDir,
+          activeDir: state.activeDir,
           navByDir
         }));
       } catch (_) {
       }
     }
     function pushNavHistory() {
-      if (navHistorySuppress) return;
-      const state2 = { activeDir, currentPath, activeFilter };
-      navHistory = navHistory.slice(0, navHistoryIdx + 1);
-      const last = navHistory[navHistory.length - 1];
-      if (last && last.activeDir === state2.activeDir && last.currentPath === state2.currentPath) return;
-      navHistory.push(state2);
-      navHistoryIdx = navHistory.length - 1;
+      if (state.navHistorySuppress) return;
+      const navPoint = { activeDir: state.activeDir, currentPath: state.currentPath, activeFilter: state.activeFilter };
+      state.navHistory = state.navHistory.slice(0, state.navHistoryIdx + 1);
+      const last = state.navHistory[state.navHistory.length - 1];
+      if (last && last.activeDir === navPoint.activeDir && last.currentPath === navPoint.currentPath) return;
+      state.navHistory.push(navPoint);
+      state.navHistoryIdx = state.navHistory.length - 1;
     }
     function navBack() {
-      if (navHistoryIdx <= 0) return;
-      navHistoryIdx--;
-      const s = navHistory[navHistoryIdx];
-      navHistorySuppress = true;
-      activeDir = s.activeDir;
-      currentPath = s.currentPath;
-      activeFilter = s.activeFilter;
+      if (state.navHistoryIdx <= 0) return;
+      state.navHistoryIdx--;
+      const s = state.navHistory[state.navHistoryIdx];
+      state.navHistorySuppress = true;
+      state.activeDir = s.activeDir;
+      state.currentPath = s.currentPath;
+      state.activeFilter = s.activeFilter;
       saveNav();
       renderNavBtns();
       renderDirTree();
       render();
-      navHistorySuppress = false;
+      state.navHistorySuppress = false;
     }
     function navForward() {
-      if (navHistoryIdx >= navHistory.length - 1) return;
-      navHistoryIdx++;
-      const s = navHistory[navHistoryIdx];
-      navHistorySuppress = true;
-      activeDir = s.activeDir;
-      currentPath = s.currentPath;
-      activeFilter = s.activeFilter;
+      if (state.navHistoryIdx >= state.navHistory.length - 1) return;
+      state.navHistoryIdx++;
+      const s = state.navHistory[state.navHistoryIdx];
+      state.navHistorySuppress = true;
+      state.activeDir = s.activeDir;
+      state.currentPath = s.currentPath;
+      state.activeFilter = s.activeFilter;
       saveNav();
       renderNavBtns();
       renderDirTree();
       render();
-      navHistorySuppress = false;
+      state.navHistorySuppress = false;
     }
     let navByDir = {};
-    let navRestoredFromMemory = false;
-    let layerLoaded = false;
     function restoreNav() {
       try {
         const s = localStorage.getItem("galleryNav");
         if (!s) return;
         const o = JSON.parse(s);
         if (o && o.navByDir) navByDir = o.navByDir;
-        if (o && o.activeDir && directories.some((d) => d.path === o.activeDir)) {
-          activeDir = o.activeDir;
-          currentPath = navByDir[activeDir] || "";
-          navRestoredFromMemory = currentPath !== "";
+        if (o && o.activeDir && state.directories.some((d) => d.path === o.activeDir)) {
+          state.activeDir = o.activeDir;
+          state.currentPath = navByDir[state.activeDir] || "";
+          state.navRestoredFromMemory = state.currentPath !== "";
         }
       } catch (_) {
       }
     }
     function switchDir(newDir) {
-      if (activeDir) navByDir[activeDir] = currentPath;
-      activeDir = newDir;
-      currentPath = navByDir[newDir] || "";
-      navRestoredFromMemory = currentPath !== "";
-      activeFilter = "all";
+      if (state.activeDir) navByDir[state.activeDir] = state.currentPath;
+      state.activeDir = newDir;
+      state.currentPath = navByDir[newDir] || "";
+      state.navRestoredFromMemory = state.currentPath !== "";
+      state.activeFilter = "all";
       saveNav();
       pushNavHistory();
       renderNavBtns();
@@ -858,11 +1000,11 @@
       return `${window.API.apiUrl(`/api/zip/img?path=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(fileName)}`)}`;
     }
     function getFiltered() {
-      let list = [...apiImages, ...userImages];
-      if (activeFilter !== "all") list = list.filter((p) => p.cat === activeFilter);
-      if (activeDir) list = list.filter((p) => p.dirId === activeDir);
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
+      let list = [...state.apiImages, ...state.userImages];
+      if (state.activeFilter !== "all") list = list.filter((p) => p.cat === state.activeFilter);
+      if (state.activeDir) list = list.filter((p) => p.dirId === state.activeDir);
+      if (state.searchQuery) {
+        const q = state.searchQuery.toLowerCase();
         list = list.filter(
           (p) => (p.title || "").toLowerCase().includes(q) || (p.cat || "").toLowerCase().includes(q) || (p.name || "").toLowerCase().includes(q)
         );
@@ -871,13 +1013,13 @@
     }
     function arrangeLayer() {
       const images = [];
-      const pool = [...apiImages, ...userImages];
-      const baseRel = currentPath || "";
+      const pool = [...state.apiImages, ...state.userImages];
+      const baseRel = state.currentPath || "";
       const prefix = baseRel ? baseRel + "/" : "";
       const all = [];
       const childMap = /* @__PURE__ */ new Map();
-      for (const [root, tree] of dirTreeByRoot) {
-        if (activeDir && root !== activeDir) continue;
+      for (const [root, tree] of state.dirTreeByRoot) {
+        if (state.activeDir && root !== state.activeDir) continue;
         for (const e of tree.values()) {
           if (baseRel && !e.relPath.startsWith(prefix)) continue;
           all.push({ name: e.name, relPath: e.relPath, count: e.count || 0, mtime: e.mtime || 0, hasSub: !!e.hasSub, root });
@@ -899,8 +1041,8 @@
       }
       for (const p of pool) {
         const root = p.rootPath || p.dirId || "Uploaded";
-        if (activeFilter !== "all" && p.cat !== activeFilter) continue;
-        if (p.rootPath && activeDir && root !== activeDir) continue;
+        if (state.activeFilter !== "all" && p.cat !== state.activeFilter) continue;
+        if (p.rootPath && state.activeDir && root !== state.activeDir) continue;
         const rel = p.rootPath ? p.relPath || "" : "";
         const parts = rel.split("/").filter(Boolean);
         const dir = parts.slice(0, -1).join("/");
@@ -910,7 +1052,7 @@
           directImagesOf.get(dir).push(p);
         }
         if (dir === baseRel) {
-          if (!searchQuery || (p.title || p.name || "").toLowerCase().includes(searchQuery.toLowerCase())) images.push(p);
+          if (!state.searchQuery || (p.title || p.name || "").toLowerCase().includes(state.searchQuery.toLowerCase())) images.push(p);
         }
       }
       for (const sd of subDirs.values()) {
@@ -973,8 +1115,8 @@
         }
       }
       const list = flat;
-      if (sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-      else if (sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+      if (state.sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      else if (state.sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
       else list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
       return { subDirs: list, images };
     }
@@ -983,11 +1125,11 @@
       card.className = "card" + (p.isGif ? " gif-card" : "");
       const title = p.title || p.name || "Untitled";
       const cat = p.cat || "unknown";
-      const catMeta = categories.find((c) => c.name === cat);
+      const catMeta = state.categories.find((c) => c.name === cat);
       const dir = opts.dir || p.dirName || p.dir || "";
       const size = p.size || "";
       const tag = p.isGif ? `<span class="card-tag" style="background:rgba(244,114,182,.9)">GIF ${p.frameCount || ""}${escapeHTML(t("gifFramesUnit"))}</span>` : `<span class="card-tag" style="background:${catMeta?.color || "rgba(0,0,0,.5)"}">${escapeHTML(catMeta?.label || cat)}</span>`;
-      const favMark = favoriteSrcs.has(p.src) ? `<span class="card-fav">❤️</span>` : "";
+      const favMark = state.favoriteSrcs.has(p.src) ? `<span class="card-fav">❤️</span>` : "";
       card.innerHTML = `
       <img src="${escapeHTML(p.src || "")}" alt="${escapeHTML(title)}" loading="lazy" decoding="async" draggable="false"/>
       ${tag}
@@ -1021,13 +1163,13 @@
       }
     }
     function render() {
-      if (activeFilter === "favorites") {
+      if (state.activeFilter === "favorites") {
         gallery.innerHTML = "";
         empty.style.display = "none";
         gallery.style.display = "";
         const sortBar = document.createElement("div");
         sortBar.className = "sort-bar";
-        sortBar.innerHTML = `<span class="sort-count">🩷 ${favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
+        sortBar.innerHTML = `<span class="sort-count">🩷 ${state.favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
         gallery.appendChild(sortBar);
         const favCat = (p) => {
           if (p.cat) return p.cat;
@@ -1040,16 +1182,16 @@
           return "__uncat__";
         };
         const byCat = /* @__PURE__ */ new Map();
-        for (const p of favoriteImages) {
+        for (const p of state.favoriteImages) {
           const cat = favCat(p);
           if (!byCat.has(cat)) byCat.set(cat, []);
           byCat.get(cat).push(p);
         }
-        const catOrder = new Map(categories.map((c, i) => [c.name, i]));
+        const catOrder = new Map(state.categories.map((c, i) => [c.name, i]));
         const keys = [...byCat.keys()].sort((a, b) => (catOrder.has(a) ? catOrder.get(a) : 999) - (catOrder.has(b) ? catOrder.get(b) : 999) || a.localeCompare(b, "zh-CN"));
         for (const cat of keys) {
           const imgs = byCat.get(cat);
-          const catMeta = categories.find((c) => c.name === cat);
+          const catMeta = state.categories.find((c) => c.name === cat);
           const label = cat === "__uncat__" ? t("uncategorized") || "未分类" : catMeta?.label || cat;
           const section = document.createElement("div");
           section.className = "dir-section";
@@ -1059,14 +1201,14 @@
           section.appendChild(header);
           const grid = document.createElement("div");
           grid.className = "dir-grid";
-          imgs.forEach((p) => grid.appendChild(makeCard(p, { dir: p.dir || "", lbList: favoriteImages })));
+          imgs.forEach((p) => grid.appendChild(makeCard(p, { dir: p.dir || "", lbList: state.favoriteImages })));
           section.appendChild(grid);
           gallery.appendChild(section);
         }
-        renderBreadcrumb(favoriteImages, favoriteImages.length);
+        renderBreadcrumb(state.favoriteImages, state.favoriteImages.length);
         return;
       }
-      if (activeFilter === "guest") {
+      if (state.activeFilter === "guest") {
         gallery.innerHTML = "";
         empty.style.display = "none";
         gallery.style.display = "";
@@ -1089,14 +1231,14 @@
         renderBreadcrumb(guestImgs, guestImgs.length);
         return;
       }
-      if (navRestoredFromMemory && currentPath && layerLoaded) {
+      if (state.navRestoredFromMemory && state.currentPath && state.layerLoaded) {
         const restoredScope = arrangeLayer();
         if (!restoredScope.subDirs.length && !restoredScope.images.length) {
-          const parentPath = currentPath.split("/").slice(0, -1).join("/");
-          currentPath = parentPath;
+          const parentPath = state.currentPath.split("/").slice(0, -1).join("/");
+          state.currentPath = parentPath;
           saveNav();
         }
-        navRestoredFromMemory = false;
+        state.navRestoredFromMemory = false;
       }
       let guard = 0;
       while (guard++ < 40) {
@@ -1105,8 +1247,8 @@
         if (sc.subDirs.length !== 1) break;
         const only = sc.subDirs[0];
         if (!only.isGroup && !only.hasSub) break;
-        if (currentPath === only.relPath) break;
-        currentPath = only.relPath;
+        if (state.currentPath === only.relPath) break;
+        state.currentPath = only.relPath;
         saveNav();
       }
       const { subDirs, images } = arrangeLayer();
@@ -1115,7 +1257,7 @@
       const leafDirs = subDirs.filter((sd) => !sd.isGroup && !sd.hasSub && sd.leafImages.length);
       const totalImgs = images.length + leafDirs.reduce((s, d) => s + d.leafImages.length, 0);
       gallery.innerHTML = "";
-      const curAbs0 = activeDir ? activeDir + (currentPath ? "/" + currentPath : "") : "";
+      const curAbs0 = state.activeDir ? state.activeDir + (state.currentPath ? "/" + state.currentPath : "") : "";
       if (!groups.length && !cardDirs.length && !leafDirs.length && !images.length && !curAbs0) {
         const pe = empty.querySelector("p");
         if (pe) pe.textContent = t("emptyDir");
@@ -1130,13 +1272,13 @@
         sortBar.className = "sort-bar";
         sortBar.innerHTML = `
         <span class="sort-label">${escapeHTML(t("sort"))}</span>
-        <button class="sort-btn ${sortBy === "name" ? "active" : ""}" data-sort="name">${escapeHTML(t("sortName"))}</button>
-        <button class="sort-btn ${sortBy === "count" ? "active" : ""}" data-sort="count">${escapeHTML(t("sortCount"))}</button>
-        <button class="sort-btn ${sortBy === "time" ? "active" : ""}" data-sort="time">${escapeHTML(t("sortTime"))}</button>
+        <button class="sort-btn ${state.sortBy === "name" ? "active" : ""}" data-sort="name">${escapeHTML(t("sortName"))}</button>
+        <button class="sort-btn ${state.sortBy === "count" ? "active" : ""}" data-sort="count">${escapeHTML(t("sortCount"))}</button>
+        <button class="sort-btn ${state.sortBy === "time" ? "active" : ""}" data-sort="time">${escapeHTML(t("sortTime"))}</button>
         <span class="sort-count">${subDirs.length} ${escapeHTML(t("folderCount"))}</span>`;
         sortBar.querySelectorAll(".sort-btn").forEach(
           (btn) => btn.addEventListener("click", () => {
-            sortBy = btn.dataset.sort;
+            state.sortBy = btn.dataset.sort;
             render();
           })
         );
@@ -1147,7 +1289,7 @@
         section.className = "dir-section";
         const header = document.createElement("div");
         header.className = "dir-section-header group";
-        const collapsed = !expandedGroups.has(g.name);
+        const collapsed = !state.expandedGroups.has(g.name);
         const timeStr = g.mtime ? fmtTime(g.mtime) : "";
         const metaText = `${timeStr ? timeStr : ""}${timeStr && g.count ? " · " : ""}${g.count ? g.count + " 张" : ""}${g.children && g.children.length ? " · " + g.children.length + " 项" : ""}`;
         const namePart = document.createElement("span");
@@ -1156,8 +1298,8 @@
         namePart.style.cursor = "pointer";
         namePart.title = t("enterDir") || "进入";
         namePart.addEventListener("click", () => {
-          if (activeDir) {
-            currentPath = g.relPath;
+          if (state.activeDir) {
+            state.currentPath = g.relPath;
             saveNav();
             renderDirTree();
             render();
@@ -1168,8 +1310,8 @@
         metaPart.textContent = metaText;
         metaPart.style.cursor = "pointer";
         metaPart.addEventListener("click", () => {
-          if (activeDir) {
-            currentPath = g.relPath;
+          if (state.activeDir) {
+            state.currentPath = g.relPath;
             saveNav();
             renderDirTree();
             render();
@@ -1184,8 +1326,8 @@
         togglePart.title = t("toggle") || "展开/折叠";
         togglePart.addEventListener("click", (e) => {
           e.stopPropagation();
-          if (expandedGroups.has(g.name)) expandedGroups.delete(g.name);
-          else expandedGroups.add(g.name);
+          if (state.expandedGroups.has(g.name)) state.expandedGroups.delete(g.name);
+          else state.expandedGroups.add(g.name);
           saveCollapsed();
           render();
         });
@@ -1199,7 +1341,7 @@
               const subSection = document.createElement("div");
               subSection.className = "dir-section nested-group";
               subSection.style.marginLeft = depth * 12 + "px";
-              const subCollapsed = !expandedGroups.has(sd.name);
+              const subCollapsed = !state.expandedGroups.has(sd.name);
               const subHeader = document.createElement("div");
               subHeader.className = "dir-section-header group nested";
               subHeader.style.fontSize = "0.85em";
@@ -1208,8 +1350,8 @@
               subName.textContent = sd.name;
               subName.style.cursor = "pointer";
               subName.addEventListener("click", () => {
-                if (activeDir) {
-                  currentPath = sd.relPath;
+                if (state.activeDir) {
+                  state.currentPath = sd.relPath;
                   saveNav();
                   pushNavHistory();
                   renderDirTree();
@@ -1222,8 +1364,8 @@
               subMeta.textContent = `${st ? st : ""}${st && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}`;
               subMeta.style.cursor = "pointer";
               subMeta.addEventListener("click", () => {
-                if (activeDir) {
-                  currentPath = sd.relPath;
+                if (state.activeDir) {
+                  state.currentPath = sd.relPath;
                   saveNav();
                   pushNavHistory();
                   renderDirTree();
@@ -1237,8 +1379,8 @@
               subToggle.style.marginLeft = "auto";
               subToggle.addEventListener("click", (e) => {
                 e.stopPropagation();
-                if (expandedGroups.has(sd.name)) expandedGroups.delete(sd.name);
-                else expandedGroups.add(sd.name);
+                if (state.expandedGroups.has(sd.name)) state.expandedGroups.delete(sd.name);
+                else state.expandedGroups.add(sd.name);
                 saveCollapsed();
                 render();
               });
@@ -1248,8 +1390,8 @@
               subSection.appendChild(subHeader);
               if (!subCollapsed) {
                 const subKids = (sd.children || []).slice();
-                if (sortBy === "count") subKids.sort((a, b) => (b.count || 0) - (a.count || 0) || a.name.localeCompare(b.name));
-                else if (sortBy === "time") subKids.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));
+                if (state.sortBy === "count") subKids.sort((a, b) => (b.count || 0) - (a.count || 0) || a.name.localeCompare(b.name));
+                else if (state.sortBy === "time") subKids.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));
                 else subKids.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
                 subKids.forEach((k) => subSection.appendChild(renderChild(k, depth + 1)));
               }
@@ -1263,8 +1405,8 @@
               leafHeader.style.fontSize = "0.8em";
               leafHeader.innerHTML = `<span class="dir-section-icon">📂</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
               leafHeader.addEventListener("click", () => {
-                if (!activeDir && sd.root) activeDir = sd.root;
-                currentPath = sd.relPath;
+                if (!state.activeDir && sd.root) state.activeDir = sd.root;
+                state.currentPath = sd.relPath;
                 saveNav();
                 renderDirTree();
                 render();
@@ -1284,8 +1426,8 @@
             <span class="folder-name">${escapeHTML(sd.name)}</span>
             <span class="folder-meta">${escapeHTML(ctime)}${ctime && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}</span>`;
             fc.addEventListener("click", () => {
-              if (!activeDir && sd.root) activeDir = sd.root;
-              currentPath = sd.relPath;
+              if (!state.activeDir && sd.root) state.activeDir = sd.root;
+              state.currentPath = sd.relPath;
               saveNav();
               pushNavHistory();
               renderDirTree();
@@ -1294,8 +1436,8 @@
             return fc;
           };
           const kids = (g.children || []).slice();
-          if (sortBy === "count") kids.sort((a, b) => (b.count || 0) - (a.count || 0) || a.name.localeCompare(b.name));
-          else if (sortBy === "time") kids.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));
+          if (state.sortBy === "count") kids.sort((a, b) => (b.count || 0) - (a.count || 0) || a.name.localeCompare(b.name));
+          else if (state.sortBy === "time") kids.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));
           else kids.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
           let wrap = null;
           const flushWrap = () => {
@@ -1333,8 +1475,8 @@
           <span class="folder-name">${escapeHTML(sd.name)}</span>
           <span class="folder-meta">${escapeHTML(timeStr)}${timeStr && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}</span>`;
           fc.addEventListener("click", () => {
-            if (!activeDir && sd.root) activeDir = sd.root;
-            currentPath = sd.relPath;
+            if (!state.activeDir && sd.root) state.activeDir = sd.root;
+            state.currentPath = sd.relPath;
             saveNav();
             pushNavHistory();
             renderDirTree();
@@ -1351,8 +1493,8 @@
         header.className = "dir-section-header leaf";
         header.innerHTML = `<span class="dir-section-icon">📂</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
         header.addEventListener("click", () => {
-          if (!activeDir && sd.root) activeDir = sd.root;
-          currentPath = sd.relPath;
+          if (!state.activeDir && sd.root) state.activeDir = sd.root;
+          state.currentPath = sd.relPath;
           saveNav();
           pushNavHistory();
           renderDirTree();
@@ -1368,10 +1510,10 @@
       if (images.length) {
         const grid = document.createElement("div");
         grid.className = "dir-grid";
-        images.forEach((p) => grid.appendChild(makeCard(p, { dir: currentPath, lbList: images })));
+        images.forEach((p) => grid.appendChild(makeCard(p, { dir: state.currentPath, lbList: images })));
         gallery.appendChild(grid);
       }
-      const curAbs = activeDir ? activeDir + (currentPath ? "/" + currentPath : "") : "";
+      const curAbs = state.activeDir ? state.activeDir + (state.currentPath ? "/" + state.currentPath : "") : "";
       if (curAbs) {
         scanZipsInDir(curAbs).then((zips) => {
           const zipList = zips.filter((z) => z.images && z.images.length);
@@ -1387,7 +1529,7 @@
           const zipWrap = document.createElement("div");
           zipWrap.className = "zip-wrap";
           zipList.forEach((z) => {
-            const collapsed = collapsedZips.has(z.path);
+            const collapsed = state.collapsedZips.has(z.path);
             const group = document.createElement("div");
             group.className = "zip-group" + (collapsed ? " collapsed" : "");
             const useGif = !!z.gifUrl;
@@ -1399,8 +1541,8 @@
             <span class="zip-name">${escapeHTML(z.name)}</span>
             <span class="zip-count">${z.images.length} ${escapeHTML(t("imagesCount"))}</span>`;
             head.addEventListener("click", () => {
-              if (collapsedZips.has(z.path)) collapsedZips.delete(z.path);
-              else collapsedZips.add(z.path);
+              if (state.collapsedZips.has(z.path)) state.collapsedZips.delete(z.path);
+              else state.collapsedZips.add(z.path);
               saveCollapsed();
               render();
             });
@@ -1430,21 +1572,21 @@
     }
     function renderBreadcrumb(items, totalImgs) {
       const count = totalImgs != null ? totalImgs : items && items.length || 0;
-      const canBack = navHistoryIdx > 0;
-      const canForward = navHistoryIdx < navHistory.length - 1;
+      const canBack = state.navHistoryIdx > 0;
+      const canForward = state.navHistoryIdx < state.navHistory.length - 1;
       let html = `<button class="nav-arrow ${canBack ? "" : "disabled"}" id="navBack" title="${escapeHTML(t("back") || "后退")}" ${canBack ? "" : "disabled"}>‹</button>`;
-      html += `<span class="crumb ${!activeDir ? "active" : ""}" data-nav-root data-root="all">${escapeHTML(t("home"))}</span>`;
-      if (activeDir) {
-        const rootName = activeDir.split("/").pop() || activeDir;
-        const rootActive = !currentPath;
-        html += `<span class="crumb-sep">›</span><span class="crumb ${rootActive ? "active" : ""}" data-nav-root data-root="${escapeHTML(activeDir)}" data-path="">${escapeHTML(rootName)}</span>`;
-        if (currentPath) {
-          const parts = currentPath.split("/");
+      html += `<span class="crumb ${!state.activeDir ? "active" : ""}" data-nav-root data-root="all">${escapeHTML(t("home"))}</span>`;
+      if (state.activeDir) {
+        const rootName = state.activeDir.split("/").pop() || state.activeDir;
+        const rootActive = !state.currentPath;
+        html += `<span class="crumb-sep">›</span><span class="crumb ${rootActive ? "active" : ""}" data-nav-root data-root="${escapeHTML(state.activeDir)}" data-path="">${escapeHTML(rootName)}</span>`;
+        if (state.currentPath) {
+          const parts = state.currentPath.split("/");
           let acc = "";
           parts.forEach((part, i) => {
             acc = acc ? acc + "/" + part : part;
             const isLast = i === parts.length - 1;
-            html += `<span class="crumb-sep">›</span><span class="crumb ${isLast ? "active" : ""}" data-nav-root data-root="${escapeHTML(activeDir)}" data-path="${escapeHTML(acc)}">${escapeHTML(part)}</span>`;
+            html += `<span class="crumb-sep">›</span><span class="crumb ${isLast ? "active" : ""}" data-nav-root data-root="${escapeHTML(state.activeDir)}" data-path="${escapeHTML(acc)}">${escapeHTML(part)}</span>`;
           });
         }
       }
@@ -1456,11 +1598,11 @@
           const root = el.dataset.root;
           const path = el.dataset.path || "";
           if (root === "all") {
-            activeDir = null;
-            currentPath = "";
+            state.activeDir = null;
+            state.currentPath = "";
           } else {
-            activeDir = root;
-            currentPath = path;
+            state.activeDir = root;
+            state.currentPath = path;
           }
           saveNav();
           pushNavHistory();
@@ -1472,107 +1614,38 @@
       document.getElementById("navBack")?.addEventListener("click", navBack);
       document.getElementById("navForward")?.addEventListener("click", navForward);
     }
-    function openLightbox(idx, items) {
-      lbList = items || [];
-      lightboxIdx = idx;
-      updateLightbox(lbList);
-      lightbox.classList.add("open");
-      document.body.style.overflow = "hidden";
-    }
-    function updateLightbox(items) {
-      const total = items.length;
-      const cur = items[Math.min(lightboxIdx, total - 1)];
-      if (!cur) return;
-      const prev = items[(lightboxIdx - 1 + total) % total];
-      const next = items[(lightboxIdx + 1) % total];
-      lbImgCur.src = cur.src || "";
-      lbImgPrev.src = prev ? prev.src : "";
-      lbImgNext.src = next ? next.src : "";
-      lbCarousel.style.transform = "";
-      const title = cur.title || cur.name || "Untitled";
-      const catMeta = categories.find((c) => c.name === cur.cat);
-      const dir = cur.dirName || cur.dir || "";
-      const srcPath = activeFilter === "favorites" ? cur.path || getPathFromSrc(cur.src) || cur.root || "" : "";
-      lbInfo.innerHTML = `
-      <div class="lb-title">${escapeHTML(title)}</div>
-      <div class="lb-cat">${escapeHTML(dir)}${cur.size ? " · " + cur.size : ""} · ${escapeHTML(catMeta?.label || cur.cat || "")}</div>
-      ${srcPath ? `<div class="lb-path">📁 ${escapeHTML(srcPath)}</div>` : ""}`;
-      const lbFav = document.getElementById("lbFav");
-      if (lbFav) {
-        const isFav = favoriteSrcs.has(cur.src);
-        lbFav.textContent = isFav ? "❤️" : "🩷";
-        lbFav.style.opacity = authedUser ? "1" : "0.5";
-        lbFav.title = authedUser ? isFav ? t("removeFav") || "取消收藏" : t("addFav") || "收藏" : t("loginFirst") || "请先登录";
-      }
-    }
-    function closeLightbox() {
-      lightbox.classList.remove("open");
-      document.body.style.overflow = "";
-    }
-    let lbAnimating = false;
-    function lbSlide(dir) {
-      if (!lbList.length || lbAnimating) return;
-      lbAnimating = true;
-      const slideW = (lbImgCur.offsetWidth || Math.min(window.innerWidth * 0.7, 600)) + 40;
-      lbCarousel.style.transition = "transform .32s cubic-bezier(.25,.8,.35,1)";
-      lbCarousel.style.transform = `translateX(${-dir * slideW}px)`;
-      const done = () => {
-        if (!lbAnimating) return;
-        lbAnimating = false;
-        lbCarousel.style.transition = "none";
-        lightboxIdx = (lightboxIdx + dir + lbList.length) % lbList.length;
-        updateLightbox(lbList);
-        setTimeout(() => {
-          lbCarousel.style.transition = "";
-        }, 50);
-      };
-      const onEnd = (ev) => {
-        if (ev.propertyName === "transform") {
-          lbCarousel.removeEventListener("transitionend", onEnd);
-          done();
-        }
-      };
-      lbCarousel.addEventListener("transitionend", onEnd);
-      setTimeout(done, 420);
-    }
-    function lbPrev() {
-      lbSlide(-1);
-    }
-    function lbNext() {
-      lbSlide(1);
-    }
     dirTree.addEventListener("click", (e) => {
       const item = e.target.closest(".dir-item");
       if (!item) return;
       const root = item.dataset.root;
       const path = item.dataset.path || "";
       const nodeKey = item.dataset.nodeKey || "";
-      const isAncestor = !!path && (currentPath === path || currentPath && currentPath.startsWith(path + "/"));
-      const isExpanded = isAncestor && !collapsedTreeNodes.has(nodeKey);
+      const isAncestor = !!path && (state.currentPath === path || state.currentPath && state.currentPath.startsWith(path + "/"));
+      const isExpanded = isAncestor && !state.collapsedTreeNodes.has(nodeKey);
       const hasKids = item.querySelector(".dir-icon")?.textContent === "▾" || item.querySelector(".dir-icon")?.textContent === "▸";
       if (root === "all" || !hasKids) {
         if (root === "all") {
-          activeDir = null;
-          currentPath = "";
-          activeFilter = "all";
+          state.activeDir = null;
+          state.currentPath = "";
+          state.activeFilter = "all";
         } else {
-          if (root) activeDir = root;
-          currentPath = path;
-          const dir = directories.find((d) => d.path === root);
-          if (dir) activeFilter = dir.category;
+          if (root) state.activeDir = root;
+          state.currentPath = path;
+          const dir = state.directories.find((d) => d.path === root);
+          if (dir) state.activeFilter = dir.category;
         }
       } else if (isExpanded) {
-        collapsedTreeNodes.add(nodeKey);
+        state.collapsedTreeNodes.add(nodeKey);
         saveCollapsed();
         renderDirTree();
         return;
       } else {
-        collapsedTreeNodes.delete(nodeKey);
-        if (root) activeDir = root;
-        currentPath = path;
+        state.collapsedTreeNodes.delete(nodeKey);
+        if (root) state.activeDir = root;
+        state.currentPath = path;
         if (root) {
-          const dir = directories.find((d) => d.path === root);
-          if (dir) activeFilter = dir.category;
+          const dir = state.directories.find((d) => d.path === root);
+          if (dir) state.activeFilter = dir.category;
         }
       }
       renderNavBtns();
@@ -1582,7 +1655,7 @@
       render();
     });
     searchInput.addEventListener("input", (e) => {
-      searchQuery = e.target.value;
+      state.searchQuery = e.target.value;
       render();
     });
     langBtn.addEventListener("click", () => {
@@ -1590,7 +1663,7 @@
       loadLang(next);
     });
     document.getElementById("lbDownload").addEventListener("click", async () => {
-      const p = lbList[Math.min(lightboxIdx, lbList.length - 1)];
+      const p = state.lbList[Math.min(state.lightboxIdx, state.lbList.length - 1)];
       if (!p || !p.src) return;
       const filename = (p.name || "image").replace(/[\\/:*?"<>|]/g, "_");
       try {
@@ -1619,8 +1692,8 @@
     });
     document.getElementById("lbFav").addEventListener("click", (e) => {
       e.stopPropagation();
-      const p = lbList[Math.min(lightboxIdx, lbList.length - 1)];
-      if (p) toggleFavorite(p).then(() => updateLightbox(lbList));
+      const p = state.lbList[Math.min(state.lightboxIdx, state.lbList.length - 1)];
+      if (p) toggleFavorite(p).then(() => updateLightbox(state.lbList));
     });
     lightbox.addEventListener("click", (e) => {
       if (e.target === lightbox) closeLightbox();
@@ -1631,41 +1704,11 @@
       if (e.key === "ArrowLeft") lbPrev();
       if (e.key === "ArrowRight") lbNext();
     });
-    let lbDrag = null;
-    function lbDragStart(x, y) {
-      lbDrag = { startX: x, startY: y, moved: false };
-      lbCarousel.style.transition = "none";
-    }
-    function lbDragMove(x, y) {
-      if (!lbDrag) return;
-      const dx = x - lbDrag.startX;
-      const dy = y - lbDrag.startY;
-      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) lbDrag.moved = true;
-      if (lbDrag.moved && Math.abs(dx) > Math.abs(dy)) {
-        lbCarousel.style.transform = `translateX(${dx}px)`;
-      }
-    }
-    function lbDragEnd(x, y) {
-      if (!lbDrag) return;
-      const dx = x - lbDrag.startX;
-      const moved = lbDrag.moved;
-      lbDrag = null;
-      if (moved && Math.abs(dx) > 80) {
-        if (dx > 0) lbPrev();
-        else lbNext();
-      } else {
-        lbCarousel.style.transition = "transform .3s ease";
-        lbCarousel.style.transform = "";
-        setTimeout(() => {
-          lbCarousel.style.transition = "";
-        }, 350);
-      }
-    }
     lightbox.addEventListener("touchstart", (e) => {
       lbDragStart(e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });
     lightbox.addEventListener("touchmove", (e) => {
-      if (lbDrag && lbDrag.moved) e.preventDefault();
+      if (isLbDragging()) e.preventDefault();
       lbDragMove(e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: false });
     lightbox.addEventListener("touchend", (e) => {
@@ -1689,7 +1732,7 @@
       collapseBtn.textContent = app.classList.contains("collapsed") ? "▶" : "◀";
     });
     settingsBtn.addEventListener("click", () => {
-      if (passwordSet && !authed) {
+      if (state.passwordSet && !state.authed) {
         openLoginModal();
         return;
       }
@@ -1697,7 +1740,7 @@
       if (isOpen) renderSettings();
     });
     loginBtn.addEventListener("click", () => {
-      if (!authed) openLoginModal();
+      if (!state.authed) openLoginModal();
     });
     if (settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", () => doLogout());
     async function submitPassword() {
@@ -1713,15 +1756,15 @@
       };
       if (next.length < 4) return fail(t("pwTooShort"));
       if (next !== (pwConfirmEl ? pwConfirmEl.value : "")) return fail(t("pwMismatch"));
-      if (passwordSet && !(pwOldEl && pwOldEl.value)) return fail(t("pwNeedOld"));
+      if (state.passwordSet && !(pwOldEl && pwOldEl.value)) return fail(t("pwNeedOld"));
       pwSubmitBtn.disabled = true;
       try {
         await window.API.apiPost("/change-password", {
           password: next,
           oldPassword: pwOldEl ? pwOldEl.value : ""
         });
-        passwordSet = true;
-        authed = true;
+        state.passwordSet = true;
+        state.authed = true;
         updateAuthUI();
         syncPasswordUI();
         if (pwOldEl) pwOldEl.value = "";
@@ -1787,7 +1830,7 @@
       }
     }
     function renderCategories() {
-      categoryList.innerHTML = categories.map((c, i) => `
+      categoryList.innerHTML = state.categories.map((c, i) => `
       <li class="category-item">
         <label class="category-color" title="${escapeHTML(t("editColor"))}">
           <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
@@ -1799,7 +1842,7 @@
       categoryList.querySelectorAll(".cat-name-input").forEach((inp) => {
         inp.addEventListener("input", (e) => {
           const idx = +e.target.dataset.idx;
-          categories[idx].label = e.target.value;
+          state.categories[idx].label = e.target.value;
           renderNavBtns();
           renderDirTree();
           renderDirectories();
@@ -1809,7 +1852,7 @@
       categoryList.querySelectorAll(".cat-color-input").forEach((inp) => {
         inp.addEventListener("input", (e) => {
           const idx = +e.target.dataset.idx;
-          categories[idx].color = e.target.value;
+          state.categories[idx].color = e.target.value;
           renderNavBtns();
           renderDirTree();
           renderDirectories();
@@ -1819,12 +1862,12 @@
       categoryList.querySelectorAll(".category-del").forEach((btn) => {
         btn.addEventListener("click", () => {
           const idx = +btn.dataset.idx;
-          const removed = categories[idx].name;
-          categories.splice(idx, 1);
-          directories.forEach((d) => {
+          const removed = state.categories[idx].name;
+          state.categories.splice(idx, 1);
+          state.directories.forEach((d) => {
             if (d.category === removed) d.category = "all";
           });
-          if (activeFilter === removed) activeFilter = "all";
+          if (state.activeFilter === removed) state.activeFilter = "all";
           renderCategories();
           renderNavBtns();
           renderDirTree();
@@ -1835,13 +1878,13 @@
       });
     }
     function renderDirectories() {
-      dirList.innerHTML = directories.map((d, i) => `
+      dirList.innerHTML = state.directories.map((d, i) => `
       <li class="dir-item-settings">
         <span class="dir-icon">📁</span>
         <input type="text" value="${escapeHTML(d.path)}" data-idx="${i}" class="dir-path-input" placeholder="${escapeHTML(t("dirPath"))}"/>
         <select data-idx="${i}" class="dir-cat-select" title="${escapeHTML(t("belongsTo"))}">
           <option value="all" ${d.category === "all" || !d.category ? "selected" : ""}>${escapeHTML(t("all"))}</option>
-          ${categories.map(
+          ${state.categories.map(
         (c) => `<option value="${c.name}" ${d.category === c.name ? "selected" : ""}>${escapeHTML(c.label)}</option>`
       ).join("")}
         </select>
@@ -1850,7 +1893,7 @@
     `).join("");
       dirList.querySelectorAll(".dir-path-input").forEach((inp) => {
         inp.addEventListener("input", (e) => {
-          directories[+e.target.dataset.idx].path = e.target.value;
+          state.directories[+e.target.dataset.idx].path = e.target.value;
           renderDirTree();
           render();
           saveSettings();
@@ -1858,15 +1901,15 @@
       });
       dirList.querySelectorAll(".dir-cat-select").forEach((sel) => {
         sel.addEventListener("change", (e) => {
-          directories[+e.target.dataset.idx].category = e.target.value;
+          state.directories[+e.target.dataset.idx].category = e.target.value;
           renderDirTree();
           saveSettings(true);
         });
       });
       dirList.querySelectorAll(".dir-del").forEach((btn) => {
         btn.addEventListener("click", () => {
-          directories.splice(+btn.dataset.idx, 1);
-          if (activeDir && !directories.find((d) => d.path === activeDir)) activeDir = null;
+          state.directories.splice(+btn.dataset.idx, 1);
+          if (state.activeDir && !state.directories.find((d) => d.path === state.activeDir)) state.activeDir = null;
           renderDirectories();
           renderDirTree();
           render();
@@ -1875,7 +1918,7 @@
       });
     }
     function renderUserImages() {
-      imageList.innerHTML = userImages.map((img, i) => `
+      imageList.innerHTML = state.userImages.map((img, i) => `
       <li class="image-item">
         <img src="${escapeHTML(img.src)}" alt=""/>
         <span>${escapeHTML(img.title)}</span>
@@ -1884,7 +1927,7 @@
     `).join("");
       imageList.querySelectorAll(".img-del").forEach((btn) => {
         btn.addEventListener("click", () => {
-          userImages.splice(+btn.dataset.idx, 1);
+          state.userImages.splice(+btn.dataset.idx, 1);
           renderUserImages();
           render();
         });
@@ -1905,7 +1948,7 @@
           return;
         }
         const colors = ["#c084fc", "#4ade80", "#f472b6", "#60a5fa", "#fbbf24", "#fb923c", "#38bdf8", "#34d399"];
-        categories.push({ name, label: name, color: colors[categories.length % colors.length] });
+        state.categories.push({ name, label: name, color: colors[state.categories.length % colors.length] });
         renderCategories();
         renderNavBtns();
         renderDirTree();
@@ -1967,7 +2010,7 @@
         loadDirList("/" + parts.join("/"));
       });
       li.querySelector(".db-select").addEventListener("click", () => {
-        directories.push({ path: cwd, category: "all" });
+        state.directories.push({ path: cwd, category: "all" });
         li.remove();
         dirBrowserOpen = false;
         renderDirectories();
@@ -1988,7 +2031,7 @@
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
         try {
-          await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories, directories });
+          await window.API.apiPost("/lumigather", { title: state.galleryTitle, categories: state.categories, directories: state.directories });
           showNotification(t("settingsSaved"), "success");
           if (reload) await loadAPIImages();
         } catch (e) {
@@ -2026,21 +2069,21 @@
     });
     fileInput.addEventListener("change", () => handleFiles(fileInput.files));
     async function handleFiles(files) {
-      if (activeFilter === "favorites") {
+      if (state.activeFilter === "favorites") {
         showNotification(t("favNoUpload") || "收藏分类不可上传", "error");
         return;
       }
-      const isGuest = !authedUser;
+      const isGuest = !state.authedUser;
       let targetCat, targetDir = "";
       if (isGuest) {
         targetCat = "guest";
       } else {
-        targetCat = activeFilter !== "all" && activeFilter !== "guest" ? activeFilter : categories[0]?.name || "";
+        targetCat = state.activeFilter !== "all" && state.activeFilter !== "guest" ? state.activeFilter : state.categories[0]?.name || "";
         if (!targetCat) {
           window.alert("请先在设置里创建分类，或先进入某个分类再上传");
           return;
         }
-        if (activeDir) targetDir = activeDir;
+        if (state.activeDir) targetDir = state.activeDir;
       }
       for (const file of files) {
         if (!file.type.startsWith("image/")) continue;
@@ -2051,7 +2094,7 @@
           if (result.targetDir) {
             continue;
           }
-          userImages.push({
+          state.userImages.push({
             id: result.id,
             src: window.API.apiUrl(result.url),
             w: 600,
@@ -2065,7 +2108,7 @@
         } catch (e) {
           const reader = new FileReader();
           reader.onload = (ev) => {
-            userImages.push({
+            state.userImages.push({
               src: ev.target.result,
               w: 600,
               h: 800,
@@ -2083,7 +2126,7 @@
         }
       }
       if (targetDir) {
-        const root = directories.map((d) => d.path).filter((p) => targetDir === p || targetDir.startsWith(p + "/")).sort((a, b) => b.length - a.length)[0];
+        const root = state.directories.map((d) => d.path).filter((p) => targetDir === p || targetDir.startsWith(p + "/")).sort((a, b) => b.length - a.length)[0];
         if (root) await loadAPIImages(root, true);
       }
       renderUserImages();

@@ -21,12 +21,14 @@ import url from "node:url";
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 
-/** 渲染点类型 → 匹配规则（按顺序判断，命中即记一条） */
+/** 渲染点类型 → 匹配规则（按顺序判断，命中即记一条）
+ *  模块化后有两类等价写法必须都覆盖：直接调用（render()）与经 hooks 出口调用（requestRebuild()）——
+ *  只认前者会让搬进模块的渲染点从基线上静默消失。 */
 const PATTERNS = [
-  { kind: "gallery-rebuild", re: /(^|[^.\w])render\s*\(\s*\)/, note: "整体重建画廊（gallery.innerHTML 清空后重铺）" },
+  { kind: "gallery-rebuild", re: /(^|[^.\w])(?:render|requestRebuild)\s*\(\s*\)/, note: "整体重建画廊（gallery.innerHTML 清空后重铺）" },
   { kind: "gallery-clear", re: /gallery\.innerHTML\s*=\s*""/, note: "清空画廊 DOM" },
   { kind: "dirTree-render", re: /renderDirTree\s*\(\s*\)/, note: "重建侧边目录树" },
-  { kind: "navBtns-render", re: /renderNavBtns\s*\(\s*\)/, note: "重建顶部导航按钮" },
+  { kind: "navBtns-render", re: /(?:renderNavBtns|requestNavBtnsRender)\s*\(\s*\)/, note: "重建顶部导航按钮" },
   { kind: "breadcrumb-render", re: /renderBreadcrumb\s*\(/, note: "重建面包屑" },
   { kind: "lightbox-update", re: /updateLightbox\s*\(/, note: "更新 lightbox（不重建画廊）" },
 ];
@@ -57,9 +59,11 @@ function parseArgs(argv) {
 /** 从某行往上找最近的函数定义名（找不到记 "top-level"） */
 function enclosingFunction(lines, idx) {
   for (let i = idx; i >= 0 && i > idx - 400; i--) {
-    const m = lines[i].match(/^\s*(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(/);
+    // 函数归属：ESM 模块里的函数带 export 前缀，同样要能识别（否则归属退化成 top-level，
+    // 渲染点一搬家归属就漂，基线会出现一堆无意义的"删除+新增"）
+    const m = lines[i].match(/^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(/);
     if (m) return m[1];
-    const m2 = lines[i].match(/^\s*(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=\s*(?:async\s*)?\(/);
+    const m2 = lines[i].match(/^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=\s*(?:async\s*)?\(/);
     if (m2) return m2[1];
   }
   return "top-level";
@@ -69,7 +73,9 @@ function enclosingFunction(lines, idx) {
 function collectSourceFiles(root) {
   const srcDir = path.join(root, SOURCE_DIR);
   if (fs.existsSync(srcDir)) {
-    const names = fs.readdirSync(srcDir).filter(n => n.endsWith(".js")).sort();
+    // hooks.js 只是渲染入口的转发层（函数体只有一句"调用已注册的实现"），
+    // 把它算成渲染点会凭空多出与真实重建无关的条目，因此不扫描。
+    const names = fs.readdirSync(srcDir).filter(n => n.endsWith(".js") && n !== "hooks.js").sort();
     if (names.length) return names.map(n => path.join(srcDir, n));
   }
   for (const rel of CANDIDATES) {

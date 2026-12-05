@@ -5,434 +5,434 @@
     {
       "kind": "breadcrumb-render",
       "func": "favCat",
-      "line": 1010,
-      "text": "renderBreadcrumb(favoriteImages, favoriteImages.length);"
-    },
-    {
-      "kind": "breadcrumb-render",
-      "func": "favCat",
-      "line": 1035,
+      "line": 892,
       "text": "renderBreadcrumb(guestImgs, guestImgs.length);"
     },
     {
       "kind": "breadcrumb-render",
+      "func": "favCat",
+      "line": 867,
+      "text": "renderBreadcrumb(state.favoriteImages, state.favoriteImages.length);"
+    },
+    {
+      "kind": "breadcrumb-render",
       "func": "flushWrap",
-      "line": 1378,
+      "line": 1235,
       "text": "renderBreadcrumb(images, totalImgs);"
     },
     {
       "kind": "breadcrumb-render",
       "func": "renderBreadcrumb",
-      "line": 1384,
+      "line": 1241,
       "text": "function renderBreadcrumb(items, totalImgs) {"
     },
     {
       "kind": "dirTree-render",
       "func": "favCat",
-      "line": 1121,
+      "line": 978,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "favCat",
-      "line": 1133,
-      "text": "renderDirTree();"
-    },
-    {
-      "kind": "dirTree-render",
-      "func": "lbNext",
-      "line": 1519,
-      "text": "renderDirTree();"
-    },
-    {
-      "kind": "dirTree-render",
-      "func": "lbNext",
-      "line": 1534,
+      "line": 990,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "refreshLangUi",
-      "line": 2078,
+      "line": 1841,
+      "text": "renderDirTree();"
+    },
+    {
+      "kind": "dirTree-render",
+      "func": "renderBreadcrumb",
+      "line": 1312,
+      "text": "renderDirTree();"
+    },
+    {
+      "kind": "dirTree-render",
+      "func": "renderBreadcrumb",
+      "line": 1327,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "renderDirectories",
-      "line": 1815,
+      "line": 1578,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "renderDirTree",
-      "line": 604,
+      "line": 471,
       "text": "function renderDirTree() {"
     },
     {
       "kind": "dirTree-render",
       "func": "renderNavBtns",
-      "line": 555,
+      "line": 422,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "renderNavBtns",
-      "line": 565,
+      "line": 432,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "renderNavBtns",
-      "line": 575,
+      "line": 442,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "rootBasename",
-      "line": 210,
+      "line": 182,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "rootBasename",
-      "line": 217,
+      "line": 189,
       "text": "renderDirTree();"
     },
     {
       "kind": "dirTree-render",
       "func": "step1Rel",
-      "line": 511,
+      "line": 379,
       "text": "try { renderDirTree(); } catch (_) { /* 侧栏刷新失败不影响浏览 */ }"
     },
     {
       "kind": "dirTree-render",
       "func": "switchDir",
-      "line": 751,
+      "line": 608,
       "text": "renderDirTree();"
     },
     {
       "kind": "gallery-clear",
       "func": "favCat",
-      "line": 1015,
+      "line": 872,
       "text": "gallery.innerHTML = \"\";"
     },
     {
       "kind": "gallery-clear",
       "func": "favCat",
-      "line": 1071,
+      "line": 928,
       "text": "gallery.innerHTML = \"\";"
     },
     {
       "kind": "gallery-clear",
       "func": "render",
-      "line": 961,
+      "line": 818,
       "text": "gallery.innerHTML = \"\";"
     },
     {
       "kind": "gallery-rebuild",
       "func": "confirmAdd",
-      "line": 1864,
+      "line": 1627,
       "text": "renderCategories(); renderNavBtns(); renderDirTree(); renderDirectories(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "favCat",
-      "line": 1094,
+      "line": 1006,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "favCat",
-      "line": 1122,
+      "line": 951,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "favCat",
-      "line": 1134,
+      "line": 979,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "favCat",
-      "line": 1149,
+      "line": 991,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "firstTargets",
-      "line": 442,
+      "line": 310,
       "text": "render();                                             // 首屏：当前这一层先出来"
     },
     {
       "kind": "gallery-rebuild",
       "func": "flushWrap",
-      "line": 1354,
+      "line": 1211,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "flushWrap",
-      "line": 1284,
+      "line": 1141,
       "text": "renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "flushWrap",
-      "line": 1303,
+      "line": 1160,
       "text": "renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "handleFiles",
-      "line": 2044,
+      "line": 1807,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "handleFiles",
-      "line": 2029,
+      "line": 1792,
       "text": "renderUserImages(); render();"
     },
     {
       "kind": "gallery-rebuild",
-      "func": "lbNext",
-      "line": 1535,
-      "text": "render();"
-    },
-    {
-      "kind": "gallery-rebuild",
-      "func": "lbNext",
-      "line": 1538,
-      "text": "searchInput.addEventListener(\"input\", e => { searchQuery = e.target.value; render(); });"
-    },
-    {
-      "kind": "gallery-rebuild",
       "func": "loadDirList",
-      "line": 1927,
+      "line": 1690,
       "text": "renderDirectories(); renderNavBtns(); renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "navBack",
-      "line": 704,
+      "line": 567,
       "text": "saveNav(); renderNavBtns(); renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "navForward",
-      "line": 713,
+      "line": 576,
       "text": "saveNav(); renderNavBtns(); renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "refreshLangUi",
-      "line": 2079,
+      "line": 1842,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderBreadcrumb",
-      "line": 1418,
+      "line": 1328,
+      "text": "render();"
+    },
+    {
+      "kind": "gallery-rebuild",
+      "func": "renderBreadcrumb",
+      "line": 1275,
       "text": "renderNavBtns(); renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
+      "func": "renderBreadcrumb",
+      "line": 1331,
+      "text": "searchInput.addEventListener(\"input\", e => { state.searchQuery = e.target.value; render(); });"
+    },
+    {
+      "kind": "gallery-rebuild",
       "func": "renderCategories",
-      "line": 1784,
+      "line": 1547,
       "text": "renderCategories(); renderNavBtns(); renderDirTree(); renderDirectories(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderCategories",
-      "line": 1766,
+      "line": 1529,
       "text": "renderNavBtns(); renderDirTree(); renderDirectories(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderCategories",
-      "line": 1773,
+      "line": 1536,
       "text": "renderNavBtns(); renderDirTree(); renderDirectories(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderChild",
-      "line": 1175,
-      "text": "if (activeDir) { currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render(); }"
+      "line": 1032,
+      "text": "if (state.activeDir) { state.currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render(); }"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderChild",
-      "line": 1183,
-      "text": "if (activeDir) { currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render(); }"
+      "line": 1040,
+      "text": "if (state.activeDir) { state.currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render(); }"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderChild",
-      "line": 1194,
+      "line": 1051,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderDirectories",
-      "line": 1823,
+      "line": 1586,
       "text": "renderDirectories(); renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderDirectories",
-      "line": 1808,
+      "line": 1571,
       "text": "renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "render",
-      "line": 958,
+      "line": 815,
       "text": "function render() {  // dsh-skip-func-length 既有渲染主流程，拆分易引入显示回归，待独立重构"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderNavBtns",
-      "line": 556,
+      "line": 423,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderNavBtns",
-      "line": 566,
+      "line": 433,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderNavBtns",
-      "line": 576,
+      "line": 443,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "renderUserImages",
-      "line": 1840,
+      "line": 1603,
       "text": "renderUserImages(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "rootBasename",
-      "line": 211,
+      "line": 183,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "rootBasename",
-      "line": 218,
+      "line": 190,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "step1Rel",
-      "line": 515,
+      "line": 383,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "subKids",
-      "line": 1239,
-      "text": "currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render();"
+      "line": 1096,
+      "text": "state.currentPath = sd.relPath; saveNav(); pushNavHistory(); renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "subKids",
-      "line": 1219,
-      "text": "currentPath = sd.relPath; saveNav(); renderDirTree(); render();"
+      "line": 1076,
+      "text": "state.currentPath = sd.relPath; saveNav(); renderDirTree(); render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "switchDir",
-      "line": 752,
+      "line": 609,
       "text": "render();"
     },
     {
       "kind": "gallery-rebuild",
       "func": "toggleFavorite",
-      "line": 332,
-      "text": "if (activeFilter === \"favorites\") render();"
+      "line": 114,
+      "text": "if (state.activeFilter === \"favorites\") requestRebuild();"
     },
     {
       "kind": "lightbox-update",
       "func": "done",
-      "line": 1482,
-      "text": "updateLightbox(lbList);                        // 换图 + transform 归零（视觉无感）"
+      "line": 77,
+      "text": "updateLightbox(state.lbList);                      // 换图 + transform 归零（视觉无感）"
     },
     {
       "kind": "lightbox-update",
       "func": "filename",
-      "line": 1582,
-      "text": "if (p) toggleFavorite(p).then(() => updateLightbox(lbList));"
+      "line": 1375,
+      "text": "if (p) toggleFavorite(p).then(() => updateLightbox(state.lbList));"
     },
     {
       "kind": "lightbox-update",
       "func": "openLightbox",
-      "line": 1430,
-      "text": "updateLightbox(lbList);"
+      "line": 24,
+      "text": "updateLightbox(state.lbList);"
     },
     {
       "kind": "lightbox-update",
       "func": "updateLightbox",
-      "line": 1434,
-      "text": "function updateLightbox(items) {"
-    },
-    {
-      "kind": "navBtns-render",
-      "func": "lbNext",
-      "line": 1531,
-      "text": "renderNavBtns();"
+      "line": 29,
+      "text": "export function updateLightbox(items) {"
     },
     {
       "kind": "navBtns-render",
       "func": "refreshLangUi",
-      "line": 2077,
+      "line": 1840,
+      "text": "renderNavBtns();"
+    },
+    {
+      "kind": "navBtns-render",
+      "func": "renderBreadcrumb",
+      "line": 1324,
       "text": "renderNavBtns();"
     },
     {
       "kind": "navBtns-render",
       "func": "renderNavBtns",
-      "line": 525,
+      "line": 392,
       "text": "function renderNavBtns() {"
     },
     {
       "kind": "navBtns-render",
       "func": "renderNavBtns",
-      "line": 554,
+      "line": 421,
       "text": "renderNavBtns();"
     },
     {
       "kind": "navBtns-render",
       "func": "renderNavBtns",
-      "line": 564,
+      "line": 431,
       "text": "renderNavBtns();"
     },
     {
       "kind": "navBtns-render",
       "func": "renderNavBtns",
-      "line": 574,
+      "line": 441,
       "text": "renderNavBtns();"
     },
     {
       "kind": "navBtns-render",
       "func": "rootBasename",
-      "line": 209,
+      "line": 181,
       "text": "renderNavBtns();"
     },
     {
       "kind": "navBtns-render",
       "func": "switchDir",
-      "line": 750,
+      "line": 607,
       "text": "renderNavBtns();"
     },
     {
       "kind": "navBtns-render",
       "func": "toggleFavorite",
-      "line": 330,
-      "text": "renderNavBtns();"
+      "line": 112,
+      "text": "requestNavBtnsRender();"
     }
   ]
 }
