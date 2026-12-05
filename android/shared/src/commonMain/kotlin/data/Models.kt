@@ -81,6 +81,10 @@ data class ImageItem(
     // 图片身份：服务端文件 / 压缩包内图 / 本机图。默认值让"只填了几个字段"的构造点仍能编译，
     // 但真实数据一定走仓库层或状态层，那里的构造会给出明确的来源类型。
     val url: ImageRef = ImageRef.File(""),
+    // 原图像素尺寸（服务端从文件头读出）。可空是必须的：
+    // 损坏/不支持的格式服务端会返回 null，客户端要能回落到正方形。
+    val width: Int? = null,
+    val height: Int? = null,
 ) {
     // 详情页"格式"一行要展示的扩展名，例如 "loading-logo.f0c3ebe.png" -> "PNG"。
     // 没有扩展名时回退成空串，让 UI 自己决定是否隐藏该行。

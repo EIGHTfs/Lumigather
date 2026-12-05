@@ -23,9 +23,11 @@ import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.layout.size
 import com.tencent.kuikly.compose.foundation.layout.width
 import com.tencent.kuikly.compose.foundation.lazy.LazyRow
-import com.tencent.kuikly.compose.foundation.lazy.grid.GridCells
-import com.tencent.kuikly.compose.foundation.lazy.grid.GridItemSpan
-import com.tencent.kuikly.compose.foundation.lazy.grid.LazyVerticalGrid
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import com.tencent.kuikly.compose.foundation.layout.aspectRatio
+import com.eightfs.lumigather.data.imageAspectRatio
+import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
@@ -60,6 +62,8 @@ fun HomeScreen(
     onEnterFolder: (String) -> Unit,
     onGoUp: () -> Unit,
     onJumpToCrumb: (Int) -> Unit,
+    // 卡片右下角的收藏按钮（压缩包合成 GIF 没有 relativeUrl，不给回调 = 不显示按钮）
+    onToggleFavorite: (ImageItem) -> Unit,
     modifier: Modifier = Modifier,
     // 侧栏拖动由 AppRoot 构造后传进来，挂到网格区（避免抢顶部 chip 条的横向滚动）
     gridGestureModifier: Modifier = Modifier,
@@ -102,6 +106,7 @@ fun HomeScreen(
                 onEnterFolder = onEnterFolder,
                 onGoUp = onGoUp,
                 onJumpToCrumb = onJumpToCrumb,
+                onToggleFavorite = onToggleFavorite,
             )
         }
 
@@ -230,6 +235,7 @@ private fun HomeContent(
     onEnterFolder: (String) -> Unit,
     onGoUp: () -> Unit,
     onJumpToCrumb: (Int) -> Unit,
+    onToggleFavorite: (ImageItem) -> Unit,
 ) {
     val categoryError = state.categoryError
     val pageError = state.pageError
@@ -266,6 +272,7 @@ private fun HomeContent(
 
         else -> ImageGrid(
             state = state,
+            onToggleFavorite = onToggleFavorite,
             onOpenImage = onOpenImage,
             onTogglePictureExpand = onTogglePictureExpand,
             onLoadMore = onLoadMore,
@@ -281,15 +288,20 @@ private fun ImageGrid(
     onTogglePictureExpand: (String) -> Unit,
     onLoadMore: () -> Unit,
     onEnterFolder: (String) -> Unit,
+    onToggleFavorite: (ImageItem) -> Unit,
 ) {
     val metrics = AppTheme.metrics
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(HomeLayout.gridColumns),
+    // 等宽不等高：每个条目按原图比例给高度，列宽仍由 Fixed(n) 等分。
+    // 用 staggered grid 而不是普通 grid：普通 grid 的行高由同一行最高的那个决定，
+    // 短图下方会留出大片空白（正是改动前的正方形布局在做的事）。
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Fixed(HomeLayout.gridColumns),
         modifier = Modifier.fillMaxSize(),
         // 四周留白用通用间距语义（16），不另立页面常量
         contentPadding = PaddingValues(metrics.spacingLg),
-        verticalArrangement = Arrangement.spacedBy(metrics.spacingXs),
+        // 注意：staggered grid 没有 verticalArrangement，纵向间距是单独的参数
+        verticalItemSpacing = metrics.spacingXs,
         horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
     ) {
         // 网格条目三分支：图 / 文件夹 / 压缩包。渲染侧只按类型分发，
@@ -300,9 +312,10 @@ private fun ImageGrid(
             span = { index ->
                 val entry = state.gridEntries[index]
                 if (entry is GridEntry.Picture && state.isExpanded(entry.item.url.key)) {
-                    GridItemSpan(maxLineSpan)
+                    // 放大态 = 占满整行（与改动前 GridItemSpan(maxLineSpan) 语义一致）
+                    StaggeredGridItemSpan.FullLine
                 } else {
-                    GridItemSpan(SINGLE_CELL_SPAN)
+                    StaggeredGridItemSpan.SingleLane
                 }
             },
         ) { index ->
@@ -312,11 +325,23 @@ private fun ImageGrid(
                     ImageCellBlock(
                         imageUrl = entry.item.url.loadableUrl,
                         name = entry.item.name,
+                        // 高度由这里给：按原图比例算（服务端没给尺寸时回落 1f = 正方形）
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(imageAspectRatio(entry.item.width, entry.item.height)),
                         sizeText = entry.item.sizeText,
                         highlighted = state.isExpanded(entryKey),
                         // 点按 = 放大/收起；长按 = 打开右边栏（原点击行为，不能丢）
                         onClick = { onTogglePictureExpand(entryKey) },
                         onLongClick = { onOpenImage(entry.item) },
+                        isFavorite = entry.item.relativeUrl.isNotEmpty() &&
+                            entry.item.relativeUrl in state.favoriteSrcs,
+                        // 压缩包合成 GIF 没有 relativeUrl，收藏接口认不出来 —— 干脆不显示按钮
+                        onToggleFavorite = if (entry.item.relativeUrl.isNotEmpty()) {
+                            { onToggleFavorite(entry.item) }
+                        } else {
+                            null
+                        },
                     )
                 }
 
@@ -330,7 +355,7 @@ private fun ImageGrid(
 
         // 尾部一：分页哨兵（占满整行），只有分类视图有分页
         if (state.isCategoryFilter && (state.hasMore || state.isLoadingMore)) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item(span = StaggeredGridItemSpan.FullLine) {
                 LoadMoreFooter(
                     isLoadingMore = state.isLoadingMore,
                     loadedCount = state.loadedCount,
@@ -436,4 +461,3 @@ private fun buildStatusLine(state: HomeUiState): String {
 private const val DEFAULT_TITLE = "拾光集"
 
 // 未放大的条目占 1 格；放大时跨满整行（列数由 HomeLayout.gridColumns 决定）
-private const val SINGLE_CELL_SPAN = 1

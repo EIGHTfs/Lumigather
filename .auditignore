@@ -52,6 +52,7 @@ android/shared/src/commonMain/kotlin/ui/screens/AppRoot.kt : java/max-function-l
 android/shared/src/androidUnitTest/kotlin/data/DataLayerUnitTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/data/MediaSrcTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/data/ImageRefTest.kt : paths/hardcoded-absolute-path
+android/shared/src/androidUnitTest/kotlin/data/ImageAspectTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/SettingsFlowTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/ChangePasswordTest.kt : paths/hardcoded-absolute-path
 android/shared/src/androidUnitTest/kotlin/ui/screens/settings/ServerAddressParseTest.kt : paths/hardcoded-absolute-path
