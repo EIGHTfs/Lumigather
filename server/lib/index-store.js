@@ -40,7 +40,22 @@ function ensureJsonlHeader(file, category) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   let size = 0;
   try { size = fs.statSync(file).size; } catch (_) { size = 0; }
-  if (size > 0) return false;
+  if (size > 0) {
+    // 已有内容：必须核对 header 版本。
+    //
+    // 读侧（loadAllJsonl / readDirEntryJsonlFromDisk）遇到不支持的 header 版本会**整份丢弃**。
+    // 而追加只往文件末尾写 —— 若保留旧的 version:1 header，新追加的 version:2 行会永远读不到，
+    // 表现为「扫描在写、接口返回空」，比不写更糟（白耗 IO 还看不出问题）。
+    // 所以旧版本文件在这里直接删掉重建，而不是追加到它后面。
+    const existingVersion = readFirstLineVersion(file);
+    if (isSupportedVersion(existingVersion)) return false;   // 同版本：正常追加
+    try {
+      fs.unlinkSync(file);       // 旧版本/坏 header：整份作废
+      size = 0;
+    } catch (_) {
+      return false;              // 删不掉就退回「只改内存」，不冒险往坏文件里追加
+    }
+  }
   const header = JSON.stringify({
     version: INDEX_VERSION,
     category: category || "uncategorized",
@@ -48,6 +63,23 @@ function ensureJsonlHeader(file, category) {
   });
   fs.writeFileSync(file, header + "\n");
   return true;
+}
+
+/** 只读文件第一行并解析出版本号；读不到/坏行返回 null */
+function readFirstLineVersion(file) {
+  let fd;
+  try { fd = fs.openSync(file, "r"); } catch (_) { return null; }
+  try {
+    const buf = Buffer.alloc(4096);          // header 行远小于 4KB
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    if (n <= 0) return null;
+    const line = buf.subarray(0, n).toString("utf8").split("\n")[0];
+    return readHeaderVersion(line);
+  } catch (_) {
+    return null;
+  } finally {
+    try { fs.closeSync(fd); } catch (_) {}
+  }
 }
 
 // header 行（JSONL 第一行）里的版本号；坏 header 返回 null（视为不可用）
