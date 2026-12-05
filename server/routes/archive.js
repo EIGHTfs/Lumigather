@@ -14,11 +14,61 @@ const { jsonRes } = require("../lib/util");
 const { ZIP_EXT_RE } = require("../lib/scan");
 const { listArchiveImages, streamArchiveImage, hasIniEntry, readIniSpeed } = require("../lib/archive");
 const { gifFromDir, gifFromZip, flipArchiveImage, detectFramesFromDir } = require("../lib/gif");
+// 复用 /api/media 那套路径白名单（fsRoot + <数据根>/uploads，先 realpath 再判断）。
+// 这里刻意不复制一份前缀比较逻辑：两套规则一旦漂移，就会出现"一个端点放行、另一个拒绝"。
+const { resolveAllowedMediaPath } = require("./browse");
+
+/** 纯文本拒绝响应（这些端点的成功响应是二进制流，拒绝时给文本最直观） */
+function deny(res, statusCode, message) {
+  res.writeHead(statusCode, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end(message);
+}
+
+/**
+ * 校验「压缩包 / 目录」路径是否在允许的根内。
+ *
+ * 复用的是 /api/media 的白名单（`resolveAllowedMediaPath` → realpath 后再判断），
+ * 因此同样挡住 `..` 与 symlink 两种逃逸。
+ *
+ * @returns {{ok: true, path: string} | {ok: false, status: number, message: string}}
+ *   通过时返回 **realpath 后的路径** —— 后续读取一律用它，避免"校验用字面路径、读取用真实路径"的错位
+ */
+function checkArchivePath(rawPath) {
+  if (!rawPath) return { ok: false, status: 400, message: "missing path" };
+  if (!fs.existsSync(rawPath)) return { ok: false, status: 404, message: "Not found" };
+  const allowedPath = resolveAllowedMediaPath(rawPath);
+  if (!allowedPath) return { ok: false, status: 403, message: "Forbidden" };
+  return { ok: true, path: allowedPath };
+}
+
+/**
+ * 包内条目名是否安全（**zip slip** 防护）。
+ *
+ * 与上面那层相互独立：`path` 合法但 `file=../../etc/passwd` 仍可能读到包外文件
+ * （是否真的逃出去取决于解包实现，所以不能指望底层）。
+ *
+ * 判据：
+ *   - 非空、不含 NUL
+ *   - 不是绝对路径（`/x`、`C:\x`、`\\server\share`）
+ *   - 按 `/` 规范化后不以 `..` 开头（`a/../../b` 会被规范化成 `../b` —— 必须按规范化结果判断，
+ *     只看原始串里有没有 `..` 会漏掉这种绕法，也会误杀 `a/../b` 这种其实没逃出的写法）
+ */
+function isSafeArchiveEntry(entryName) {
+  if (!entryName || entryName.includes("\u0000")) return false;
+  if (entryName.startsWith("/") || entryName.startsWith("\\")) return false;
+  if (/^[a-zA-Z]:[\\/]/.test(entryName)) return false;   // Windows 盘符
+  const normalized = path.posix.normalize(entryName.replace(/\\/g, "/"));
+  return normalized !== ".." && !normalized.startsWith("../");
+}
 
 // GET /api/zip/scan?dir=
 function apiZipScan(query, res) {
-  const dir = query.dir || "";
-  if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+  const checked = checkArchivePath(query.dir || "");
+  if (!checked.ok) {
+    return jsonRes(res, checked.status === 404 ? 400 : checked.status, { ok: false, error: "目录无效" });
+  }
+  const dir = checked.path;
+  if (!fs.statSync(dir).isDirectory()) {
     return jsonRes(res, 400, { ok: false, error: "目录无效" });
   }
   const zips = [];
@@ -52,14 +102,15 @@ function apiZipScan(query, res) {
 
 // GET /api/zip/img?path=&file=
 function apiZipImg(query, res) {
-  const zp = query.path || "";
+  // 第一层：压缩包路径必须在允许的根内（复用 /api/media 的白名单）
+  const checked = checkArchivePath(query.path || "");
+  if (!checked.ok) return deny(res, checked.status, checked.message);
+  const zp = checked.path;
+
+  // 第二层：包内条目名不得逃出压缩包（zip slip）。
+  // 与第一层独立 —— path 合法但 file=../../x 仍可能读到包外文件。
   const file = query.file || "";
-  // file 为包内条目名，含 .. 视为路径穿越尝试，直接拒绝
-  if (!zp || !fs.existsSync(zp) || !file || file.includes("..")) {
-    res.writeHead(400);
-    res.end("bad request");
-    return;
-  }
+  if (!isSafeArchiveEntry(file)) return deny(res, 403, "Forbidden");
   // 含 ini 的包：**只有当 ini 里真的声明了这张图**才 180° 翻转（单帧 GIF 承载，理由见 lib/gif.js）。
   // 口径由 server/lib/rule/flip-rule.js 单点决定（2026-10-15 拆分出来）。
   // 为什么不能「有 ini 就翻」：实测误伤 —— 希儿.zip 内唯一的 ini 是 Android/AUDIO/desktop.ini
@@ -87,9 +138,12 @@ function apiZipImg(query, res) {
 
 // GET /api/gif?dir=&dur_ms=
 function apiGif(query, res) {
-  const dir = query.dir || "";
-  const abs = dir ? path.resolve(dir) : "";
-  if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) {
+  const checked = checkArchivePath(query.dir || "");
+  if (!checked.ok) {
+    return jsonRes(res, checked.status === 404 ? 400 : checked.status, { ok: false, error: "目录无效" });
+  }
+  const abs = checked.path;
+  if (!fs.statSync(abs).isDirectory()) {
     return jsonRes(res, 400, { ok: false, error: "目录无效" });
   }
   const durMs = parseInt(query.dur_ms || "0", 10);
@@ -100,13 +154,14 @@ function apiGif(query, res) {
 // dur_ms：包名带间隔（Pixiv 图包 @40ms/2s）→ 直接作为帧间隔；
 // fps   ：游戏渲染帧率，仅在用 ini 的 $speed 换算帧间隔时使用（参数化，默认 60）
 function apiZipGif(query, res) {
-  const zp = query.path || "";
-  if (!zp || !fs.existsSync(zp)) {
-    return jsonRes(res, 400, { ok: false, error: "压缩包无效" });
+  const checked = checkArchivePath(query.path || "");
+  if (!checked.ok) {
+    return jsonRes(res, checked.status === 404 ? 400 : checked.status, { ok: false, error: "压缩包无效" });
   }
+  const zp = checked.path;
   const durMs = parseInt(query.dur_ms || "0", 10);
   const fps = parseInt(query.fps || "60", 10);
   gifFromZip(zp, durMs, res, { fps });
 }
 
-module.exports = { apiZipScan, apiZipImg, apiGif, apiZipGif };
+module.exports = { apiZipScan, apiZipImg, apiGif, apiZipGif, checkArchivePath, isSafeArchiveEntry };
