@@ -185,15 +185,22 @@ async function apiImages(query, res) {
         skipDirs,
       });
       files = sc.images;
-      IMAGE_SCAN_CACHE.set(searchPath, {
-        searchPath,
-        images: files,
-        dirMtimes: new Map(),   // 新鲜度改由索引的按目录 mtime 判定（见 index-store）
-        ts: Date.now(),
-        probedAt: Date.now(),
-        viaIndex: true,
-        noCache,
-      });
+      // 只有「完整遍历」才写进程内缓存。
+      // 带 skip 的请求是两步加载的第二步：它按设计**不包含**被跳过的子树，
+      // 若把这种残缺结果写进缓存，后续任何读缓存的请求（尤其是 /api/dir 从这里反推子目录）
+      // 都会永远看不到那棵子树 —— 表现为「某个文件夹不显示，刷新无效，进出一次才恢复」，
+      // 而且因为缓存是进程级共享的，一个客户端的分步加载会污染另一个客户端看到的数据。
+      if (!skipDirs.length) {
+        IMAGE_SCAN_CACHE.set(searchPath, {
+          searchPath,
+          images: files,
+          dirMtimes: new Map(),   // 新鲜度改由索引的按目录 mtime 判定（见 index-store）
+          ts: Date.now(),
+          probedAt: Date.now(),
+          viaIndex: true,
+          noCache,
+        });
+      }
     } else {
       const entries = fs.readdirSync(searchPath, { withFileTypes: true });
       for (const d of entries) {
