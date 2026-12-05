@@ -872,23 +872,6 @@
     });
     return card;
   }
-  function applyImageRowWrap(perRow) {
-    const n = Number(perRow) > 0 ? Math.floor(Number(perRow)) : 20;
-    const grids = Array.from(document.querySelectorAll("#gallery .dir-grid"));
-    for (const gridEl of grids) {
-      const kids = Array.from(gridEl.children);
-      if (kids.length <= n) continue;
-      const wrap = document.createElement("div");
-      wrap.className = "dir-rows";
-      for (let i = 0; i < kids.length; i += n) {
-        const row = document.createElement("div");
-        row.className = "dir-grid";
-        for (const k of kids.slice(i, i + n)) row.appendChild(k);
-        wrap.appendChild(row);
-      }
-      gridEl.parentNode.replaceChild(wrap, gridEl);
-    }
-  }
 
   // web/src/data.js
   var loadRunId = 0;
@@ -1023,6 +1006,47 @@
   }
   function zipImgUrl(zipPath, fileName) {
     return `${window.API.apiUrl(`/api/zip/img?path=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(fileName)}`)}`;
+  }
+
+  // web/src/view.js
+  var ZIPS_KEY = "galleryCollapsedZips";
+  var GROUPS_KEY = "galleryExpandedGroups";
+  var TREENODES_KEY = "galleryCollapsedTreeNodes";
+  function loadCollapsed() {
+    try {
+      const z = JSON.parse(localStorage.getItem(ZIPS_KEY) || "[]");
+      if (Array.isArray(z)) state.collapsedZips = new Set(z);
+      const g = JSON.parse(localStorage.getItem(GROUPS_KEY) || "[]");
+      if (Array.isArray(g)) state.expandedGroups = new Set(g);
+      const tn = JSON.parse(localStorage.getItem(TREENODES_KEY) || "[]");
+      if (Array.isArray(tn)) state.collapsedTreeNodes = new Set(tn);
+    } catch (_) {
+    }
+  }
+  function saveCollapsed() {
+    try {
+      localStorage.setItem(ZIPS_KEY, JSON.stringify([...state.collapsedZips]));
+      localStorage.setItem(GROUPS_KEY, JSON.stringify([...state.expandedGroups]));
+      localStorage.setItem(TREENODES_KEY, JSON.stringify([...state.collapsedTreeNodes]));
+    } catch (_) {
+    }
+  }
+  function applyImageRowWrap(perRow) {
+    const n = Number(perRow) > 0 ? Math.floor(Number(perRow)) : 20;
+    const grids = Array.from(document.querySelectorAll("#gallery .dir-grid"));
+    for (const gridEl of grids) {
+      const kids = Array.from(gridEl.children);
+      if (kids.length <= n) continue;
+      const wrap = document.createElement("div");
+      wrap.className = "dir-rows";
+      for (let i = 0; i < kids.length; i += n) {
+        const row = document.createElement("div");
+        row.className = "dir-grid";
+        for (const k of kids.slice(i, i + n)) row.appendChild(k);
+        wrap.appendChild(row);
+      }
+      gridEl.parentNode.replaceChild(wrap, gridEl);
+    }
   }
 
   // web/src/auth.js
@@ -1321,28 +1345,6 @@
       uploadBtn,
       fileInput
     } = dom;
-    const ZIPS_KEY = "galleryCollapsedZips";
-    const GROUPS_KEY = "galleryExpandedGroups";
-    const TREENODES_KEY = "galleryCollapsedTreeNodes";
-    function loadCollapsed() {
-      try {
-        const z = JSON.parse(localStorage.getItem(ZIPS_KEY) || "[]");
-        if (Array.isArray(z)) state.collapsedZips = new Set(z);
-        const g = JSON.parse(localStorage.getItem(GROUPS_KEY) || "[]");
-        if (Array.isArray(g)) state.expandedGroups = new Set(g);
-        const tn = JSON.parse(localStorage.getItem(TREENODES_KEY) || "[]");
-        if (Array.isArray(tn)) state.collapsedTreeNodes = new Set(tn);
-      } catch (_) {
-      }
-    }
-    function saveCollapsed() {
-      try {
-        localStorage.setItem(ZIPS_KEY, JSON.stringify([...state.collapsedZips]));
-        localStorage.setItem(GROUPS_KEY, JSON.stringify([...state.expandedGroups]));
-        localStorage.setItem(TREENODES_KEY, JSON.stringify([...state.collapsedTreeNodes]));
-      } catch (_) {
-      }
-    }
     async function init() {
       loadCollapsed();
       await refreshAuth();

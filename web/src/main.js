@@ -13,7 +13,8 @@ import { openLightbox, updateLightbox, closeLightbox, lbSlide, lbPrev, lbNext, l
 import { renderNavBtns, saveNav, pushNavHistory, navBack, navForward, restoreNav, switchDir, renderBreadcrumb } from "./nav.js";
 import { renderDirTree } from "./dirtree.js";
 import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl, ZIP_EXT_RE } from "./data.js";
-import { arrangeLayer, makeCard, applyImageRowWrap } from "./gallery.js";
+import { arrangeLayer, makeCard } from "./gallery.js";
+import { loadCollapsed, saveCollapsed, applyImageRowWrap } from "./view.js";
 import { refreshAuth, updateAuthUI, openLoginModal, closeLoginModal, doLogin, doLogout } from "./auth.js";
 import { renderSettings, renderCategories, renderDirectories, saveSettings, submitPassword } from "./settings.js";
 import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
@@ -32,28 +33,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 
   /* ─── State ─── */
   // 可变共享状态全部集中在 state.js（跨模块共享同一引用），本文件不再声明状态变量。
-  // 折叠状态持久化：localStorage
-  const ZIPS_KEY = 'galleryCollapsedZips';
-  const GROUPS_KEY = 'galleryExpandedGroups';
-  const TREENODES_KEY = 'galleryCollapsedTreeNodes';
-
-  function loadCollapsed() {
-    try {
-      const z = JSON.parse(localStorage.getItem(ZIPS_KEY) || '[]');
-      if (Array.isArray(z)) state.collapsedZips = new Set(z);
-      const g = JSON.parse(localStorage.getItem(GROUPS_KEY) || '[]');
-      if (Array.isArray(g)) state.expandedGroups = new Set(g);
-      const tn = JSON.parse(localStorage.getItem(TREENODES_KEY) || '[]');
-      if (Array.isArray(tn)) state.collapsedTreeNodes = new Set(tn);
-    } catch (_) {}
-  }
-  function saveCollapsed() {
-    try {
-      localStorage.setItem(ZIPS_KEY, JSON.stringify([...state.collapsedZips]));
-      localStorage.setItem(GROUPS_KEY, JSON.stringify([...state.expandedGroups]));
-      localStorage.setItem(TREENODES_KEY, JSON.stringify([...state.collapsedTreeNodes]));
-    } catch (_) {}
-  }
+  // 折叠偏好持久化（loadCollapsed / saveCollapsed）与渲染收尾（applyImageRowWrap）见 view.js。
 
   /* ─── 登录态：实现见 auth.js ─── */
 
