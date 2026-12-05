@@ -125,8 +125,9 @@ export function arrangeLayer() { // dsh-skip-complexity
   }
 
   const list = flat;
-  // 不在这里排序：目录顺序由服务端按 sort 参数返回（lib/sort-dirs.js，拼音序用 Intl.Collator("zh-CN")），
-  // 网页端只渲染。本地再排一遍会与服务端顺序打架，也是把排序留在客户端的老路子。
+  if (state.sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  else if (state.sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+  else list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
   return { subDirs: list, images };
 }
 

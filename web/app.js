@@ -846,6 +846,9 @@
       }
     }
     const list = flat;
+    if (state.sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    else if (state.sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
+    else list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
     return { subDirs: list, images };
   }
   function makeCard(p, opts = {}) {
@@ -876,7 +879,6 @@
 
   // web/src/data.js
   var loadRunId = 0;
-  var dirTreeSortKey = null;
   async function loadUploaded() {
     try {
       const list = await window.API.apiGet("/uploaded");
@@ -935,14 +937,10 @@
     if (state.loading) return;
     state.loading = true;
     const runId = ++loadRunId;
-    if (!onlyRoot && dirTreeSortKey !== state.sortBy) {
-      state.dirTreeByRoot.clear();
-      dirTreeSortKey = state.sortBy;
-    }
     const targets = onlyRoot ? state.directories.filter((d) => d.path === onlyRoot) : state.directories;
     async function fetchLayer(dir, relPath, recursive, skipRel) {
       try {
-        const qs = `/images?root=${encodeURIComponent(dir.path)}` + (relPath ? `&path=${encodeURIComponent(relPath)}` : "") + (recursive ? "&recursive=true" : "") + (skipRel ? `&skip=${encodeURIComponent(skipRel)}` : "") + (noCache ? "&noCache=true" : "") + `&sort=${encodeURIComponent(state.sortBy || "name")}`;
+        const qs = `/images?root=${encodeURIComponent(dir.path)}` + (relPath ? `&path=${encodeURIComponent(relPath)}` : "") + (recursive ? "&recursive=true" : "") + (skipRel ? `&skip=${encodeURIComponent(skipRel)}` : "") + (noCache ? "&noCache=true" : "");
         return await window.API.apiGet(qs);
       } catch (e) {
         console.warn(`Failed to load ${dir.path}:`, e.message);
@@ -1679,10 +1677,8 @@
         <span class="sort-count">${subDirs.length} ${escapeHTML(t("folderCount"))}</span>`;
         sortBar.querySelectorAll(".sort-btn").forEach(
           (btn) => btn.addEventListener("click", () => {
-            if (state.sortBy === btn.dataset.sort) return;
             state.sortBy = btn.dataset.sort;
             render();
-            loadAPIImages();
           })
         );
         gallery.appendChild(sortBar);
@@ -1793,6 +1789,9 @@
               subSection.appendChild(subHeader);
               if (!subCollapsed) {
                 const subKids = (sd.children || []).slice();
+                if (state.sortBy === "count") subKids.sort((a, b) => (b.count || 0) - (a.count || 0) || a.name.localeCompare(b.name));
+                else if (state.sortBy === "time") subKids.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));
+                else subKids.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
                 subKids.forEach((k) => subSection.appendChild(renderChild(k, depth + 1)));
               }
               return subSection;
@@ -1836,6 +1835,9 @@
             return fc;
           };
           const kids = (g.children || []).slice();
+          if (state.sortBy === "count") kids.sort((a, b) => (b.count || 0) - (a.count || 0) || a.name.localeCompare(b.name));
+          else if (state.sortBy === "time") kids.sort((a, b) => (b.mtime || 0) - (a.mtime || 0) || a.name.localeCompare(b.name));
+          else kids.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
           let wrap = null;
           const flushWrap = () => {
             if (wrap && wrap.children.length) {

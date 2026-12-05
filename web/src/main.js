@@ -258,12 +258,8 @@ gallery.appendChild(grid);
         <span class="sort-count">${subDirs.length} ${escapeHTML(t("folderCount"))}</span>`;
       sortBar.querySelectorAll(".sort-btn").forEach(btn =>
         btn.addEventListener("click", () => {
-          if (state.sortBy === btn.dataset.sort) return;   // 同键重复点不必重拉
           state.sortBy = btn.dataset.sort;
-          // 目录顺序由服务端按 sort 参数生成 ⇒ 切排序必须重新请求一次，
-          // 否则内存里还是上次的顺序（本地排序已删除）。先立即重绘一次让高亮态马上变。
           render();
-          loadAPIImages();
         })
       );
       gallery.appendChild(sortBar);
@@ -370,9 +366,10 @@ gallery.appendChild(grid);
             subHeader.appendChild(subToggle);
             subSection.appendChild(subHeader);
             if (!subCollapsed) {
-              // 顺序来自服务端（/api/images 的 dirs 已按 sort 参数排好）—— 此处不再本地排序，
-              // 否则会与服务端顺序打架（且本地排序无法做拼音序的稳定平局）。
               const subKids = (sd.children || []).slice();
+              if (state.sortBy === "count") subKids.sort((a, b) => (b.count||0) - (a.count||0) || a.name.localeCompare(b.name));
+              else if (state.sortBy === "time") subKids.sort((a, b) => (b.mtime||0) - (a.mtime||0) || a.name.localeCompare(b.name));
+              else subKids.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
               subKids.forEach(k => subSection.appendChild(renderChild(k, depth + 1)));
             }
             return subSection;
@@ -412,8 +409,10 @@ gallery.appendChild(grid);
           return fc;
         };
 
-        // 分组内子项顺序同样来自服务端（见 arrangeLayer 的说明），这里不再本地排序
         const kids = (g.children || []).slice();
+        if (state.sortBy === "count") kids.sort((a, b) => (b.count||0) - (a.count||0) || a.name.localeCompare(b.name));
+        else if (state.sortBy === "time") kids.sort((a, b) => (b.mtime||0) - (a.mtime||0) || a.name.localeCompare(b.name));
+        else kids.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
         // “分组中分组还是独占一行”→ group/leaf 独占一行直接挂 section；folder-card 放 wrap 横排
         let wrap = null;  // 延迟创建 wrap，只有 folder-card 才放进去
         const flushWrap = () => { if (wrap && wrap.children.length) { section.appendChild(wrap); wrap = null; } };
