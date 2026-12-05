@@ -8,6 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 const { execFileSync } = require("child_process");
+const gbkDecoder = require("./gbk-decode");
 
 const { IMG_EXT_RE } = require("./scan");
 const { DEFAULT_CACHE_MAX_AGE } = require("./util");
@@ -22,76 +23,35 @@ const SEVEN_ZIP = getTool("7zz", { fallbacks: ["7z"], versionArgs: ["i"] });
 
 // ============================================================
 // GBK 解码（压缩包中文条目名）
-// 问题：SA6400 群晖 Node 套件不支持 TextDecoder("gbk")（The "gbk" encoding is not supported）
-//   → 回退 rawName.toString("utf8") 会产生乱码（如 ���ҡ��ĵ���）
-// 方案：TextDecoder("gbk") 可用则直接用；不可用则用 python3 批量 GBK 解码兜底（零依赖）
+// 历史背景：某些群晖 Node 套件不支持 `TextDecoder("gbk")`（报 "The gbk encoding is not supported"），
+//   直接退回 utf8 会得到乱码（如 ���ҡ��ĵ���），当年因此加了 python3 兜底。
+// 现在：多级回退已收敛到 lib/gbk-decode.js（TextDecoder → iconv-lite → python3 → 明确 warn 一次），
+//   这里只保留"拿不到可用实现时退回 utf8"的降级，不再自己探测、也不再内联 python 脚本。
 // ============================================================
-let _GBK_DECODER_OK = null;
-
-function gbkDecoderAvailable() {
-  if (_GBK_DECODER_OK === null) {
-    try {
-      new TextDecoder("gbk");
-      _GBK_DECODER_OK = true;
-    } catch (_) {
-      _GBK_DECODER_OK = false;
-    }
-  }
-  return _GBK_DECODER_OK;
-}
 
 // 批量 GBK 解码：pending = [{ idx, raw: Buffer }] → Map(idx → string)
+//
+// 实际的解码实现由 lib/gbk-decode.js 决定（三级回退：TextDecoder → iconv-lite → python3），
+// 这里只负责"拿不到可用实现时明确降级"——退回 UTF-8 解释（可能乱码，但不会崩），
+// 且 gbk-decode 已经 warn 过一次，不会静默。
 function decodeGbkBatch(pending) {
   const out = new Map();
-  const todo = [];
-  for (const it of pending) {
-    if (gbkDecoderAvailable()) {
-      out.set(it.idx, new TextDecoder("gbk").decode(it.raw));
-    } else {
-      todo.push({ i: it.idx, h: it.raw.toString("hex") });
-    }
+  const decoded = gbkDecoder.decodeGbkBatch(pending.map((it) => ({ i: it.idx, raw: it.raw })));
+  if (!decoded) {
+    for (const it of pending) out.set(it.idx, it.raw.toString("utf8"));
+    return out;
   }
-  if (!todo.length) return out;
-  try {
-    const script =
-      "import sys,json\n" +
-      "d=json.load(sys.stdin)\n" +
-      "o={}\n" +
-      "for it in d:\n" +
-      "    b=bytes.fromhex(it['h'])\n" +
-      "    try: s=b.decode('gbk')\n" +
-      "    except Exception: s=b.decode('utf-8', errors='replace')\n" +
-      "    o[str(it['i'])]=s\n" +
-      "print(json.dumps(o, ensure_ascii=False))";
-    const res = execFileSync("python3", ["-c", script], {
-      input: JSON.stringify(todo),
-      encoding: "utf8",
-      timeout: 15000,
-    });
-    const obj = JSON.parse(res.trim());
-    for (const [k, v] of Object.entries(obj)) out.set(parseInt(k, 10), v);
-  } catch (_) {
-    for (const it of todo) out.set(it.idx, it.raw.toString("utf8"));
+  for (const it of pending) {
+    const value = decoded.get(it.idx);
+    out.set(it.idx, value != null ? value : it.raw.toString("utf8"));
   }
   return out;
 }
 
-// 单块 Buffer GBK 解码（7z/rar 输出行）
+// 单块 Buffer GBK 解码（7z/rar 输出行）：实现同样由 gbk-decode 决定
 function decodeGbkBuffer(buf) {
-  if (gbkDecoderAvailable()) return new TextDecoder("gbk").decode(buf);
-  try {
-    const script =
-      "import sys\n" +
-      "b=bytes.fromhex(sys.argv[1])\n" +
-      "try: print(b.decode('gbk'))\n" +
-      "except Exception: print(b.decode('utf-8', errors='replace'))";
-    return execFileSync("python3", ["-c", script, buf.toString("hex")], {
-      encoding: "utf8",
-      timeout: 15000,
-    }).replace(/\n$/, "");
-  } catch (_) {
-    return buf.toString("utf8");
-  }
+  const value = gbkDecoder.decodeGbkBuffer(buf);
+  return value != null ? value : buf.toString("utf8");
 }
 
 // ============================================================
@@ -394,7 +354,6 @@ function streamArchiveImage(res, archivePath, entryName) {
 
 module.exports = {
   SEVEN_ZIP,
-  gbkDecoderAvailable,
   decodeGbkBatch,
   decodeGbkBuffer,
   listZipEntriesNode,
