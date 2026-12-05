@@ -245,23 +245,8 @@ function resolveScanMaxDepth(cfg) {
   return DEFAULT_SCAN_MAX_DEPTH;
 }
 
-// 旧版本把 title 的默认值写成 "Gallery"（现默认已改为空串）：老部署的 config.json
-// 里可能就存着这份历史默认值。若把它当作「用户在设置页设的值」，它会盖住品牌链
-// （env/.env → 清单 brand 段 → 内置默认）。这里只在**读取下发**时折算成空串，
-// 不写盘、不改用户文件——保存路径仍按原值往返，用户数据一个字都不动。
-// 取舍：用户若真想要标题恰好是 "Gallery" 且只在设置页填过它，会被当成未设置；
-// 这种边缘情况通过「填任意其它值」即可绕过。
-const LEGACY_DEFAULT_TITLE = "Gallery";
-
-// 生效标题：旧默认值（trim 后完全相等）视为未设置 → 返回空串，让前端回落品牌链
-function resolveTitle(cfg) {
-  const raw = cfg && cfg.title;
-  if (typeof raw !== "string") return raw;
-  return raw.trim() === LEGACY_DEFAULT_TITLE ? "" : raw;
-}
-
-// 浏览器不可见密码哈希
-// 公开接口绝不下发的字段名（凭据类）。新增配置项若含凭据，必须补到这里。
+// 公开接口绝不下发的字段名（凭据类，含浏览器不可见的密码哈希）。
+// 新增配置项若含凭据，必须补到这里。
 // 为什么用键名集合而不是逐个 if：这类字段散落在嵌套对象里（如 autoUpdate.githubToken），
 //   写死单点剥离下次加配置又会漏 —— 用键名规则一次性覆盖。
 const SECRET_CONFIG_KEYS = new Set([
@@ -282,9 +267,8 @@ function stripSecretKeys(value, depth = 0) {
 }
 
 function publicConfig(cfg) {
-  // 2026-11-19：原实现用 `...rest` 把整个 cfg 透传出去，只显式剥了 passwordHash/passwordSalt，
-  //   结果嵌套在 autoUpdate 里的 githubToken（明文 GitHub PAT）被匿名接口 /api/lumigather 原样下发 ——
-  //   等于任何能访问该端口的人都能拿到仓库写权限。改为统一按键名递归剥离。
+  // 凭据必须按键名递归剥离，不能只在顶层挑几个键删掉：autoUpdate.githubToken 是
+  //   明文 GitHub PAT，顶层写法的漏项会让匿名接口 /api/lumigather 把仓库写权限直接发出去。
   const sanitized = stripSecretKeys(cfg);
   const { passwordHash, passwordSalt, autoUpdate, ...rest } = sanitized;
   const rawAutoUpdate = (cfg && cfg.autoUpdate) || {};
@@ -294,7 +278,7 @@ function publicConfig(cfg) {
     autoUpdate: autoUpdate && typeof autoUpdate === "object"
       ? { ...autoUpdate, hasGithubToken: !!rawAutoUpdate.githubToken }
       : autoUpdate,
-    title: resolveTitle(cfg),       // 旧默认值 "Gallery" 视为未设置（只在读取时折算，不落盘）
+    title: sanitized.title,         // 原样下发（可能是空串）：由前端按品牌链决定实际显示
     fsRoot: resolveFsRoot(cfg),     // 向后兼容：单根（取第一个根）
     fsRoots: resolveFsRoots(cfg),   // 多根：全部允许的根（前端可用于目录树/限制提示）
     imagesPerRow: resolveImagesPerRow(cfg),
