@@ -1,13 +1,16 @@
 // JSON 目录存储：读/写/迁移运行态 JSON 文件
+//
+// 数据根统一由 lib/paths.js 的 dataRoot() 解析（新名 → 旧名兼容 → 默认），本模块不再自己读环境变量：
+// 配置（<数据根>/server/config.json）与 json 目录（<数据根>/json）必须落在同一个根下，
+// 否则会出现「配置写一处、任务/清单 JSON 写另一处」的分裂。
 "use strict";
 
 const fs = require("fs");
 const path = require("path");
+const { dataRoot } = require("../lib/paths");
 
-// DATA_DIR 通用；GBMD_DATA_DIR 为 gbmd 项目并入的专名（其测试用该变量指定数据目录），
-// 模板统一兼容两者，项目不再保留第二份实现。
-const SERVER_DIR = process.env.DATA_DIR || process.env.GBMD_DATA_DIR || path.join(__dirname, "..");
-const JSON_DIR = path.join(SERVER_DIR, "..", "json");
+const DATA_ROOT = dataRoot();
+const JSON_DIR = path.join(DATA_ROOT, "json");
 
 function ensureJsonDir() {
   fs.mkdirSync(JSON_DIR, { recursive: true });
@@ -38,9 +41,10 @@ function migrateRuntimeJson(name) {
   if (fs.existsSync(dest)) return dest;
 
   const legacyPaths = [
-    path.join(SERVER_DIR, name),
-    path.join(SERVER_DIR, "json", name),
-    path.join(SERVER_DIR, "..", name),
+    // 历史落点（迁移来源）：<数据根>/server/、<数据根>/server/json/、<数据根>/
+    path.join(DATA_ROOT, "server", name),
+    path.join(DATA_ROOT, "server", "json", name),
+    path.join(DATA_ROOT, name),
   ];
 
   for (const src of legacyPaths) {
@@ -58,4 +62,4 @@ function migrateRuntimeJson(name) {
   return dest;
 }
 
-module.exports = { SERVER_DIR, JSON_DIR, jsonFile, readJson, writeJson, ensureJsonDir, migrateRuntimeJson };
+module.exports = { DATA_ROOT, JSON_DIR, jsonFile, readJson, writeJson, ensureJsonDir, migrateRuntimeJson };
