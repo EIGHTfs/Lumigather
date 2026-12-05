@@ -69,6 +69,22 @@ function enclosingFunction(lines, idx) {
   return "top-level";
 }
 
+/** 归一化渲染点文本：基线要盯的是「哪里有一个渲染点」，不是书写形式。
+ *  模块化带来的等价写法差异必须归一，否则每搬一次家基线都报"删除+新增"，久了就没人看：
+ *  - `export function x()` 与 `function x()` 等价（模块导出关键字）
+ *  - `requestRebuild()` 是 `render()` 的转发出口；`requestNavBtnsRender()` 同理
+ *  - `state.` / `dom.` 只是共享状态与元素引用的前缀 */
+function normalizeRenderText(text) {
+  return String(text)
+    .replace(/\s*\/\/.*$/, "")            // 行尾注释不参与比较（改注释不该触发基线变化）
+    .replace(/^\s*export\s+/, "")
+    .replace(/\bstate\./g, "")
+    .replace(/\bdom\./g, "")
+    .replace(/\brequestRebuild\s*\(\s*\)/g, "render()")
+    .replace(/\brequestNavBtnsRender\s*\(\s*\)/g, "renderNavBtns()")
+    .trim();
+}
+
 /** 收集待扫描的源码文件：优先整个 web/src/ 目录，目录不存在时回落单文件候选 */
 function collectSourceFiles(root) {
   const srcDir = path.join(root, SOURCE_DIR);
@@ -92,14 +108,14 @@ export function extractRenderPoints(root) {
   for (const file of files) {
     const lines = fs.readFileSync(file, "utf8").split("\n");
     lines.forEach((line, i) => {
-      if (/^\s*(?:(\/\/)|(\*))/.test(line)) return;          // 跳过注释行
+      if (/^\s*(?:\/\/|\/\*|\*)/.test(line)) return;          // 跳过注释行（含块注释开头）
       for (const pat of PATTERNS) {
         if (pat.re.test(line)) {
           points.push({
             kind: pat.kind,
             func: enclosingFunction(lines, i),
             line: i + 1,
-            text: line.trim(),
+            text: normalizeRenderText(line),
           });
           break;                                              // 一行只记一次
         }
@@ -135,7 +151,9 @@ function main() {
       return 1;
     }
     const base = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-    const key = (p) => `${p.kind}|${p.func}|${p.text}`;
+    // 比较键只取「类型 + 归一化后的语句」：func/line 只是给人看的定位信息，
+    // 函数一旦在模块间搬家就会漂，拿它做判据只会制造无意义的"删除+新增"噪音。
+    const key = (p) => `${p.kind}|${p.text}`;
     const baseSet = new Set(base.points.map(key));
     const curSet = new Set(cur.points.map(key));
     const added = cur.points.filter((p) => !baseSet.has(key(p)));
