@@ -7,6 +7,7 @@
 "use strict";
 
 const fs = require("fs");
+const { readDimensions } = require("./image-dimensions");
 const path = require("path");
 
 const { getExcludeDirs } = require("./config");
@@ -81,12 +82,18 @@ async function recursiveScanAll(dir, opts) {
           try {
             const st = fs.statSync(full);   // 同步 stat：与旧实现同速（不做逐文件 async 往返）
             imgStatIo(st.size);             // 归因：图片 stat 的真实字节
+            // 尺寸：额外一次 open + 读头部（最多 128KB，实际通常几十字节到几 KB）。
+            // 这是本函数相对旧实现新增的唯一 IO；索引命中时不会走到这里（尺寸已在索引里）。
+            // 读不出来（坏图/不支持的格式）就是 null，不影响该条目本身。
+            const dimensions = readDimensions(full);
             images.push({
               name: entry.name,
               path: full,
               url: `/api/media?file=${encodeURIComponent(full)}`,
               size: formatSize(st.size),
               modified: st.mtime.toISOString(),
+              width: dimensions ? dimensions.width : null,
+              height: dimensions ? dimensions.height : null,
             });
           } catch (_) {
             /* 扫描期文件被删/无权限，跳过该文件即可 */

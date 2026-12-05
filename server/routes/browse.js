@@ -11,6 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const { jsonRes, streamFile, formatSize } = require("../lib/util");
+const { readDimensions } = require("../lib/image-dimensions");
 const { queryRoot, resolveFsRoot, browseRoot, getExcludeDirs, loadConfig } = require("../lib/config");
 
 // 图片响应缓存时长（秒）——走配置 mediaCacheMaxAge（不硬编码）。
@@ -258,12 +259,17 @@ function scanOneLevel(searchPath, relativePath, root) {
     } else if (IMG_EXT_RE.test(e.name)) {
       try {
         const st = fs.statSync(full);
+        // 尺寸：额外一次 open + 读文件头（最多 128KB）。这是本函数相对旧实现新增的唯一 IO，
+        // 读不出来（坏图/不支持的格式）就是 null，不影响该条目本身。
+        const dimensions = readDimensions(full);
         images.push({
           name: e.name,
           path: full,
           url: `/api/media?file=${encodeURIComponent(full)}`,
           size: formatSize(st.size),
           modified: st.mtime.toISOString(),
+          width: dimensions ? dimensions.width : null,
+          height: dimensions ? dimensions.height : null,
         });
       } catch (_) {
         /* 单文件 stat 失败，跳过 */
