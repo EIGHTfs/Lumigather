@@ -6,8 +6,12 @@
 // 压缩包不在这里：包内图片由服务端 /api/zip/img 逐张给出、直接当普通图片摊进网格，
 // 既没有"压缩包卡片"也没有"打开"这一步（见 ArchiveController.loadArchives）。
 //
-// 两条视觉约定（与图片卡片对齐）：
-//   - 都用 aspectRatio(1f)：与图片格子同尺寸，混排时行高一致，不会出现"文件夹矮一截"
+// 两条视觉约定：
+//   - **宽度与图片卡片等宽**（跟着网格列宽走），但**高度由内容决定**。
+//     早期版本也是 aspectRatio(1f) 的正方形，理由是"混排时行高一致"；
+//     实测否决了它：三列下列宽约 190dp，文件夹卡就成了 190×190，中间一大片空白，
+//     用户直接反馈"文件夹太大"。改成内容自适应后还有一个额外收益 ——
+//     以后卡片里想多显示一行信息（尺寸/时间/子目录数）不用再动高度，它会自己长。
 //   - 张数未知（count < 0）显示「目录」而不是「0 张」—— 后端未统计不等于没有图
 
 package ui.screens.main
@@ -19,7 +23,6 @@ import com.tencent.kuikly.compose.foundation.layout.Arrangement
 import com.tencent.kuikly.compose.foundation.layout.Column
 import com.tencent.kuikly.compose.foundation.layout.Row
 import com.tencent.kuikly.compose.foundation.layout.Spacer
-import com.tencent.kuikly.compose.foundation.layout.aspectRatio
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.padding
@@ -42,7 +45,9 @@ fun FolderCard(name: String, count: Int, onClick: () -> Unit, modifier: Modifier
     val metrics = AppTheme.metrics
 
     AppCard(
-        modifier = modifier.aspectRatio(1f).clickable(onClick = onClick),
+        // 宽度必须显式撑满：调用方通常不传 modifier，不写 fillMaxWidth 会塌成内容宽（比图片窄一截）。
+        // 不设高度约束 —— AppCard 内部的 Column 没有 fillMaxSize，高度自然由内容决定。
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
         padding = metrics.spacingSm,
     ) {
         Text(text = GLYPH_FOLDER, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
@@ -54,7 +59,10 @@ fun FolderCard(name: String, count: Int, onClick: () -> Unit, modifier: Modifier
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.weight(1f))
+        // 原来是 weight(1f)：靠"把张数推到底部"来填满正方形。高度改成内容自然后，
+        // 没有剩余空间可分配，weight 会塌成 0（甚至触发约束异常）→ 换成固定间距，
+        // 让"张数"自然跟在名字下面。
+        Spacer(Modifier.height(metrics.spacingSm))
         Text(
             text = if (count >= 0) "$count 张" else UNKNOWN_COUNT_TEXT,
             color = colors.textFaint,
