@@ -51,7 +51,11 @@ html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; backg
   grid-template-areas:
     "header header"
     "sidebar main";
+  /* 视口高度用 svh：手机浏览器滚动时会收起工具栏，vh 随之变大 → 整个应用高度与卡片高度
+     一起跳变，表现为「滚到底又被顶下去、最后一排总差一截」。svh 取工具栏可见时的最小视口，
+     布局在滚动过程中恒定；不支持的浏览器回落到 vh。 */
   height: 100vh;
+  height: 100svh;
   transition: grid-template-columns .3s;
 }
 .app.collapsed { grid-template-columns: 0 1fr; }

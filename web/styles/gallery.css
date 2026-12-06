@@ -1,8 +1,15 @@
 /* 画廊主体：分组区/排序/文件夹卡片/横向图片行/压缩包分组/卡片/空态。 */
 
 /* ─── Gallery masonry ─── */
+:root {
+  /* 画廊底部额外可滚动高度：保证最后一行能被完整滚进视口。
+     移动端浏览器底部工具栏会吃掉一截可视区，留一点余量就不必靠"多滚一整张图"来兜底
+     （整张图高度实测多余量过大，视觉上一片空白）。 */
+  --gallery-bottom-extra: 96px;
+}
 .gallery {
-  flex: 1; overflow-y: auto; padding: 20px 24px;
+  /* 底部留白 = 视觉留白 + 额外可滚动高度。动态工具栏导致的布局跳变由 svh 解决（见 base.css .app）。 */
+  flex: 1; overflow-y: auto; padding: 20px 24px calc(28px + var(--gallery-bottom-extra));
 }
 .gallery::-webkit-scrollbar { width: 6px; }
 .gallery::-webkit-scrollbar-thumb { background: var(--border); border-radius: 6px; }
@@ -86,9 +93,15 @@
   overflow-y: hidden;
   padding: 2px 2px 14px;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
   scroll-snap-type: x proximity;
+  /* 不画横向滚动条：这一行本来就能拖/滚轮横向滑动（main.js 有拖拽手势）。
+     原来 `scrollbar-width: thin` 会在每一行底部画一条 8px 灰条，最后一行的条正好贴在
+     视口下沿，看起来像「卡片被切断 + 页面拉不到底」。
+     注意 Chrome：设了 scrollbar-width 就忽略 ::-webkit-scrollbar，两套都要写。 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.dir-grid::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .dir-grid .card {
   flex: 0 0 auto;
   margin-bottom: 0;
@@ -122,9 +135,10 @@
 @media (orientation: landscape) and (max-height: 820px) {
   :root { --card-h: clamp(220px, min(46vh, 24vw), 480px); }
 }
-.dir-grid::-webkit-scrollbar { height: 8px; }
-.dir-grid::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-.dir-grid::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+/* 行内 Scrollbar 规则见上方 .dir-grid 块（已整体隐藏，不再单独画 8px 轨道） */
+/* 卡片宽度：服务端给了宽高就用 aspect-ratio 先定死宽度（图片没加载完也不会从 0 跳变）；
+   没给宽高则退回「按图片原始比例撑宽」的老行为，绝不猜比例导致变形。 */
+.dir-grid .card.has-aspect { aspect-ratio: var(--card-aspect); }
 
 /* ─── 压缩包分组：默认展开，可手动收起 ─── */
 .zip-wrap { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
