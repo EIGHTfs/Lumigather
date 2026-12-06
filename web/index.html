@@ -158,21 +158,11 @@
           <p class="settings-hint" id="pwOk" style="display:none" data-i18n="pwSaved">Saved</p>
         </section>
 
-        <!-- 更新时间：仅展示最近一次自动更新的时间，不含任何自更新操作入口 -->
-        <section class="settings-section">
-          <div class="section-header">
-            <h3 data-i18n="updateTime">Last update</h3>
-          </div>
-          <p class="settings-hint" id="updateTimeText" data-i18n="updateTimeNever">Not updated yet</p>
-        </section>
-
         <!-- 自动更新：单文件 Web Component —— 组件源码只有 ./auto-update-settings.html 一份，
              由页尾那段引导脚本把它的 <template> 与定义脚本注入本页（不复制、不拆 .js、不套 iframe）。
-             Shadow DOM 里样式/ID 天然隔离；高度随文档流自适应；`--accent` 等令牌靠 CSS 变量继承跟随主应用主题。 -->
+             Shadow DOM 里样式/ID 天然隔离；高度随文档流自适应；`--accent` 等令牌靠 CSS 变量继承跟随主应用主题。
+             标题与「更新时间」都由组件自己渲染，这里不再重复放 section-header。 -->
         <section class="settings-section">
-          <div class="section-header">
-            <h3 class="icon-text"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"></use></svg>自动更新</h3>
-          </div>
           <auto-update-settings base-path="/api/auto-update"></auto-update-settings>
         </section>
 

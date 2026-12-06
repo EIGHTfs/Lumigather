@@ -28,26 +28,8 @@ export function renderSettings() {
   renderCategories();
   renderDirectories();
   renderUserImages();
-  renderUpdateTime();
-  // 自动更新区是 <auto-update-settings> 自定义元素，自己在文档流里自适应高度，这里无需挂载代码
-}
-
-/** 更新时间：只读展示自动更新后端上报的 lastUpdatedAt，不含任何操作入口 */
-export async function renderUpdateTime() {
-  const el = document.getElementById("updateTimeText");
-  if (!el) return;
-  try {
-    const res = await window.API.apiGet("/auto-update/status");
-    const ts = (res && res.status && res.status.lastUpdatedAt) || 0;
-    if (!ts) { el.textContent = t("updateTimeNever"); return; }
-    const d = new Date(ts);
-    const pad = n => String(n).padStart(2, "0");
-    el.textContent = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} `
-      + `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  } catch (e) {
-    // 后端未启用自动更新时接口可能不可达，保持提示文案即可
-    el.textContent = t("updateTimeNever");
-  }
+  // 自动更新区是 <auto-update-settings> 自定义元素：标题、状态与「更新时间」都由组件自己渲染，
+  // 这里既不需要挂载代码，也不需要额外拉一次 status（组件已拉，避免重复请求）。
 }
 
 export function renderCategories() {

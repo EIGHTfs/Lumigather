@@ -212,6 +212,8 @@
     .status[data-tone="ok"] { color: var(--au-ok); }
     .status[data-tone="warn"] { color: var(--au-warn); }
     .status[data-tone="error"] { color: var(--au-danger); }
+    /* 长 URL（GitHub 422 报错里会带完整仓库地址）必须能换行，否则会撑破面板宽度 */
+    .status, .banner > span { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 
     .banner {
       margin-top: var(--au-sp-4); padding: var(--au-sp-3);
@@ -534,6 +536,8 @@
       lines.push("检查间隔 " + fmtInterval(s.interval));
       lines.push("本地版本 " + fmtTime(st.lastCommitDate || null) +
         (st.lastSha ? "（sha " + String(st.lastSha).slice(0, 7) + "）" : ""));
+      // 更新时间：最近一次成功更新代码的时间（与「最近检查」不同，后者只是检查动作的时间）
+      if (st.lastUpdatedAt) lines.push("更新时间 " + fmtTime(st.lastUpdatedAt));
       if (lastCheck) {
         lines.push("最近检查 " + fmtTime(lastCheck.time) + " · " + (lastCheck.result || "—") +
           (lastCheck.message ? " · " + lastCheck.message : ""));

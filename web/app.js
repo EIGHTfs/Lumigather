@@ -1146,24 +1146,6 @@
     renderCategories();
     renderDirectories();
     renderUserImages();
-    renderUpdateTime();
-  }
-  async function renderUpdateTime() {
-    const el = document.getElementById("updateTimeText");
-    if (!el) return;
-    try {
-      const res = await window.API.apiGet("/auto-update/status");
-      const ts = res && res.status && res.status.lastUpdatedAt || 0;
-      if (!ts) {
-        el.textContent = t("updateTimeNever");
-        return;
-      }
-      const d = new Date(ts);
-      const pad = (n) => String(n).padStart(2, "0");
-      el.textContent = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    } catch (e) {
-      el.textContent = t("updateTimeNever");
-    }
   }
   function renderCategories() {
     dom.categoryList.innerHTML = state.categories.map((c, i) => `

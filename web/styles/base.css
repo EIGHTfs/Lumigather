@@ -19,6 +19,11 @@ html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; backg
   --icon-size-xl: 28px;   /* 超大：文件夹卡片上的文件夹图标 */
   --icon-gap: 6px;        /* 图标与文字的间距 */
   --icon-stroke: 2;       /* 统一线宽（viewBox 单位，缩放后视觉粗细一致） */
+
+  /* 滚动容器底部额外可滚动高度：保证最后一行/最后一项能被完整滚进视口。
+     移动端浏览器底部工具栏会吃掉一截可视区，留一点余量兜底；
+     容器自身的高度跳变由 svh 解决（见 .app 与 .settings-panel）。 */
+  --scroll-bottom-extra: 96px;
 }
 .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 .icon {
