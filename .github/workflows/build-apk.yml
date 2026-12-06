@@ -135,7 +135,18 @@ jobs:
           SIZE=$(stat -c%s "$APK")
           echo "APK sha256=$SHA256 size=$SIZE"
 
-          cat > /tmp/release-notes.md <<EOF
+          # 更新内容来自仓库文件 android/RELEASE_NOTES.md：纯文件读取，
+          # 不依赖 tag 对象（checkout 会把 tag 轻量化）、不调 GB API、不靠 git 区间计算。
+          # 发版前更新该文件即可；缺失时给占位，绝不让 job 失败。
+          NOTES_FILE=android/RELEASE_NOTES.md
+          if [ -f "$NOTES_FILE" ]; then
+            TAG_NOTES=$(sed -e 's/[[:space:]]*$//' -e '/^$/d' "$NOTES_FILE")
+          else
+            TAG_NOTES="（本次未提供更新说明）"
+          fi
+          printf '## 更新内容\n%s\n\n' "$TAG_NOTES" > /tmp/release-notes.md
+
+          cat >> /tmp/release-notes.md <<EOF
           ## 安装
           1. 下载下方 \`app-release.apk\`
           2. 允许「安装未知来源应用」后安装（Android 7.0 及以上）
@@ -151,11 +162,23 @@ jobs:
           > 本包由 GitHub Actions 从 tag \`${GITHUB_REF_NAME}\` 构建，与本地构建同签名
           >（keystore 由仓库 Secrets 还原），可直接覆盖安装。
           EOF
+          # 去掉 heredoc 从 YAML 块继承的 10 空格缩进：否则每一行都会变成缩进代码块，
+          # 更新内容与表格都不会按 markdown 渲染。
+          sed -i 's/^          //' /tmp/release-notes.md
 
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
-            --notes-file /tmp/release-notes.md \
-            "${APK}#app-release.apk"
+          # 幂等：Release 已存在时（例如重推同一个 tag 修正说明）改用 edit 更新正文并覆盖产物，
+          # 而不是让 create 因「already exists」直接失败。
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release edit "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --notes-file /tmp/release-notes.md
+            gh release upload "${GITHUB_REF_NAME}" "${APK}#app-release.apk" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --notes-file /tmp/release-notes.md \
+              "${APK}#app-release.apk"
+          fi
 
       - name: Upload test reports on failure
         if: failure()
