@@ -27,7 +27,7 @@
     <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3.5 17.5V8a2 2 0 0 1 2-2h3.4l1.7 2h6.9a2 2 0 0 1 2 2v1.4"/><path d="M4.4 17.5l2-5.4a2 2 0 0 1 1.9-1.3h11.3l-2.1 5.4a2 2 0 0 1-1.9 1.3z"/></symbol>
     <symbol id="i-diamond" viewBox="0 0 24 24"><path d="M12 3.4l8.6 8.6-8.6 8.6L3.4 12z"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7.8 10.5V8.4a4.2 4.2 0 0 1 8.4 0v2.1"/><path d="M6.4 10.5h11.2a1 1 0 0 1 1 1v7.4a1 1 0 0 1-1 1H6.4a1 1 0 0 1-1-1v-7.4a1 1 0 0 1 1-1z"/></symbol>
-    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z"/><path d="M12 2.6v2.4M12 19v2.4M2.6 12h2.4M19 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 8h4.3M12.7 8H20M4 16h6.3M14.7 16H20"/><path d="M10.5 8a2 2 0 1 0-4 0 2 2 0 0 0 4 0zM17.5 16a2 2 0 1 0-4 0 2 2 0 0 0 4 0z"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.7 4.4a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6z"/><path d="M15.4 15.4l4.2 4.2"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16.6V4.9M8.3 8.5L12 4.8l3.7 3.7M5 19.4h14"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4.8v11.7M8.3 12.8L12 16.5l3.7-3.7M5 19.4h14"/></symbol>
@@ -45,9 +45,9 @@
 
     <!-- Header -->
     <header class="header">
-      <button class="sidebar-toggle" id="sidebarToggle" title="Toggle sidebar">◀</button>
+      <button class="sidebar-toggle" id="sidebarToggle" title="Toggle sidebar"><svg class="icon icon--left icon--fill" aria-hidden="true" focusable="false"><use href="#i-caret"></use></svg></button>
       <div class="logo">
-        <span class="logo-icon" id="logoIcon">◆</span>
+        <span class="logo-icon" id="logoIcon"><svg class="icon icon--fill" aria-hidden="true" focusable="false"><use href="#i-diamond"></use></svg></span>
         <span class="logo-text"><!-- @brand:displayTitle --></span>
       </div>
       <div class="nav-scroll">
@@ -56,14 +56,14 @@
         </nav>
       </div>
       <div class="search-box">
-        <span class="search-icon">⌕</span>
+        <span class="search-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg></span>
         <input type="text" id="search" data-i18n-ph="search" placeholder="Search…" />
       </div>
-      <button class="upload-btn" id="uploadBtn" data-i18n-title="upload" title="Upload">📤</button>
+      <button class="upload-btn" id="uploadBtn" data-i18n-title="upload" title="Upload"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg></button>
       <input type="file" id="fileInput" multiple accept="image/*" style="display:none"/>
       <button class="lang-btn" id="langBtn" title="Switch language">中/EN</button>
-      <button class="settings-btn" id="loginBtn" data-i18n-title="login" title="Login" style="display:none">🔒</button>
-      <button class="settings-btn" id="settingsBtn" data-i18n-title="settings" title="Settings">⚙</button>
+      <button class="settings-btn" id="loginBtn" data-i18n-title="login" title="Login" style="display:none"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg></button>
+      <button class="settings-btn" id="settingsBtn" data-i18n-title="settings" title="Settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg></button>
     </header>
 
     <!-- Sidebar -->
@@ -86,7 +86,7 @@
 
       <!-- Empty state -->
       <div class="empty" id="empty" style="display:none">
-        <span class="empty-icon">⊘</span>
+        <span class="empty-icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#i-slash"></use></svg></span>
         <p data-i18n="noImages">No images found</p>
       </div>
     </main>
@@ -108,7 +108,7 @@
         <!-- Favicon (browser tab icon) -->
         <section class="settings-section">
           <h3 data-i18n="favicon">Tab Icon</h3>
-          <input type="text" id="faviconInput" placeholder="✨ 或 https://…/icon.png" value="" />
+          <input type="text" id="faviconInput" placeholder="Emoji 或 https://…/icon.png" value="" />
           <p class="settings-hint" data-i18n="faviconHint">Emoji or image URL</p>
         </section>
 
@@ -167,7 +167,7 @@
         <!-- 自动更新卡片（blueprint/auto-update-card.js；id 与通用件对齐，类名适配 gallery 设置面板风格） -->
         <section class="settings-section">
           <div class="section-header">
-            <h3>🔄 自动更新</h3>
+            <h3 class="icon-text"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"></use></svg>自动更新</h3>
           </div>
           <p class="settings-hint">服务端代码自动更新 + 优雅重启。github 模式定时从 GitHub 拉取（服务端无需 .git），开发机推送代码后自动同步。模式与间隔见下方；github 模式的仓库/分支/凭据属于**部署配置**，由部署方在服务端配置文件维护（详见部署文档）。</p>
           <p class="settings-hint" style="margin:8px 0;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
@@ -187,8 +187,8 @@
           </p>
           <p class="settings-hint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button class="settings-btn" id="autoUpdateSaveBtn" type="button">保存</button>
-            <button class="settings-btn" id="autoUpdateCheckBtn" type="button" title="立即检查 GitHub 新版本（仅 github 模式）">🔍 立即检查</button>
-            <button class="settings-btn" id="autoUpdateRestartBtn" type="button" title="立即重启（不依赖文件变更检测）">🔄 立即重启</button>
+            <button class="settings-btn icon-text" id="autoUpdateCheckBtn" type="button" title="立即检查 GitHub 新版本（仅 github 模式）"><svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg>立即检查</button>
+            <button class="settings-btn icon-text" id="autoUpdateRestartBtn" type="button" title="立即重启（不依赖文件变更检测）"><svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#i-refresh"></use></svg>立即重启</button>
             <span class="settings-hint" id="autoUpdateStatus"></span>
           </p>
           <div class="settings-hint" id="autoUpdateInfo"></div>
@@ -202,7 +202,7 @@
       <div class="login-box">
         <div class="login-header">
           <span data-i18n="loginTitle">Login</span>
-          <button class="lb-close" id="loginClose">✕</button>
+          <button class="lb-close" id="loginClose"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
         </div>
         <p class="login-hint" data-i18n="loginHint">Enter password to access settings</p>
         <input type="password" id="loginPassword" placeholder="••••••" autocomplete="current-password"/>
@@ -214,11 +214,11 @@
 
     <!-- Lightbox：三图轮播（当前图居中，前后图可见可滑动）-->
     <div class="lightbox" id="lightbox">
-      <button class="lb-close" id="lbClose">✕</button>
-      <button class="lb-prev" id="lbPrev">‹</button>
-      <button class="lb-next" id="lbNext">›</button>
-      <button class="lb-download" id="lbDownload" data-i18n-title="download" title="Download">⬇</button>
-      <button class="lb-fav" id="lbFav" title="收藏">🩷</button>
+      <button class="lb-close" id="lbClose"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
+      <button class="lb-prev" id="lbPrev"><svg class="icon icon--left icon--fill" aria-hidden="true" focusable="false"><use href="#i-caret"></use></svg></button>
+      <button class="lb-next" id="lbNext"><svg class="icon icon--right icon--fill" aria-hidden="true" focusable="false"><use href="#i-caret"></use></svg></button>
+      <button class="lb-download" id="lbDownload" data-i18n-title="download" title="Download"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"></use></svg></button>
+      <button class="lb-fav" id="lbFav" title="收藏"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart-o"></use></svg></button>
       <div class="lb-carousel" id="lbCarousel">
         <img class="lb-img lb-side" id="lbImgPrev" src="" alt="" draggable="false" />
         <img class="lb-img" id="lbImgCur" src="" alt="" draggable="false" />
