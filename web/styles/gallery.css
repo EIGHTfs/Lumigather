@@ -136,9 +136,6 @@
   :root { --card-h: clamp(220px, min(46vh, 24vw), 480px); }
 }
 /* 行内 Scrollbar 规则见上方 .dir-grid 块（已整体隐藏，不再单独画 8px 轨道） */
-/* 卡片宽度：服务端给了宽高就用 aspect-ratio 先定死宽度（图片没加载完也不会从 0 跳变）；
-   没给宽高则退回「按图片原始比例撑宽」的老行为，绝不猜比例导致变形。 */
-.dir-grid .card.has-aspect { aspect-ratio: var(--card-aspect); }
 
 /* ─── 压缩包分组：默认展开，可手动收起 ─── */
 .zip-wrap { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; }
