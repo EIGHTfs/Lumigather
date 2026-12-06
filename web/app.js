@@ -1116,9 +1116,14 @@
       dom.settingsPanel.classList.add("open");
       requestRenderSettings();
       loadFavorites();
+      refreshAutoUpdateSettings();
     } else {
       dom.loginError.style.display = "block";
     }
+  }
+  function refreshAutoUpdateSettings() {
+    const el = document.querySelector("auto-update-settings");
+    if (el && typeof el.refresh === "function") el.refresh();
   }
   async function doLogout() {
     await window.API.apiLogout();
@@ -1128,6 +1133,7 @@
     state.favoriteSrcs = /* @__PURE__ */ new Set();
     updateAuthUI();
     dom.settingsPanel.classList.remove("open");
+    refreshAutoUpdateSettings();
     showNotification(t("logoutSuccess") || "已退出登录", "success");
   }
 
@@ -1141,9 +1147,6 @@
     renderDirectories();
     renderUserImages();
     renderUpdateTime();
-    if (window.AutoUpdateCard && document.getElementById("autoUpdateToggle")) {
-      window.AutoUpdateCard.mount();
-    }
   }
   async function renderUpdateTime() {
     const el = document.getElementById("updateTimeText");

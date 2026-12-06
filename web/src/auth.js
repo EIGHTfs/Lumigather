@@ -83,9 +83,18 @@ export async function doLogin() {
     dom.settingsPanel.classList.add("open");
     requestRenderSettings();
     loadFavorites();                    // 刷新收藏状态（authedUser / 收藏列表）
+    refreshAutoUpdateSettings();        // 自动更新组件挂载时还没登录，登录后要让它重拉一次状态
   } else {
     dom.loginError.style.display = "block";
   }
+}
+
+/** 通知设置面板里的 <auto-update-settings> 重新拉状态。
+ *  组件是在页面加载时挂载的，那时用户可能还没登录 ⇒ 会停在「需要登录」；
+ *  登录/登出后调用它的公开 refresh()，无需整页刷新。 */
+function refreshAutoUpdateSettings() {
+  const el = document.querySelector("auto-update-settings");
+  if (el && typeof el.refresh === "function") el.refresh();
 }
 
 export async function doLogout() {
@@ -96,5 +105,6 @@ export async function doLogout() {
   state.favoriteSrcs = new Set();
   updateAuthUI();
   dom.settingsPanel.classList.remove("open");
+  refreshAutoUpdateSettings();          // 登出后也要重拉：否则组件还显示登录态的配置
   showNotification(t("logoutSuccess") || "已退出登录", "success");
 }

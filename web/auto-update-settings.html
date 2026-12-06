@@ -254,7 +254,7 @@
         <span class="toggle-title">启用自动更新</span>
         <span class="toggle-sub">关闭后停止检测新版本，需要手动重启服务。</span>
       </div>
-      <button class="switch" id="autoUpdateToggle" type="button"
+      <button class="switch" id="auToggle" type="button"
               role="switch" aria-checked="false" aria-label="启用自动更新" disabled></button>
     </div>
 
@@ -262,7 +262,7 @@
       <div class="field-label">更新模式</div>
       <div class="mode-list" role="radiogroup" aria-label="更新模式">
         <label class="mode-card">
-          <input type="radio" name="autoUpdateMode" value="watch" disabled />
+          <input type="radio" name="auMode" value="watch" disabled />
           <span class="mode-dot" aria-hidden="true"></span>
           <span class="mode-text">
             <span class="mode-name">文件监控 <span class="tag">watch</span></span>
@@ -270,7 +270,7 @@
           </span>
         </label>
         <label class="mode-card">
-          <input type="radio" name="autoUpdateMode" value="git" disabled />
+          <input type="radio" name="auMode" value="git" disabled />
           <span class="mode-dot" aria-hidden="true"></span>
           <span class="mode-text">
             <span class="mode-name">定时 git pull <span class="tag">git</span></span>
@@ -278,7 +278,7 @@
           </span>
         </label>
         <label class="mode-card">
-          <input type="radio" name="autoUpdateMode" value="github" disabled />
+          <input type="radio" name="auMode" value="github" disabled />
           <span class="mode-dot" aria-hidden="true"></span>
           <span class="mode-text">
             <span class="mode-name">从 GitHub 拉取 <span class="tag">github</span></span>
@@ -291,7 +291,7 @@
     <div class="field interval-field" id="intervalField">
       <div class="field-label">检查间隔</div>
       <div class="interval-wrap">
-        <input type="number" id="autoUpdateInterval" value="" min="30" max="3600" step="10"
+        <input type="number" id="auInterval" value="" min="30" max="3600" step="10"
                inputmode="numeric" aria-label="检查间隔（秒）" disabled />
         <span class="unit">秒</span>
       </div>
@@ -384,6 +384,15 @@
       this._loadStatus();
     }
 
+    /** 公开方法：重新拉一次服务端状态。
+     *  为什么需要：组件在页面加载时就挂载并拉了一次 status，那时用户可能还没登录
+     *  ⇒ 会显示「需要登录：请先在主站登录」。主应用在**登录成功 / 登出后**调用本方法，
+     *  组件才会立刻切到真实配置，而不是停在首帧状态直到用户刷新整页。 */
+    refresh() {
+      if (!this._mounted) return;
+      this._loadStatus();
+    }
+
     /** 模板取自页面里的 <template id="au-tpl">（首实例克隆后缓存，后续实例复用同一份） */
     static template() {
       if (AutoUpdateSettings._tpl) return AutoUpdateSettings._tpl;
@@ -398,11 +407,11 @@
 
     // ─── DOM 引用（全部限定在 shadow root 内：shadow 里的 id 在 document 上查不到）───
     _bind(root) {
-      this._switchBtn = root.getElementById("autoUpdateToggle");
+      this._switchBtn = root.getElementById("auToggle");
       this._badge = root.getElementById("stateBadge");
       this._badgeText = root.getElementById("stateBadgeText");
-      this._modeInputs = Array.prototype.slice.call(root.querySelectorAll('input[name="autoUpdateMode"]'));
-      this._intervalIn = root.getElementById("autoUpdateInterval");
+      this._modeInputs = Array.prototype.slice.call(root.querySelectorAll('input[name="auMode"]'));
+      this._intervalIn = root.getElementById("auInterval");
       this._intervalField = root.getElementById("intervalField");
       this._cardEl = root.getElementById("autoUpdateCard");
       this._saveBtn = root.getElementById("autoUpdateSaveBtn");

@@ -166,34 +166,14 @@
           <p class="settings-hint" id="updateTimeText" data-i18n="updateTimeNever">Not updated yet</p>
         </section>
 
-        <!-- 自动更新卡片（blueprint/auto-update-card.js；id 与通用件对齐，类名适配 gallery 设置面板风格） -->
+        <!-- 自动更新：单文件 Web Component —— 组件源码只有 ./auto-update-settings.html 一份，
+             由页尾那段引导脚本把它的 <template> 与定义脚本注入本页（不复制、不拆 .js、不套 iframe）。
+             Shadow DOM 里样式/ID 天然隔离；高度随文档流自适应；`--accent` 等令牌靠 CSS 变量继承跟随主应用主题。 -->
         <section class="settings-section">
           <div class="section-header">
             <h3 class="icon-text"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh"></use></svg>自动更新</h3>
           </div>
-          <p class="settings-hint">服务端代码自动更新 + 优雅重启。github 模式定时从 GitHub 拉取（服务端无需 .git），开发机推送代码后自动同步。模式与间隔见下方；github 模式的仓库/分支/凭据属于**部署配置**，由部署方在服务端配置文件维护（详见部署文档）。</p>
-          <p class="settings-hint" style="margin:8px 0;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-              <input type="checkbox" id="autoUpdateToggle"> 启用自动更新
-            </label>
-            <label>模式
-              <select id="autoUpdateMode">
-                <option value="watch">文件监控（watch）</option>
-                <option value="git">定时 git pull</option>
-                <option value="github">从 GitHub 拉取（无需 .git）</option>
-              </select>
-            </label>
-            <label id="autoUpdateIntervalRow" style="display:none">间隔（秒）
-              <input type="number" id="autoUpdateInterval" value="300" min="30" max="3600" style="width:90px">
-            </label>
-          </p>
-          <p class="settings-hint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <button class="settings-btn" id="autoUpdateSaveBtn" type="button">保存</button>
-            <button class="settings-btn icon-text" id="autoUpdateCheckBtn" type="button" title="立即检查 GitHub 新版本（仅 github 模式）"><svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg>立即检查</button>
-            <button class="settings-btn icon-text" id="autoUpdateRestartBtn" type="button" title="立即重启（不依赖文件变更检测）"><svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#i-refresh"></use></svg>立即重启</button>
-            <span class="settings-hint" id="autoUpdateStatus"></span>
-          </p>
-          <div class="settings-hint" id="autoUpdateInfo"></div>
+          <auto-update-settings base-path="/api/auto-update"></auto-update-settings>
         </section>
 
       </div>
@@ -232,7 +212,30 @@
   </div>
 
   <script src="./api-client.js?v=48"></script>
-  <script src="./auto-update-card.js"></script>
+  <!-- 自动更新组件：源码只有 ./auto-update-settings.html 一份（单文件 = 独立预览页 + 组件定义）。
+       这里从它取出 <template id="au-tpl"> 与定义脚本注入本页后清掉临时容器。
+       组件是 Web Component（Shadow DOM）：样式/ID 天然隔离、高度随文档流自适应
+       ⇒ 不需要 iframe，也不需要 ResizeObserver/postMessage 那类跨窗口通信。 -->
+  <script> // dsh-skip-sensitive
+    fetch('/auto-update-settings.html')
+      .then(res => res.text())
+      .then(html => {
+        const tempDiv = document.createElement('div');
+        tempDiv.style.display = 'none';
+        tempDiv.innerHTML = html;
+        document.body.appendChild(tempDiv);
+
+        const tpl = tempDiv.querySelector('#au-tpl');
+        if (tpl) document.body.appendChild(tpl);
+
+        const scriptText = tempDiv.querySelector('script').textContent;
+        const scriptEl = document.createElement('script');
+        scriptEl.textContent = scriptText;
+        document.body.appendChild(scriptEl);
+
+        tempDiv.remove();   // 清理临时容器，防污染
+      });
+  </script>
   <script src="./app.js?v=48"></script>
 </body>
 </html>

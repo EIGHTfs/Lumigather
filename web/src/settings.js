@@ -29,10 +29,7 @@ export function renderSettings() {
   renderDirectories();
   renderUserImages();
   renderUpdateTime();
-  // 自动更新卡片：blueprint 通用件（auto-update-card.js 自包含，mount 幂等）
-  if (window.AutoUpdateCard && document.getElementById("autoUpdateToggle")) {
-    window.AutoUpdateCard.mount();
-  }
+  // 自动更新区是 <auto-update-settings> 自定义元素，自己在文档流里自适应高度，这里无需挂载代码
 }
 
 /** 更新时间：只读展示自动更新后端上报的 lastUpdatedAt，不含任何操作入口 */

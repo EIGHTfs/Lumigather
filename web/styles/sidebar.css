@@ -21,7 +21,7 @@
 }
 .collapse-btn:hover { color: var(--text); }
 
-.dir-tree { list-style: none; padding: 8px 0; overflow-y: auto; flex: 1; }
+.dir-tree { list-style: none; padding: 8px 0; overflow-y: auto; flex: 1; min-height: 0; }
 .dir-tree::-webkit-scrollbar { width: 4px; }
 .dir-tree::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
