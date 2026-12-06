@@ -215,6 +215,19 @@
     /* 长 URL（GitHub 422 报错里会带完整仓库地址）必须能换行，否则会撑破面板宽度 */
     .status, .banner > span { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 
+    /* 状态栏：逐行 key：value。key 统一次要色，value 按语义分色（data-kind）。
+       分色只用于「让人一眼分辨信息类型」，不改变 banner 的边框/底色（那由 data-tone 决定）。 */
+    .banner-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; word-break: break-word; }
+    .kv { display: flex; gap: 4px; min-width: 0; }
+    .kv-k { color: var(--au-muted); flex-shrink: 0; }
+    .kv-v { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+    .kv-v[data-kind="ok"]      { color: var(--au-ok); }
+    .kv-v[data-kind="warn"]    { color: var(--au-warn); }
+    .kv-v[data-kind="danger"]  { color: var(--au-danger); }
+    .kv-v[data-kind="accent"]  { color: var(--au-accent); }
+    .kv-v[data-kind="accent2"] { color: var(--au-accent2); }
+    .kv-v[data-kind="muted"]   { color: var(--au-muted); }
+
     .banner {
       margin-top: var(--au-sp-4); padding: var(--au-sp-3);
       border: var(--au-border-w) solid var(--au-border); border-radius: var(--au-radius-sm);
@@ -315,7 +328,7 @@
 
     <div class="banner" id="autoUpdateInfo" data-tone="warn">
       <svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#i-info"></use></svg>
-      <span id="autoUpdateInfoText">正在读取服务端状态…</span>
+      <div id="autoUpdateInfoText" class="banner-body">正在读取服务端状态…</div>
     </div>
   </section>
 </template>
@@ -470,6 +483,27 @@
       this._infoEl.setAttribute("data-tone", tone || "warn");
     }
 
+    /** 逐行 kv 渲染：rows = [{ key, value, kind }]，kind 决定 value 的颜色（见 .kv-v[data-kind]） */
+    _setBannerRows(rows, tone) {
+      var el = this._infoTextEl;
+      el.textContent = "";
+      (rows || []).forEach(function (row) {
+        var line = document.createElement("div");
+        line.className = "kv";
+        var k = document.createElement("span");
+        k.className = "kv-k";
+        k.textContent = row.key;
+        var v = document.createElement("span");
+        v.className = "kv-v";
+        v.setAttribute("data-kind", row.kind || "muted");
+        v.textContent = String(row.value);
+        line.appendChild(k);
+        line.appendChild(v);
+        el.appendChild(line);
+      });
+      this._infoEl.setAttribute("data-tone", tone || "warn");
+    }
+
     _api(path, options) {
       var opts = Object.assign({ credentials: this.credentialsMode, headers: {} }, options || {});
       if (opts.body !== undefined) {
@@ -531,21 +565,33 @@
         return;
       }
       var modeLabel = s.mode === "github" ? "GitHub 拉取" : s.mode === "git" ? "定时 git pull" : s.mode === "watch" ? "文件监控" : "未配置";
-      var lines = [];
-      lines.push((s.enabled ? "监控中" : "已停用") + "（mode=" + (s.mode || "—") + "，" + modeLabel + "）");
-      lines.push("检查间隔 " + fmtInterval(s.interval));
-      lines.push("本地版本 " + fmtTime(st.lastCommitDate || null) +
-        (st.lastSha ? "（sha " + String(st.lastSha).slice(0, 7) + "）" : ""));
+      // 逐行 kv：key 统一次要色，value 按语义分色，便于一眼分辨「状态 / 配置 / 版本 / 时间 / 结果」
+      var rows = [];
+      rows.push({ key: "运行状态：", value: (s.enabled ? "监控中" : "已停用") + "（mode=" + (s.mode || "—") + "，" + modeLabel + "）", kind: s.enabled ? "ok" : "muted" });
+      rows.push({ key: "检查间隔：", value: fmtInterval(s.interval), kind: "accent" });
+      rows.push({
+        key: "本地版本：",
+        value: fmtTime(st.lastCommitDate || null) + (st.lastSha ? "（sha " + String(st.lastSha).slice(0, 7) + "）" : ""),
+        kind: "muted"
+      });
       // 更新时间：最近一次成功更新代码的时间（与「最近检查」不同，后者只是检查动作的时间）
-      if (st.lastUpdatedAt) lines.push("更新时间 " + fmtTime(st.lastUpdatedAt));
+      if (st.lastUpdatedAt) rows.push({ key: "更新时间：", value: fmtTime(st.lastUpdatedAt), kind: "accent2" });
       if (lastCheck) {
-        lines.push("最近检查 " + fmtTime(lastCheck.time) + " · " + (lastCheck.result || "—") +
-          (lastCheck.message ? " · " + lastCheck.message : ""));
+        var lcKind = lastCheck.result === "error" ? "danger"
+          : lastCheck.result === "latest" ? "ok"
+          : lastCheck.result === "baseline" ? "accent2"
+          : "muted";
+        rows.push({
+          key: "最近检查：",
+          value: fmtTime(lastCheck.time) + " · " + (lastCheck.result || "—") +
+            (lastCheck.message ? " · " + lastCheck.message : ""),
+          kind: lcKind
+        });
       } else {
-        lines.push("最近检查 —");
+        rows.push({ key: "最近检查：", value: "—", kind: "muted" });
       }
-      if (st.restarting) lines.push("服务正在重启…");
-      this._setBanner(lines.join("　｜　"), s.enabled ? "ok" : "warn");
+      if (st.restarting) rows.push({ key: "服务状态：", value: "正在重启…", kind: "warn" });
+      this._setBannerRows(rows, s.enabled ? "ok" : "warn");
     }
 
     // ─── 数据 ───
