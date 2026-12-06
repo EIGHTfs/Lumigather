@@ -8,9 +8,10 @@
 }
 .upload-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 
-/* 全局拖拽上传覆盖层提示 */
+/* 全局拖拽上传覆盖层提示（只留文案：CSS content 无法引用 sprite 图标，
+   原来跟在文案后面的 📤 emoji 已去掉，不在这里硬塞图片/色值） */
 body.drag-uploading::after {
-  content: attr(data-i18n-drop-here) "📤";
+  content: attr(data-i18n-drop-here);
   position: fixed; inset: 0; z-index: 9999;
   display: flex; align-items: center; justify-content: center;
   background: rgba(0,0,0,.6); backdrop-filter: blur(4px);

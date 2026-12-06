@@ -13,11 +13,12 @@ html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; backg
    设在 `<svg class="icon">` 上让它继承进 shadow 树。所以"描边/实心"必须做成 svg 上的类，
    不能写成 `.icon path{…}` 或给 path 加类（那两处会静默失效、退化成一坨黑色实心块）。 */
 :root {
-  --icon-size: 16px;      /* 默认：顶栏按钮、目录树、行内标识 */
-  --icon-size-sm: 13px;   /* 小号：折叠箭头、次要标识 */
-  --icon-size-lg: 20px;   /* 大号：logo、灯箱导航 */
+  --icon-size: 18px;      /* 默认：顶栏按钮、目录树、行内标识（与原来 emoji 的视觉体量对齐） */
+  --icon-size-sm: 15px;   /* 小号：折叠箭头、次要标识 */
+  --icon-size-lg: 22px;   /* 大号：logo、灯箱导航 */
+  --icon-size-xl: 28px;   /* 超大：文件夹卡片上的文件夹图标 */
   --icon-gap: 6px;        /* 图标与文字的间距 */
-  --icon-stroke: 1.8;     /* 统一线宽（viewBox 单位，缩放后视觉粗细一致） */
+  --icon-stroke: 2;       /* 统一线宽（viewBox 单位，缩放后视觉粗细一致） */
 }
 .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 .icon {

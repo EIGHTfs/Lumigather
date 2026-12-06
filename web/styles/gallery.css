@@ -18,16 +18,17 @@
   backdrop-filter: blur(6px);
 }
 .dir-section.is-root .dir-section-header { background: rgba(124,92,252,.1); border-color: rgba(124,92,252,.3); }
-.dir-section-icon { font-size: 18px; }
+/* 分组/文件夹标识：给品牌紫的暖色，纯 --muted 灰在深底上存在感太弱（原来是彩色 emoji） */
+.dir-section-icon { color: var(--accent2); }
 .dir-section-name { font-size: 14px; font-weight: 700; letter-spacing: .3px; }
 .dir-section-header.leaf { cursor: pointer; padding: 8px 14px; background: var(--surface); border-color: var(--border); }
 .dir-section-header.leaf:hover { border-color: var(--accent); background: rgba(124,92,252,.08); }
 .dir-section-header.group { cursor: pointer; padding: 8px 14px; background: var(--surface); border-color: var(--border); }
 .dir-section-header.group:hover { border-color: var(--accent); background: rgba(124,92,252,.08); }
-.dir-section-header.group .dir-section-icon { font-size: 13px; color: var(--accent); transition: transform .2s; }
+.dir-section-header.group .dir-section-icon { color: var(--accent); }
 .dir-section-header.group .dir-section-name { font-size: 13px; font-weight: 600; }
 .dir-section-header.group .dir-section-meta { margin-left: auto; font-size: 12px; color: var(--muted); }
-.dir-section-header.leaf .dir-section-icon { font-size: 16px; }
+.dir-section-header.leaf .dir-section-icon { color: var(--accent2); }
 .dir-section-header.leaf .dir-section-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dir-section-count {
   margin-left: auto; font-size: 12px; color: var(--muted);
@@ -65,7 +66,8 @@
   min-height: 120px;
 }
 .folder-card:hover { border-color: var(--accent); background: rgba(124,92,252,.08); transform: translateY(-2px); }
-.folder-icon { font-size: 30px; line-height: 1; }
+.folder-icon { line-height: 1; color: var(--accent2); }
+.folder-icon .icon { width: var(--icon-size-xl); height: var(--icon-size-xl); }
 .folder-name { font-size: 14px; font-weight: 700; max-width: 100%; overflow-wrap: break-word; }
 .folder-meta { font-size: 11px; color: var(--muted); }
 
@@ -140,13 +142,13 @@
   transition: background .2s;
 }
 .zip-group-head:hover { background: rgba(124,92,252,.08); }
-.zip-toggle { font-size: 12px; color: var(--muted); width: 14px; text-align: center; transition: transform .2s; }
-.zip-icon   { font-size: 16px; }
+.zip-toggle { color: var(--muted); width: 14px; text-align: center; }
+.zip-icon   { color: var(--accent2); }
 .zip-name   { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zip-count  { font-size: 11px; color: var(--muted); margin-left: auto; }
 .zip-group-body { padding: 12px 14px 14px; border-top: 1px solid var(--border); }
 .zip-group.collapsed .zip-group-body { display: none; }
-.zip-group.collapsed .zip-toggle { transform: rotate(-90deg); }
+/* 折叠方向由图标自身的 icon--right/icon--down 决定，这里不要再叠加 transform（会转两次） */
 
 /* GIF 合成卡片 */
 .card.gif-card img { object-fit: contain; }

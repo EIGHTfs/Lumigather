@@ -11,6 +11,7 @@
  * 依赖方向：favorites → state / toast / i18n / hooks（不 import 任何渲染模块）。
  */
 import { state } from "./state.js";
+import { icon } from "./util.js";
 import { showNotification } from "./toast.js";
 import { t } from "./i18n.js";
 import { requestNavBtnsRender, requestRebuild } from "./hooks.js";
@@ -75,7 +76,7 @@ export function updateFavoriteMarks(p, src) {
     if (on && !mark) {
       const span = document.createElement("span");
       span.className = "card-fav";
-      span.textContent = "❤️";
+      span.innerHTML = icon("heart", { fill: true });
       card.appendChild(span);
       touched++;
     } else if (!on && mark) {

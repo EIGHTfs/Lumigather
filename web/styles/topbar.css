@@ -27,10 +27,14 @@
   flex: 1; min-width: 0; margin-left: 16px;
   overflow-x: auto; overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
+  /* 不显示滚动条：分类 chip 加了图标后更容易超出宽度，原生滚动条（尤其 Chrome 的
+     scrollbar-width:thin）会把分类行下面顶出一条很丑的横条。
+     注意 Chrome：只要设了 scrollbar-width/scrollbar-color，::-webkit-scrollbar 规则就失效，
+     所以两套都要写（scrollbar-width:none 管新内核，::-webkit-scrollbar 管老内核）。 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.nav-scroll::-webkit-scrollbar { height: 4px; }
-.nav-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.nav-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .nav { display: flex; gap: 4px; white-space: nowrap; width: max-content; }
 .nav-btn {
   background: transparent; border: none; color: var(--muted);

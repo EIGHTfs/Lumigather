@@ -46,3 +46,9 @@
 .dir-group-label .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .dir-tree ul { list-style: none; padding: 0; margin: 0; }
 .dir-item[data-path] { padding-left: 30px; }
+
+/* 目录图标着品牌紫：原来是彩色 emoji，纯 --muted 灰换成线稿后在深底上存在感太弱。
+   active / hover 用主色强调（SVG 内部一律 currentColor，所以只在这里给颜色即可）。 */
+.dir-item .dir-icon { color: var(--accent2); opacity: .85; }
+.dir-item:hover .dir-icon,
+.dir-item.active .dir-icon { color: var(--accent); opacity: 1; }

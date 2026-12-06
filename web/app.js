@@ -336,7 +336,7 @@
       if (on && !mark) {
         const span = document.createElement("span");
         span.className = "card-fav";
-        span.textContent = "❤️";
+        span.innerHTML = icon("heart", { fill: true });
         card.appendChild(span);
         touched++;
       } else if (!on && mark) {
@@ -409,11 +409,11 @@
     dom.lbInfo.innerHTML = `
     <div class="lb-title">${escapeHTML(title)}</div>
     <div class="lb-cat">${escapeHTML(dir)}${cur.size ? " · " + cur.size : ""} · ${escapeHTML(catMeta?.label || cur.cat || "")}</div>
-    ${srcPath ? `<div class="lb-path">📁 ${escapeHTML(srcPath)}</div>` : ""}`;
+    ${srcPath ? `<div class="lb-path icon-text">${icon("folder", { size: "sm" })} ${escapeHTML(srcPath)}</div>` : ""}`;
     const lbFav = document.getElementById("lbFav");
     if (lbFav) {
       const isFav = state.favoriteSrcs.has(cur.src);
-      lbFav.textContent = isFav ? "❤️" : "🩷";
+      lbFav.innerHTML = isFav ? icon("heart", { fill: true }) : icon("heart-o");
       lbFav.style.opacity = state.authedUser ? "1" : "0.5";
       lbFav.title = state.authedUser ? isFav ? t("removeFav") || "取消收藏" : t("addFav") || "收藏" : t("loginFirst") || "请先登录";
     }
@@ -866,7 +866,7 @@
     const dir = opts.dir || p.dirName || p.dir || "";
     const size = p.size || "";
     const tag = p.isGif ? `<span class="card-tag" style="background:rgba(244,114,182,.9)">GIF ${p.frameCount || ""}${escapeHTML(t("gifFramesUnit"))}</span>` : `<span class="card-tag" style="background:${catMeta?.color || "rgba(0,0,0,.5)"}">${escapeHTML(catMeta?.label || cat)}</span>`;
-    const favMark = state.favoriteSrcs.has(p.src) ? `<span class="card-fav">❤️</span>` : "";
+    const favMark = state.favoriteSrcs.has(p.src) ? `<span class="card-fav">${icon("heart", { fill: true })}</span>` : "";
     card.innerHTML = `
     <img src="${escapeHTML(p.src || "")}" alt="${escapeHTML(title)}" loading="lazy" decoding="async" draggable="false"/>
     ${tag}
@@ -1169,7 +1169,7 @@
         <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
       </label>
       <input type="text" value="${escapeHTML(c.label)}" data-idx="${i}" class="cat-name-input" placeholder="${escapeHTML(t("categoryName"))}"/>
-      <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+      <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
     </li>
   `).join("");
     dom.categoryList.querySelectorAll(".cat-name-input").forEach((inp) => {
@@ -1213,7 +1213,7 @@
   function renderDirectories() {
     dom.dirList.innerHTML = state.directories.map((d, i) => `
     <li class="dir-item-settings">
-      <span class="dir-icon">📁</span>
+      <span class="dir-icon">${icon("folder")}</span>
       <input type="text" value="${escapeHTML(d.path)}" data-idx="${i}" class="dir-path-input" placeholder="${escapeHTML(t("dirPath"))}"/>
       <select data-idx="${i}" class="dir-cat-select" title="${escapeHTML(t("belongsTo"))}">
         <option value="all" ${d.category === "all" || !d.category ? "selected" : ""}>${escapeHTML(t("all"))}</option>
@@ -1221,7 +1221,7 @@
       (c) => `<option value="${c.name}" ${d.category === c.name ? "selected" : ""}>${escapeHTML(c.label)}</option>`
     ).join("")}
       </select>
-      <button class="dir-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+      <button class="dir-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
     </li>
   `).join("");
     dom.dirList.querySelectorAll(".dir-path-input").forEach((inp) => {
@@ -1255,7 +1255,7 @@
     <li class="image-item">
       <img src="${escapeHTML(img.src)}" alt=""/>
       <span>${escapeHTML(img.title)}</span>
-      <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+      <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
     </li>
   `).join("");
     dom.imageList.querySelectorAll(".img-del").forEach((btn) => {
@@ -1316,7 +1316,7 @@
   function openAddCategoryInline() {
     const li = document.createElement("li");
     li.className = "category-add-inline";
-    li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">✓</button>`;
+    li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">${icon("check", { size: "sm" })}</button>`;
     dom.categoryList.appendChild(li);
     const input = li.querySelector(".cat-name-input");
     const btn = li.querySelector(".cat-confirm");
@@ -1354,12 +1354,12 @@
     li.innerHTML = `
     <div class="dir-browser">
       <div class="dir-browser-path">
-        <button class="db-up" title="上级">📁↑</button>
+        <button class="db-up icon-text" title="上级">${icon("caret", { size: "sm", rotate: "up", fill: true })}</button>
         <span class="db-cwd">/</span>
       </div>
       <ul class="db-list"></ul>
       <div class="db-actions">
-        <button class="db-select">📂 选择此目录</button>
+        <button class="db-select icon-text">${icon("folder-open")} 选择此目录</button>
         <button class="db-cancel">取消</button>
       </div>
     </div>
@@ -1376,7 +1376,7 @@
         upBtn.disabled = !data.canUp;
         upBtn.title = data.canUp ? t("dirUp") : t("browseTopReached");
         const ul = li.querySelector(".db-list");
-        ul.innerHTML = (data.items || []).map((name) => `<li class="db-item" data-name="${escapeHTML(name)}">📁 ${escapeHTML(name)}</li>`).join("");
+        ul.innerHTML = (data.items || []).map((name) => `<li class="db-item" data-name="${escapeHTML(name)}">${icon("folder", { size: "sm" })} ${escapeHTML(name)}</li>`).join("");
         ul.querySelectorAll(".db-item").forEach((item) => {
           item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + item.dataset.name));
         });
@@ -1574,7 +1574,7 @@
         gallery.style.display = "";
         const sortBar = document.createElement("div");
         sortBar.className = "sort-bar";
-        sortBar.innerHTML = `<span class="sort-count">🩷 ${state.favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
+        sortBar.innerHTML = `<span class="sort-count icon-text">${icon("heart", { size: "sm", fill: true })} ${state.favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
         gallery.appendChild(sortBar);
         const favCat = (p) => {
           if (p.cat) return p.cat;
@@ -1602,7 +1602,7 @@
           section.className = "dir-section";
           const header = document.createElement("div");
           header.className = "dir-section-header group";
-          header.innerHTML = `<span class="dir-section-icon">🩷</span><span class="dir-section-name">${escapeHTML(label)}</span><span class="dir-section-meta">${imgs.length} ${escapeHTML(t("imagesCount"))}</span>`;
+          header.innerHTML = `<span class="dir-section-icon">${icon("heart", { fill: true })}</span><span class="dir-section-name">${escapeHTML(label)}</span><span class="dir-section-meta">${imgs.length} ${escapeHTML(t("imagesCount"))}</span>`;
           section.appendChild(header);
           const grid = document.createElement("div");
           grid.className = "dir-grid";
@@ -1627,7 +1627,7 @@
         });
         const sortBar = document.createElement("div");
         sortBar.className = "sort-bar";
-        sortBar.innerHTML = `<span class="sort-count">👤 ${guestImgs.length} ${escapeHTML(t("imagesCount"))}</span>`;
+        sortBar.innerHTML = `<span class="sort-count icon-text">${icon("user", { size: "sm" })} ${guestImgs.length} ${escapeHTML(t("imagesCount"))}</span>`;
         gallery.appendChild(sortBar);
         const grid = document.createElement("div");
         grid.className = "dir-grid";

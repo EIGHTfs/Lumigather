@@ -11,7 +11,7 @@
  */
 import { state } from "./state.js";
 import { dom } from "./dom.js";
-import { escapeHTML } from "./util.js";
+import { escapeHTML, icon } from "./util.js";
 import { t } from "./i18n.js";
 import { getPathFromSrc } from "./favorites.js";
 
@@ -46,12 +46,13 @@ export function updateLightbox(items) {
   dom.lbInfo.innerHTML = `
     <div class="lb-title">${escapeHTML(title)}</div>
     <div class="lb-cat">${escapeHTML(dir)}${cur.size ? " · " + cur.size : ""} · ${escapeHTML(catMeta?.label || cur.cat || "")}</div>
-    ${srcPath ? `<div class="lb-path">📁 ${escapeHTML(srcPath)}</div>` : ""}`;
+    ${srcPath ? `<div class="lb-path icon-text">${icon("folder", { size: "sm" })} ${escapeHTML(srcPath)}</div>` : ""}`;
   // 更新收藏按钮状态
   const lbFav = document.getElementById("lbFav");
   if (lbFav) {
     const isFav = state.favoriteSrcs.has(cur.src);
-    lbFav.textContent = isFav ? "❤️" : "🩷";
+    // 收藏状态：实心心 = 已收藏，描边心 = 未收藏（原来靠 ❤️/🩷 两个字符区分）
+    lbFav.innerHTML = isFav ? icon("heart", { fill: true }) : icon("heart-o");
     lbFav.style.opacity = state.authedUser ? "1" : "0.5";
     lbFav.title = state.authedUser ? (isFav ? t("removeFav") || "取消收藏" : t("addFav") || "收藏") : (t("loginFirst") || "请先登录");
   }

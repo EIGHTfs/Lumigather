@@ -11,7 +11,7 @@
  * 做「可见内容指纹」，因此本模块**不得**反向 import data（否则成环）。
  */
 import { state } from "./state.js";
-import { escapeHTML } from "./util.js";
+import { escapeHTML, icon } from "./util.js";
 import { t } from "./i18n.js";
 import { openLightbox } from "./lightbox.js";
 
@@ -144,7 +144,7 @@ export function makeCard(p, opts = {}) {
     ? `<span class="card-tag" style="background:rgba(244,114,182,.9)">GIF ${p.frameCount || ""}${escapeHTML(t("gifFramesUnit"))}</span>`
     : `<span class="card-tag" style="background:${catMeta?.color || "rgba(0,0,0,.5)"}">${escapeHTML(catMeta?.label || cat)}</span>`;
   // 已收藏的图片显示 ❤️ 角标（收藏视图里也是这些卡片平铺）
-  const favMark = state.favoriteSrcs.has(p.src) ? `<span class="card-fav">❤️</span>` : "";
+  const favMark = state.favoriteSrcs.has(p.src) ? `<span class="card-fav">${icon("heart", { fill: true })}</span>` : "";
   card.innerHTML = `
     <img src="${escapeHTML(p.src || "")}" alt="${escapeHTML(title)}" loading="lazy" decoding="async" draggable="false"/>
     ${tag}

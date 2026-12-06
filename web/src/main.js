@@ -131,7 +131,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       gallery.style.display = "";
       const sortBar = document.createElement("div");
       sortBar.className = "sort-bar";
-      sortBar.innerHTML = `<span class="sort-count">🩷 ${state.favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
+      sortBar.innerHTML = `<span class="sort-count icon-text">${icon("heart", { size: "sm", fill: true })} ${state.favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
       gallery.appendChild(sortBar);
       // “收藏里面来自每个分类各一行，不都在一行”→ 按分类分组，每分类一个 section
       // cat 缺失的老收藏：用 root 路径匹配已配置目录反推分类，反推不到才归“未分类”
@@ -165,7 +165,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
         const header = document.createElement("div");
         header.className = "dir-section-header group";
         header.innerHTML =
-          `<span class="dir-section-icon">🩷</span>` +
+          `<span class="dir-section-icon">${icon("heart", { fill: true })}</span>` +
           `<span class="dir-section-name">${escapeHTML(label)}</span>` +
           `<span class="dir-section-meta">${imgs.length} ${escapeHTML(t("imagesCount"))}</span>`;
         section.appendChild(header);
@@ -194,7 +194,7 @@ import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
       });
       const sortBar = document.createElement("div");
       sortBar.className = "sort-bar";
-      sortBar.innerHTML = `<span class="sort-count">👤 ${guestImgs.length} ${escapeHTML(t("imagesCount"))}</span>`;
+      sortBar.innerHTML = `<span class="sort-count icon-text">${icon("user", { size: "sm" })} ${guestImgs.length} ${escapeHTML(t("imagesCount"))}</span>`;
       gallery.appendChild(sortBar);
       const grid = document.createElement("div");
       grid.className = "dir-grid";

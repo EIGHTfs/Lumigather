@@ -14,7 +14,8 @@ const WEB = path.join(ROOT, "web");
 
 const { createHtmlTransform } = require(path.join(ROOT, "server", "config", "styles-factory.js"));
 
-// 层叠契约：base 的 Reset 必须先于 themes 的 :root，其余按页面结构自上而下
+// 层叠契约：base 的 Reset 必须先于 themes 的 :root，其余按页面结构自上而下；
+// buttons.css 必须**最后**（它只做按钮规格归一，要能覆盖前面各组件自己的按钮写法）。
 const EXPECTED_ORDER = [
   "styles/base.css",
   "styles/themes/dark.css",
@@ -25,28 +26,31 @@ const EXPECTED_ORDER = [
   "styles/settings.css",
   "styles/upload.css",
   "styles/toast.css",
+  "styles/buttons.css",
 ];
 
-test("index.html 的 9 条样式 link 顺序与层叠契约完全一致", function () {
+test("index.html 的样式 link 顺序与层叠契约完全一致", function () {
   const html = fs.readFileSync(path.join(WEB, "index.html"), "utf8");
   const hrefs = Array.from(html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g))
     .map(function (m) { return m[1]; });
-  assert.strictEqual(hrefs.length, 9, "index.html 应手写 9 条样式 link");
+  // 条数由契约表自身推导，避免"新增一张样式表就要改三处数字"的漂移
+  assert.strictEqual(hrefs.length, EXPECTED_ORDER.length,
+    "index.html 的样式 link 条数应与契约表一致（" + EXPECTED_ORDER.length + " 条）");
   assert.deepStrictEqual(hrefs, EXPECTED_ORDER.map(function (rel) { return "/" + rel; }));
 });
 
-test("9 个样式文件真实存在（防清单有、文件没搬）", function () {
+test("契约里的样式文件真实存在（防清单有、文件没搬）", function () {
   for (const rel of EXPECTED_ORDER) {
     assert.ok(fs.existsSync(path.join(WEB, rel)), "缺少样式文件: " + rel);
   }
 });
 
-test("服务端按 href 给 9 条 link 追加内容哈希", function () {
+test("服务端按 href 给每条样式 link 追加内容哈希", function () {
   const html = fs.readFileSync(path.join(WEB, "index.html"), "utf8");
   const out = createHtmlTransform({ publicDir: WEB })(html, "/index.html");
   const hrefs = Array.from(out.matchAll(/<link rel="stylesheet" href="([^"]+)"/g))
     .map(function (m) { return m[1]; });
-  assert.strictEqual(hrefs.length, 9);
+  assert.strictEqual(hrefs.length, EXPECTED_ORDER.length);
   for (const href of hrefs) {
     assert.match(href, /^\/styles\/.+\.css\?v=[0-9a-f]{8}$/, "href 应带 8 位内容哈希: " + href);
   }

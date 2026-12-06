@@ -9,7 +9,7 @@
  */
 import { state } from "./state.js";
 import { dom } from "./dom.js";
-import { escapeHTML } from "./util.js";
+import { escapeHTML, icon } from "./util.js";
 import { t } from "./i18n.js";
 import { showNotification } from "./toast.js";
 import { updateAuthUI, syncPasswordUI } from "./auth.js";
@@ -60,7 +60,7 @@ export function renderCategories() {
         <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
       </label>
       <input type="text" value="${escapeHTML(c.label)}" data-idx="${i}" class="cat-name-input" placeholder="${escapeHTML(t("categoryName"))}"/>
-      <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+      <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
     </li>
   `).join("");
 
@@ -95,7 +95,7 @@ export function renderCategories() {
 export function renderDirectories() {
   dom.dirList.innerHTML = state.directories.map((d, i) => `
     <li class="dir-item-settings">
-      <span class="dir-icon">📁</span>
+      <span class="dir-icon">${icon("folder")}</span>
       <input type="text" value="${escapeHTML(d.path)}" data-idx="${i}" class="dir-path-input" placeholder="${escapeHTML(t("dirPath"))}"/>
       <select data-idx="${i}" class="dir-cat-select" title="${escapeHTML(t("belongsTo"))}">
         <option value="all" ${d.category === "all" || !d.category ? "selected" : ""}>${escapeHTML(t("all"))}</option>
@@ -103,7 +103,7 @@ export function renderDirectories() {
           `<option value="${c.name}" ${d.category === c.name ? "selected" : ""}>${escapeHTML(c.label)}</option>`
         ).join("")}
       </select>
-      <button class="dir-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+      <button class="dir-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
     </li>
   `).join("");
 
@@ -136,7 +136,7 @@ export function renderUserImages() {
     <li class="image-item">
       <img src="${escapeHTML(img.src)}" alt=""/>
       <span>${escapeHTML(img.title)}</span>
-      <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">✕</button>
+      <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
     </li>
   `).join("");
   dom.imageList.querySelectorAll(".img-del").forEach(btn => {
@@ -200,7 +200,7 @@ export async function submitPassword() {
 export function openAddCategoryInline() {
   const li = document.createElement("li");
   li.className = "category-add-inline";
-  li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">✓</button>`;
+  li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">${icon("check", { size: "sm" })}</button>`;
   dom.categoryList.appendChild(li);
   const input = li.querySelector(".cat-name-input");
   const btn = li.querySelector(".cat-confirm");
@@ -233,12 +233,12 @@ export function openAddDirectoryBrowser() {
   li.innerHTML = `
     <div class="dir-browser">
       <div class="dir-browser-path">
-        <button class="db-up" title="上级">📁↑</button>
+        <button class="db-up icon-text" title="上级">${icon("caret", { size: "sm", rotate: "up", fill: true })}</button>
         <span class="db-cwd">/</span>
       </div>
       <ul class="db-list"></ul>
       <div class="db-actions">
-        <button class="db-select">📂 选择此目录</button>
+        <button class="db-select icon-text">${icon("folder-open")} 选择此目录</button>
         <button class="db-cancel">取消</button>
       </div>
     </div>
@@ -257,7 +257,7 @@ export function openAddDirectoryBrowser() {
       upBtn.disabled = !data.canUp;
       upBtn.title = data.canUp ? t("dirUp") : t("browseTopReached");
       const ul = li.querySelector(".db-list");
-      ul.innerHTML = (data.items || []).map(name => `<li class="db-item" data-name="${escapeHTML(name)}">📁 ${escapeHTML(name)}</li>`).join("");
+      ul.innerHTML = (data.items || []).map(name => `<li class="db-item" data-name="${escapeHTML(name)}">${icon("folder", { size: "sm" })} ${escapeHTML(name)}</li>`).join("");
       ul.querySelectorAll(".db-item").forEach(item => {
         // cwd 为 "/" 时不拼出 "//name"
         item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + item.dataset.name));

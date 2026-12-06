@@ -1,0 +1,64 @@
+/* 按钮统一规格（本文件必须**最后**加载：只做"归一"，不改布局结构与位置）。
+ *
+ * 统一的是**规格**，不是把所有按钮做成同一个组件 —— 语义不同，权重不同：
+ *   ① 图标按钮（只有图标）：方形，无内边距，图标居中
+ *   ② chip / 次级按钮（分类、排序、语言、目录浏览器动作）：固定高度 + 横向内边距 + 图标与文字统间距
+ *   ③ 行内操作（列表行的删除 ✕）：小方块，悬停变危险色
+ *   ④ 灯箱控件：圆形容器，图标大一号
+ *
+ * 所有尺寸都走变量，改一处即可全局调整；图标颜色一律 currentColor（见 base.css 的 .icon）。
+ */
+:root {
+  --btn-h: 30px;          /* 图标按钮 / 主按钮高度 */
+  --btn-h-sm: 28px;       /* chip、次级文字按钮 */
+  --btn-h-xs: 24px;       /* 行内小按钮 */
+  --btn-radius: 8px;
+  --btn-radius-sm: 6px;
+  --btn-pad-x: 12px;      /* chip 横向内边距 */
+  --btn-pad-x-sm: 10px;   /* 次级文字按钮横向内边距 */
+  --btn-font: 13px;
+  --btn-font-sm: 12px;
+}
+
+/* ① 图标按钮：方形、居中、零内边距（顶栏四个 + 侧栏折叠） */
+.sidebar-toggle, .upload-btn, #loginBtn, #settingsBtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--btn-h); height: var(--btn-h); padding: 0;
+  border-radius: var(--btn-radius);
+  line-height: 1;
+}
+
+/* ② chip / 次级按钮：分类、排序、语言、目录浏览器动作、自动更新动作 */
+.nav-btn, .sort-btn, .lang-btn, .db-up, .db-select, .db-cancel, .cat-confirm, #autoUpdateCheckBtn, #autoUpdateRestartBtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: var(--icon-gap);
+  height: var(--btn-h-sm); padding: 0 var(--btn-pad-x);
+  border-radius: var(--btn-radius);
+  font-size: var(--btn-font); line-height: 1;
+  white-space: nowrap;
+}
+.db-up, .db-cancel, .cat-confirm { padding: 0 var(--btn-pad-x-sm); font-size: var(--btn-font-sm); }
+
+/* ③ 行内操作（删除 ✕）：小方块，图标居中 */
+.category-del, .dir-del, .img-del {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--btn-h-xs); height: var(--btn-h-xs); padding: 0;
+  border-radius: var(--btn-radius-sm); background: none; border: none; cursor: pointer;
+}
+
+/* ④ 灯箱控件：圆形容器 + 大一号图标（尺寸仍由容器决定，图标居中） */
+.lb-close, .lb-prev, .lb-next, .lb-download, .lb-fav {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0;
+}
+
+/* 统一的焦点态与禁用态（键盘可达性 + 动作不可用时的一致表现） */
+.sidebar-toggle:focus-visible, .upload-btn:focus-visible, .nav-btn:focus-visible,
+.sort-btn:focus-visible, .settings-btn:focus-visible, .lb-close:focus-visible,
+.lb-prev:focus-visible, .lb-next:focus-visible, .category-del:focus-visible,
+.dir-del:focus-visible, .img-del:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+button:disabled, button.disabled, .disabled {
+  opacity: .4; cursor: not-allowed;
+}
