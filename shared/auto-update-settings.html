@@ -111,6 +111,11 @@
   .badge[data-on="1"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
   .badge-dot { width: var(--dot-sm); height: var(--dot-sm); border-radius: 50%; background: currentColor; }
 
+  .settings-section.is-off .mode-list,
+  .settings-section.is-off .interval-field { opacity: .5; }
+  /* watch 模式没有"检查间隔"（文件监控是事件驱动的），整块隐藏而不是留个禁用框 */
+  .field[hidden] { display: none; }
+
   .settings-hint { color: var(--muted); font-size: var(--font-sm); margin-bottom: var(--spacing-5); }
   .settings-hint code { color: var(--accent2); }
 
@@ -281,14 +286,14 @@
       </div>
     </div>
 
-    <div class="field">
+    <div class="field" id="intervalField">
       <div class="field-label">检查间隔</div>
       <div class="interval-wrap">
-        <input type="number" id="autoUpdateInterval" value="" min="30" max="86400" step="10"
+        <input type="number" id="autoUpdateInterval" value="" min="30" max="3600" step="10"
                inputmode="numeric" aria-label="检查间隔（秒）" disabled />
         <span class="unit">秒</span>
       </div>
-      <p class="field-hint">按服务端约定：github 模式默认 3600 秒（每次检查要打一次 GitHub API）；填写范围 30 ~ 86400 秒。</p>
+      <p class="field-hint">按服务端约定：github 模式默认 3600 秒（每次检查要打一次 GitHub API）；填写范围 30 ~ 3600 秒，超出会被纠偏。</p>
     </div>
 
     <div class="actions">
@@ -321,6 +326,8 @@
   var badgeText = document.getElementById("stateBadgeText");
   var modeInputs = Array.prototype.slice.call(document.querySelectorAll('input[name="autoUpdateMode"]'));
   var intervalIn = document.getElementById("autoUpdateInterval");
+  var intervalField = document.getElementById("intervalField");
+  var cardEl = document.getElementById("autoUpdateCard");
   var saveBtn = document.getElementById("autoUpdateSaveBtn");
   var checkBtn = document.getElementById("autoUpdateCheckBtn");
   var restartBtn = document.getElementById("autoUpdateRestartBtn");
@@ -393,8 +400,12 @@
     switchBtn.setAttribute("aria-checked", state.enabled ? "true" : "false");
     badge.setAttribute("data-on", state.enabled ? "1" : "0");
     badgeText.textContent = state.enabled ? "已启用" : "已停用";
+    // 停用时整体压暗（原型里的 is-off 态），让"当前不生效"一眼可见
+    cardEl.classList.toggle("is-off", !state.enabled);
     modeInputs.forEach(function (input) { input.checked = (input.value === state.mode); });
     intervalIn.value = state.interval || "";
+    // watch 模式是文件事件驱动，没有"检查间隔"，整块隐藏（不只禁用）
+    intervalField.hidden = (state.mode === "watch");
     syncDisabled();
   }
 
@@ -545,9 +556,17 @@
     input.addEventListener("change", function () {
       if (!input.checked) return;
       state.mode = input.value;
+      intervalField.hidden = (state.mode === "watch");
       syncDisabled();
       renderInfo();
     });
+  });
+  // 间隔失焦纠偏：只接受 30 ~ 3600 秒，非法/空值回落到服务端当前值（没有就用 3600）
+  intervalIn.addEventListener("blur", function () {
+    var fallback = state.interval > 0 ? state.interval : 3600;
+    var n = Number(intervalIn.value);
+    if (!isFinite(n) || n <= 0) n = fallback;
+    intervalIn.value = Math.min(3600, Math.max(30, Math.round(n)));
   });
   saveBtn.addEventListener("click", save);
   checkBtn.addEventListener("click", check);
