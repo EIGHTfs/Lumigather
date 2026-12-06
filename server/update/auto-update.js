@@ -392,13 +392,21 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
       return;
     }
     const repo = (cfg && cfg.githubRepo) || defaultRepo;
-    const branch = (cfg && cfg.githubBranch) || "main";
+    const configuredBranch = (cfg && cfg.githubBranch) || "";
     const token = (cfg && cfg.githubToken) || "";
     if (!repo) {
       lastCheck = { time: Date.now(), result: "error", message: "未配置 githubRepo" };
       _log("github 模式检查更新: 未配置 githubRepo");
       return;
     }
+    // 未配置分支时不写死 main：先问仓库的默认分支再递归一次（cfg 已带上 githubBranch）。
+    // 否则默认分支不是 main 的仓库（本项目的部署端就是 android）会直接 422。
+    if (!configuredBranch) {
+      return getGitHubDefaultBranch(repo, token)
+        .then((b) => checkGitHubUpdate(Object.assign({}, cfg, { githubBranch: b || "main" })))
+        .catch(() => checkGitHubUpdate(Object.assign({}, cfg, { githubBranch: "main" })));
+    }
+    const branch = configuredBranch;
     _log(`github 模式检查更新: ${repo}@${branch}`);
     const state = readState();
     // 返回这个 Promise：定时调度器要等异步链路落定后才统计成功/失败（退避依据）；
@@ -471,6 +479,22 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
     const bj = new Date(d.getTime() + 8 * 3600 * 1000);
     const p = (n) => String(n).padStart(2, "0");
     return `${bj.getUTCFullYear()}-${p(bj.getUTCMonth() + 1)}-${p(bj.getUTCDate())} ${p(bj.getUTCHours())}:${p(bj.getUTCMinutes())}`;
+  }
+
+  /** 查仓库默认分支（未显式配置 githubBranch 时用；避免写死 main 导致非 main 仓库 422） */
+  function getGitHubDefaultBranch(repo, token) {
+    const url = `https://api.github.com/repos/${repo}`;
+    const headers = {
+      "User-Agent": projectName,
+      "Accept": "application/vnd.github+json"
+    };
+    if (token) headers["Authorization"] = "token " + token;
+    return httpsGet(url, headers).then((buf) => {
+      try {
+        const j = JSON.parse(buf.toString("utf8"));
+        return (j && j.default_branch) || "";
+      } catch (_) { return ""; }
+    });
   }
 
   /** 查仓库指定分支最新 commit 的 sha + 提交时间（api.github.com Commits API） */
