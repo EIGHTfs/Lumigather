@@ -11,7 +11,7 @@
  */
 import { state } from "./state.js";
 import { dom } from "./dom.js";
-import { escapeHTML } from "./util.js";
+import { escapeHTML, icon } from "./util.js";
 import { t } from "./i18n.js";
 
 /** 把某个根目录下的 relPath 集合组装成树：root → children(Map) → ... */
@@ -34,7 +34,7 @@ export function buildDirTreeFor(rootPath) {
 export function renderDirTree() {
   if (!state.categories.length) { dom.dirTree.innerHTML = ""; return; }
   let html = `<li class="dir-item ${state.activeDir === null ? "active" : ""}"
-      data-root="all"><span class="dir-icon">◈</span><span>${escapeHTML(t("all"))}</span></li>`;
+      data-root="all"><span class="dir-icon">${icon("diamond", { fill: true })}</span><span>${escapeHTML(t("all"))}</span></li>`;
 
   // Group configured roots by category
   const catOrder = {};
@@ -63,7 +63,7 @@ export function renderDirTree() {
       // 高亮当前激活的文件夹节点
       const cls = (activeRoot === d.path && !state.currentPath) ? "active" : "";
       html += `<li class="dir-item ${cls}" data-root="${escapeHTML(d.path)}" data-path="">
-        <span class="dir-icon">${isActiveRoot ? "🗂" : "📁"}</span><span title="${escapeHTML(d.path)}">${escapeHTML(name)}</span>
+        <span class="dir-icon">${icon(isActiveRoot ? "folder-open" : "folder")}</span><span title="${escapeHTML(d.path)}">${escapeHTML(name)}</span>
       </li>`;
       // 若当前就在这个根目录内，展开它的子目录树
       if (isActiveRoot) {
@@ -86,10 +86,14 @@ export function renderTreeChildren(parentNode, activePath, depth, rootPath) {
     const manuallyCollapsed = state.collapsedTreeNodes.has(nodeKey);
     const expanded = (active || isAncestor) && !manuallyCollapsed;
     const hasKids = child.children.size > 0;
-    // 有子节点且展开着 → ▾；有子节点但折叠 → ▸；无子节点 → 📁
-    const icon = hasKids ? (expanded ? "▾" : "▸") : "📁";
-    html += `<li class="dir-item ${active ? "active" : ""} ${manuallyCollapsed ? "collapsed" : ""}" data-root="${escapeHTML(rootPath)}" data-path="${escapeHTML(child.relPath)}" data-node-key="${escapeHTML(nodeKey)}" style="padding-left:${30 + depth * 16}px">
-      <span class="dir-icon">${icon}</span><span title="${escapeHTML(child.relPath)}">${escapeHTML(child.name)}</span>
+    // 有子节点：同一枚 caret 按展开状态旋转（展开=向下，折叠=向右）；无子节点：文件夹图标。
+    // 同时把 hasKids 落到 data 属性上 —— 点击处理要读它决定「折叠还是导航」，
+    // 不能再像以前那样靠比较图标字符（图标换成 SVG 后 textContent 里没有字形了）。
+    const glyph = hasKids
+      ? icon("caret", { size: "sm", rotate: expanded ? "down" : "right", fill: true })
+      : icon("folder", { size: "sm" });
+    html += `<li class="dir-item ${active ? "active" : ""} ${manuallyCollapsed ? "collapsed" : ""}" data-root="${escapeHTML(rootPath)}" data-path="${escapeHTML(child.relPath)}" data-node-key="${escapeHTML(nodeKey)}" data-has-kids="${hasKids ? "1" : "0"}" style="padding-left:${30 + depth * 16}px">
+      <span class="dir-icon">${glyph}</span><span title="${escapeHTML(child.relPath)}">${escapeHTML(child.name)}</span>
     </li>`;
     if (expanded && hasKids) html += renderTreeChildren(child, activePath, depth + 1, rootPath);
   });

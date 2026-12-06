@@ -10,7 +10,7 @@
  */
 import { state } from "./state.js";
 import { dom } from "./dom.js";
-import { escapeHTML } from "./util.js";
+import { escapeHTML, icon } from "./util.js";
 import { t } from "./i18n.js";
 import { renderDirTree } from "./dirtree.js";
 import { requestRebuild } from "./hooks.js";
@@ -23,8 +23,8 @@ export function renderNavBtns() {
   const nav = document.getElementById("nav");
   nav.innerHTML = `
     <button class="nav-btn ${state.activeDir === null && state.activeFilter !== "favorites" && state.activeFilter !== "guest" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
-    <button class="nav-btn ${state.activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${state.activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">🩷 ${escapeHTML(t("favorites") || "收藏")}</button>
-    <button class="nav-btn ${state.activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${state.activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">👤 ${escapeHTML(t("guest") || "游客")}</button>
+    <button class="nav-btn ${state.activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${state.activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">${icon("heart", { size: "sm" })} ${escapeHTML(t("favorites") || "收藏")}</button>
+    <button class="nav-btn ${state.activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${state.activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">${icon("user", { size: "sm" })} ${escapeHTML(t("guest") || "游客")}</button>
     ${state.categories.map(c => {
       // 该分类下第一个目录是否就是当前 state.activeDir
       const dirs = state.directories.filter(d => d.category === c.name);
@@ -157,7 +157,7 @@ export function renderBreadcrumb(items, totalImgs) {
   const count = totalImgs != null ? totalImgs : (items && items.length) || 0;
   const canBack = state.navHistoryIdx > 0;
   const canForward = state.navHistoryIdx < state.navHistory.length - 1;
-  let html = `<button class="nav-arrow ${canBack ? "" : "disabled"}" id="navBack" title="${escapeHTML(t("back") || "后退")}" ${canBack ? "" : "disabled"}>‹</button>`;
+  let html = `<button class="nav-arrow ${canBack ? "" : "disabled"}" id="navBack" title="${escapeHTML(t("back") || "后退")}" ${canBack ? "" : "disabled"}>${icon("caret", { size: "sm", rotate: "left" })}</button>`;
   html += `<span class="crumb ${!state.activeDir ? "active" : ""}" data-nav-root data-root="all">${escapeHTML(t("home"))}</span>`;
   // 当前激活根目录
   if (state.activeDir) {
@@ -176,7 +176,7 @@ export function renderBreadcrumb(items, totalImgs) {
     }
   }
   html += `<span class="crumb-sep" style="margin-left:auto;font-size:12px;color:var(--muted)">${count} ${escapeHTML(t("imagesCount"))}</span>`;
-  html += `<button class="nav-arrow ${canForward ? "" : "disabled"}" id="navForward" title="${escapeHTML(t("forward") || "前进")}" ${canForward ? "" : "disabled"}>›</button>`;
+  html += `<button class="nav-arrow ${canForward ? "" : "disabled"}" id="navForward" title="${escapeHTML(t("forward") || "前进")}" ${canForward ? "" : "disabled"}>${icon("caret", { size: "sm", rotate: "right" })}</button>`;
   dom.breadcrumb.innerHTML = html;
   dom.breadcrumb.querySelectorAll("[data-nav-root]").forEach(el =>
     el.addEventListener("click", () => {

@@ -9,7 +9,7 @@
  * 依赖方向：brand → state / util / dom。
  */
 import { state } from "./state.js";
-import { escapeHTML, isImageRef } from "./util.js";
+import { escapeHTML, isImageRef, icon } from "./util.js";
 
 /** 生效标题：设置页非空 → 用它；否则品牌链 title；两边都空返回空串 */
 export function effectiveTitle() {
@@ -33,30 +33,33 @@ export function applyTabMeta() {
   // 设置页的值非空且是图片/URL → 用它；否则用品牌图标（约定为图片文件名）
   const brandIcon = String(state.brand.icon || "").trim();
   let href = isImageRef(brandIcon) ? brandIcon : "./favicon.svg";
-  let logoContent = "◆"; // 默认
+  // 顶部栏 logo 默认图标（内联 SVG，跟 index.html 里的初始值一致）
+  let logoHtml = icon("diamond", { fill: true });
+  let logoText = "";      // 用户在设置页填的字符/Emoji：按**文本**渲染（必须走 textContent 防注入）
   const fav = String(state.favicon || "").trim();
   if (fav) {
     if (isImageRef(fav)) {
       href = fav;
-      logoContent = ""; // 图片 URL，用 <img> 显示
+      logoHtml = "";    // 图片 URL，用 <img> 显示
     } else {
-      logoContent = fav; // Emoji/单字符：只做顶部栏图标，不写进 <link rel="icon">
+      logoHtml = "";    // Emoji/单字符：只做顶部栏图标，不写进 <link rel="icon">
+      logoText = fav;
     }
   }
   // 浏览器标签页图标：只拿图片/URL 写 href，Emoji 一律不写（否则标签页坏图）
   if (isImageRef(href)) {
-    let icon = document.querySelector('link[rel="icon"]');
-    if (!icon) { icon = document.createElement("link"); icon.rel = "icon"; document.head.appendChild(icon); }
-    icon.href = href;
+    let iconLink = document.querySelector('link[rel="icon"]');
+    if (!iconLink) { iconLink = document.createElement("link"); iconLink.rel = "icon"; document.head.appendChild(iconLink); }
+    iconLink.href = href;
   }
   // 顶部栏 logo 图标
   const logoIcon = document.getElementById("logoIcon");
   if (logoIcon) {
-    if (logoContent && !logoContent.startsWith("http")) {
-      logoIcon.textContent = logoContent;
-      logoIcon.innerHTML = ""; // 清除可能有的 img
-      logoIcon.textContent = logoContent;
-    } else if (logoContent === "" && fav) {
+    if (logoText) {
+      logoIcon.textContent = logoText;
+    } else if (logoHtml) {
+      logoIcon.innerHTML = logoHtml;   // 固定 SVG，不含用户输入
+    } else if (fav) {
       logoIcon.textContent = "";
       logoIcon.innerHTML = `<img src="${escapeHTML(fav)}" alt="" style="width:1.2em;height:1.2em;vertical-align:middle"/>`;
     }

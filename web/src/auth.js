@@ -13,6 +13,7 @@ import { state } from "./state.js";
 import { dom } from "./dom.js";
 import { showNotification } from "./toast.js";
 import { t } from "./i18n.js";
+import { icon } from "./util.js";
 import { loadFavorites } from "./favorites.js";
 import { requestRenderSettings } from "./hooks.js";
 
@@ -46,7 +47,7 @@ export function updateAuthUI() {
   } else {
     // 游客：只显 🔒 登录，不显 ⚙ 设置
     dom.loginBtn.style.display = "inline-block";
-    dom.loginBtn.textContent = "🔒";
+    dom.loginBtn.innerHTML = icon("lock");
     dom.loginBtn.title = t("login");
     dom.settingsBtn.style.display = "none";
   }

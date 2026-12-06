@@ -4,7 +4,7 @@
  */
 import { state } from "./state.js";
 import { dom } from "./dom.js";
-import { escapeHTML, fmtTime, fmtSize } from "./util.js";
+import { escapeHTML, fmtTime, fmtSize, icon } from "./util.js";
 import { showNotification } from "./toast.js";
 import { t, loadLang } from "./i18n.js";
 import { applyBrandText, applyTabMeta } from "./brand.js";
@@ -305,7 +305,7 @@ gallery.appendChild(grid);
       // 后面：▲/▼ 折叠/展开符号
       const togglePart = document.createElement("span");
       togglePart.className = "dir-section-toggle";
-      togglePart.textContent = collapsed ? "▲" : "▼";
+      togglePart.innerHTML = icon("caret", { size: "sm", rotate: collapsed ? "up" : "down", fill: true });
       togglePart.style.cursor = "pointer";
       togglePart.style.fontSize = "1.1em";
       togglePart.style.marginLeft = "auto";
@@ -352,7 +352,7 @@ gallery.appendChild(grid);
             });
             const subToggle = document.createElement("span");
             subToggle.className = "dir-section-toggle";
-            subToggle.textContent = subCollapsed ? "▲" : "▼";
+            subToggle.innerHTML = icon("caret", { size: "sm", rotate: subCollapsed ? "up" : "down", fill: true });
             subToggle.style.cursor = "pointer";
             subToggle.style.marginLeft = "auto";
             subToggle.addEventListener("click", (e) => {
@@ -381,7 +381,7 @@ gallery.appendChild(grid);
             const leafHeader = document.createElement("div");
             leafHeader.className = "dir-section-header leaf";
             leafHeader.style.fontSize = "0.8em";
-            leafHeader.innerHTML = `<span class="dir-section-icon">📂</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
+            leafHeader.innerHTML = `<span class="dir-section-icon">${icon("folder-open")}</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
             leafHeader.addEventListener("click", () => {
               if (!state.activeDir && sd.root) state.activeDir = sd.root;
               state.currentPath = sd.relPath; saveNav(); renderDirTree(); render();
@@ -399,7 +399,7 @@ gallery.appendChild(grid);
           fc.className = "folder-card";
           const ctime = sd.mtime ? fmtTime(sd.mtime) : "";
           fc.innerHTML = `
-            <span class="folder-icon">📁</span>
+            <span class="folder-icon">${icon("folder")}</span>
             <span class="folder-name">${escapeHTML(sd.name)}</span>
             <span class="folder-meta">${escapeHTML(ctime)}${ctime && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}</span>`;
           fc.addEventListener("click", () => {
@@ -441,7 +441,7 @@ gallery.appendChild(grid);
         fc.className = "folder-card";
         const timeStr = sd.mtime ? fmtTime(sd.mtime) : "";
         fc.innerHTML = `
-          <span class="folder-icon">📁</span>
+          <span class="folder-icon">${icon("folder")}</span>
           <span class="folder-name">${escapeHTML(sd.name)}</span>
           <span class="folder-meta">${escapeHTML(timeStr)}${timeStr && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}</span>`;
         fc.addEventListener("click", () => {
@@ -462,7 +462,7 @@ gallery.appendChild(grid);
       section.className = "dir-section";
       const header = document.createElement("div");
       header.className = "dir-section-header leaf";
-      header.innerHTML = `<span class="dir-section-icon">📂</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
+      header.innerHTML = `<span class="dir-section-icon">${icon("folder-open")}</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
       header.addEventListener("click", () => {
         if (!state.activeDir && sd.root) state.activeDir = sd.root;
         state.currentPath = sd.relPath;
@@ -512,8 +512,8 @@ gallery.appendChild(grid);
           const head = document.createElement("div");
           head.className = "zip-group-head";
           head.innerHTML = `
-            <span class="zip-toggle">${collapsed ? "▸" : "▾"}</span>
-            <span class="zip-icon">🗜</span>
+            <span class="zip-toggle">${icon("caret", { size: "sm", rotate: collapsed ? "right" : "down", fill: true })}</span>
+            <span class="zip-icon">${icon("archive")}</span>
             <span class="zip-name">${escapeHTML(z.name)}</span>
             <span class="zip-count">${z.images.length} ${escapeHTML(t("imagesCount"))}</span>`;
           head.addEventListener("click", () => {
@@ -564,7 +564,8 @@ gallery.appendChild(grid);
     // 判断当前是否已展开（是 ancestor/active 且未被手动折叠）
     const isAncestor = !!path && (state.currentPath === path || (state.currentPath && state.currentPath.startsWith(path + "/")));
     const isExpanded = isAncestor && !state.collapsedTreeNodes.has(nodeKey);
-    const hasKids = item.querySelector(".dir-icon")?.textContent === "▾" || item.querySelector(".dir-icon")?.textContent === "▸";
+    // 是否还有子节点：由目录树渲染时落到 data-has-kids 上（图标换 SVG 后没有字形可比较了）
+    const hasKids = item.dataset.hasKids === "1";
 
     if (root === "all" || !hasKids) {
       // "全部"或叶子节点 → 直接导航
@@ -679,7 +680,7 @@ gallery.appendChild(grid);
 
   collapseBtn.addEventListener("click", () => {
     app.classList.toggle("collapsed");
-    collapseBtn.textContent = app.classList.contains("collapsed") ? "▶" : "◀";
+    collapseBtn.innerHTML = icon("caret", { rotate: app.classList.contains("collapsed") ? "right" : "left" });
   });
 
   /* ─── Settings ─── */

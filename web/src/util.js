@@ -4,6 +4,18 @@
  * 不会因为引入 util 而引入新的循环依赖。
  */
 
+/** 内联 SVG 图标（sprite 定义在 index.html）。
+ *  约束：颜色与尺寸都由 CSS 控制（`.icon` + `--icon-size`），这里**不写任何色值与 px**，
+ *  这样深浅主题切换时图标自动跟随文字颜色。rotate 用于同一枚 caret 旋转复用；
+ *  fill=true 表示实心图标（方向三角 / 实心心 / logo 菱形）。
+ *  注意：sprite 的 path 在 shadow 树里，样式只能靠 `.icon` 上的可继承属性穿透，
+ *  所以"实心"必须做成 svg 上的 `.icon--fill` 类，不能给 path 加类。 */
+export function icon(name, { size = "", rotate = "", fill = false } = {}) {
+  const cls = ["icon", size ? `icon--${size}` : "", rotate ? `icon--${rotate}` : "", fill ? "icon--fill" : ""]
+    .filter(Boolean).join(" ");
+  return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+}
+
 /** HTML 转义：所有拼进 innerHTML 的外部文本都必须过这里 */
 export function escapeHTML(str) {
   return String(str ?? "").replace(/[&<>"']/g, m => ({

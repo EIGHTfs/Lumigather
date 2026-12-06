@@ -1,8 +1,46 @@
-/* Reset、页面基面与 App 壳布局（shell/breadcrumb）+ 图片右键注释死块。 */
+/* Reset、页面基面与 App 壳布局（shell/breadcrumb）+ 图标基础样式 + 图片右键注释死块。 */
 /* ─── Reset & base ─── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+
+/* ─── 图标（内联 sprite，定义在 index.html）───
+   尺寸只走变量，颜色只走 currentColor：任何模块都不要写 px 或色值。
+   造型统一是**描边线稿**；需要实心的给 <svg> 加 .icon--fill。
+
+   ⚠️ 关键约束：sprite 通过 `<use href="#i-x">` 引用，被引用的 path 位于 **shadow 树**里，
+   CSS 选择器（`.icon path`）**命中不到**它 —— 只能靠可继承属性（fill/stroke/stroke-width…）
+   设在 `<svg class="icon">` 上让它继承进 shadow 树。所以"描边/实心"必须做成 svg 上的类，
+   不能写成 `.icon path{…}` 或给 path 加类（那两处会静默失效、退化成一坨黑色实心块）。 */
+:root {
+  --icon-size: 16px;      /* 默认：顶栏按钮、目录树、行内标识 */
+  --icon-size-sm: 13px;   /* 小号：折叠箭头、次要标识 */
+  --icon-size-lg: 20px;   /* 大号：logo、灯箱导航 */
+  --icon-gap: 6px;        /* 图标与文字的间距 */
+  --icon-stroke: 1.8;     /* 统一线宽（viewBox 单位，缩放后视觉粗细一致） */
+}
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.icon {
+  width: var(--icon-size); height: var(--icon-size);
+  flex: 0 0 auto; display: inline-block; vertical-align: -.125em;
+  pointer-events: none; overflow: visible;
+  /* 以下四个都是可继承属性 ⇒ 能穿透 <use> 的 shadow 树作用到真正被引用的 path 上 */
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon--fill { fill: currentColor; stroke: none; }   /* 实心图标（方向三角、实心心、logo 菱形） */
+.icon--sm { width: var(--icon-size-sm); height: var(--icon-size-sm); }
+.icon--lg { width: var(--icon-size-lg); height: var(--icon-size-lg); }
+/* 方向统一：同一枚 caret 旋转复用（省 path，旋转也不失真） */
+.icon--right { transform: rotate(0deg); }
+.icon--down  { transform: rotate(90deg); }
+.icon--left  { transform: rotate(180deg); }
+.icon--up    { transform: rotate(-90deg); }
+/* 图标 + 文字：间距统一在这里，不要在业务处各写 margin */
+.icon-text { display: inline-flex; align-items: center; gap: var(--icon-gap); }
 
 /* ─── App shell ─── */
 .app {

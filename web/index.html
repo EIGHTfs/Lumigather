@@ -18,6 +18,29 @@
   <link rel="stylesheet" href="/styles/toast.css" />
 </head>
 <body>
+  <!-- 图标 sprite：内联 <symbol>，各模块与页面用 `<svg class="icon"><use href="#i-x"></use></svg>` 引用（不引图标库）。
+       颜色一律不写死：路径不带任何 fill/stroke 色值，由 CSS `.icon { fill: currentColor }` 继承当前文字色，
+       深浅主题自动跟随；尺寸只走 `--icon-size`（见 styles/base.css），任何模块都不写 px。 -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <symbol id="i-caret" viewBox="0 0 24 24"><path d="M9.4 5.6l8.4 6.4-8.4 6.4z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 8a2 2 0 0 1 2-2h3.4l1.7 2h6.9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3.5 17.5V8a2 2 0 0 1 2-2h3.4l1.7 2h6.9a2 2 0 0 1 2 2v1.4"/><path d="M4.4 17.5l2-5.4a2 2 0 0 1 1.9-1.3h11.3l-2.1 5.4a2 2 0 0 1-1.9 1.3z"/></symbol>
+    <symbol id="i-diamond" viewBox="0 0 24 24"><path d="M12 3.4l8.6 8.6-8.6 8.6L3.4 12z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7.8 10.5V8.4a4.2 4.2 0 0 1 8.4 0v2.1"/><path d="M6.4 10.5h11.2a1 1 0 0 1 1 1v7.4a1 1 0 0 1-1 1H6.4a1 1 0 0 1-1-1v-7.4a1 1 0 0 1 1-1z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z"/><path d="M12 2.6v2.4M12 19v2.4M2.6 12h2.4M19 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.7 4.4a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6z"/><path d="M15.4 15.4l4.2 4.2"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16.6V4.9M8.3 8.5L12 4.8l3.7 3.7M5 19.4h14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4.8v11.7M8.3 12.8L12 16.5l3.7-3.7M5 19.4h14"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.2S3.6 15.3 3.6 10.4A4.6 4.6 0 0 1 12 7.6a4.6 4.6 0 0 1 8.4 2.8c0 4.9-8.4 9.8-8.4 9.8z"/></symbol>
+    <symbol id="i-heart-o" viewBox="0 0 24 24"><path d="M12 19.8S3.8 15 3.8 10.4A4.5 4.5 0 0 1 12 7.7a4.5 4.5 0 0 1 8.2 2.7c0 4.6-8.2 9.4-8.2 9.4z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 4.3a3.7 3.7 0 1 0 0 7.4 3.7 3.7 0 0 0 0-7.4z"/><path d="M5 19.6c0-3 3.1-4.8 7-4.8s7 1.8 7 4.8"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.2 6.2l11.6 11.6M17.8 6.2L6.2 17.8"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5.2 12.6l4.4 4.4L18.8 7.8"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M4.6 7.6h14.8v11.9H4.6z"/><path d="M3.6 4.6h16.8v3H3.6z"/><path d="M11 11.4v1.8M13 11.4v1.8M11 15.2v1.8M13 15.2v1.8"/></symbol>
+    <symbol id="i-slash" viewBox="0 0 24 24"><path d="M12 3.6a8.4 8.4 0 1 0 0 16.8 8.4 8.4 0 0 0 0-16.8z"/><path d="M6.1 17.9L17.9 6.1"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.2 12a7.2 7.2 0 1 1-2.2-5.1"/><path d="M19.4 4.6V8h-3.4"/></symbol>
+  </svg>
+
   <div class="app">
 
     <!-- Header -->

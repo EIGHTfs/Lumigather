@@ -116,6 +116,10 @@
   };
 
   // web/src/util.js
+  function icon(name, { size = "", rotate = "", fill = false } = {}) {
+    const cls = ["icon", size ? `icon--${size}` : "", rotate ? `icon--${rotate}` : "", fill ? "icon--fill" : ""].filter(Boolean).join(" ");
+    return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+  }
   function escapeHTML(str) {
     return String(str ?? "").replace(/[&<>"']/g, (m) => ({
       "&": "&amp;",
@@ -244,32 +248,34 @@
     if (title) document.title = title;
     const brandIcon = String(state.brand.icon || "").trim();
     let href = isImageRef(brandIcon) ? brandIcon : "./favicon.svg";
-    let logoContent = "◆";
+    let logoHtml = icon("diamond", { fill: true });
+    let logoText = "";
     const fav = String(state.favicon || "").trim();
     if (fav) {
       if (isImageRef(fav)) {
         href = fav;
-        logoContent = "";
+        logoHtml = "";
       } else {
-        logoContent = fav;
+        logoHtml = "";
+        logoText = fav;
       }
     }
     if (isImageRef(href)) {
-      let icon = document.querySelector('link[rel="icon"]');
-      if (!icon) {
-        icon = document.createElement("link");
-        icon.rel = "icon";
-        document.head.appendChild(icon);
+      let iconLink = document.querySelector('link[rel="icon"]');
+      if (!iconLink) {
+        iconLink = document.createElement("link");
+        iconLink.rel = "icon";
+        document.head.appendChild(iconLink);
       }
-      icon.href = href;
+      iconLink.href = href;
     }
     const logoIcon = document.getElementById("logoIcon");
     if (logoIcon) {
-      if (logoContent && !logoContent.startsWith("http")) {
-        logoIcon.textContent = logoContent;
-        logoIcon.innerHTML = "";
-        logoIcon.textContent = logoContent;
-      } else if (logoContent === "" && fav) {
+      if (logoText) {
+        logoIcon.textContent = logoText;
+      } else if (logoHtml) {
+        logoIcon.innerHTML = logoHtml;
+      } else if (fav) {
         logoIcon.textContent = "";
         logoIcon.innerHTML = `<img src="${escapeHTML(fav)}" alt="" style="width:1.2em;height:1.2em;vertical-align:middle"/>`;
       }
@@ -502,7 +508,7 @@
       return;
     }
     let html = `<li class="dir-item ${state.activeDir === null ? "active" : ""}"
-      data-root="all"><span class="dir-icon">◈</span><span>${escapeHTML(t("all"))}</span></li>`;
+      data-root="all"><span class="dir-icon">${icon("diamond", { fill: true })}</span><span>${escapeHTML(t("all"))}</span></li>`;
     const catOrder = {};
     state.categories.forEach((c, i) => catOrder[c.name] = i);
     const grouped = {};
@@ -526,7 +532,7 @@
         const isActiveRoot = activeRoot === d.path;
         const cls = activeRoot === d.path && !state.currentPath ? "active" : "";
         html += `<li class="dir-item ${cls}" data-root="${escapeHTML(d.path)}" data-path="">
-        <span class="dir-icon">${isActiveRoot ? "🗂" : "📁"}</span><span title="${escapeHTML(d.path)}">${escapeHTML(name)}</span>
+        <span class="dir-icon">${icon(isActiveRoot ? "folder-open" : "folder")}</span><span title="${escapeHTML(d.path)}">${escapeHTML(name)}</span>
       </li>`;
         if (isActiveRoot) {
           const tree = buildDirTreeFor(d.path);
@@ -546,9 +552,9 @@
       const manuallyCollapsed = state.collapsedTreeNodes.has(nodeKey);
       const expanded = (active || isAncestor) && !manuallyCollapsed;
       const hasKids = child.children.size > 0;
-      const icon = hasKids ? expanded ? "▾" : "▸" : "📁";
-      html += `<li class="dir-item ${active ? "active" : ""} ${manuallyCollapsed ? "collapsed" : ""}" data-root="${escapeHTML(rootPath)}" data-path="${escapeHTML(child.relPath)}" data-node-key="${escapeHTML(nodeKey)}" style="padding-left:${30 + depth * 16}px">
-      <span class="dir-icon">${icon}</span><span title="${escapeHTML(child.relPath)}">${escapeHTML(child.name)}</span>
+      const glyph = hasKids ? icon("caret", { size: "sm", rotate: expanded ? "down" : "right", fill: true }) : icon("folder", { size: "sm" });
+      html += `<li class="dir-item ${active ? "active" : ""} ${manuallyCollapsed ? "collapsed" : ""}" data-root="${escapeHTML(rootPath)}" data-path="${escapeHTML(child.relPath)}" data-node-key="${escapeHTML(nodeKey)}" data-has-kids="${hasKids ? "1" : "0"}" style="padding-left:${30 + depth * 16}px">
+      <span class="dir-icon">${glyph}</span><span title="${escapeHTML(child.relPath)}">${escapeHTML(child.name)}</span>
     </li>`;
       if (expanded && hasKids) html += renderTreeChildren(child, activePath, depth + 1, rootPath);
     });
@@ -561,8 +567,8 @@
     const nav = document.getElementById("nav");
     nav.innerHTML = `
     <button class="nav-btn ${state.activeDir === null && state.activeFilter !== "favorites" && state.activeFilter !== "guest" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
-    <button class="nav-btn ${state.activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${state.activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">🩷 ${escapeHTML(t("favorites") || "收藏")}</button>
-    <button class="nav-btn ${state.activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${state.activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">👤 ${escapeHTML(t("guest") || "游客")}</button>
+    <button class="nav-btn ${state.activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${state.activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">${icon("heart", { size: "sm" })} ${escapeHTML(t("favorites") || "收藏")}</button>
+    <button class="nav-btn ${state.activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${state.activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">${icon("user", { size: "sm" })} ${escapeHTML(t("guest") || "游客")}</button>
     ${state.categories.map((c) => {
       const dirs = state.directories.filter((d) => d.category === c.name);
       const isActive = dirs.some((d) => d.path === state.activeDir);
@@ -700,7 +706,7 @@
     const count = totalImgs != null ? totalImgs : items && items.length || 0;
     const canBack = state.navHistoryIdx > 0;
     const canForward = state.navHistoryIdx < state.navHistory.length - 1;
-    let html = `<button class="nav-arrow ${canBack ? "" : "disabled"}" id="navBack" title="${escapeHTML(t("back") || "后退")}" ${canBack ? "" : "disabled"}>‹</button>`;
+    let html = `<button class="nav-arrow ${canBack ? "" : "disabled"}" id="navBack" title="${escapeHTML(t("back") || "后退")}" ${canBack ? "" : "disabled"}>${icon("caret", { size: "sm", rotate: "left" })}</button>`;
     html += `<span class="crumb ${!state.activeDir ? "active" : ""}" data-nav-root data-root="all">${escapeHTML(t("home"))}</span>`;
     if (state.activeDir) {
       const rootName = state.activeDir.split("/").pop() || state.activeDir;
@@ -717,7 +723,7 @@
       }
     }
     html += `<span class="crumb-sep" style="margin-left:auto;font-size:12px;color:var(--muted)">${count} ${escapeHTML(t("imagesCount"))}</span>`;
-    html += `<button class="nav-arrow ${canForward ? "" : "disabled"}" id="navForward" title="${escapeHTML(t("forward") || "前进")}" ${canForward ? "" : "disabled"}>›</button>`;
+    html += `<button class="nav-arrow ${canForward ? "" : "disabled"}" id="navForward" title="${escapeHTML(t("forward") || "前进")}" ${canForward ? "" : "disabled"}>${icon("caret", { size: "sm", rotate: "right" })}</button>`;
     dom.breadcrumb.innerHTML = html;
     dom.breadcrumb.querySelectorAll("[data-nav-root]").forEach(
       (el) => el.addEventListener("click", () => {
@@ -1079,7 +1085,7 @@
       dom.settingsBtn.style.display = "inline-block";
     } else {
       dom.loginBtn.style.display = "inline-block";
-      dom.loginBtn.textContent = "🔒";
+      dom.loginBtn.innerHTML = icon("lock");
       dom.loginBtn.title = t("login");
       dom.settingsBtn.style.display = "none";
     }
@@ -1718,7 +1724,7 @@
         });
         const togglePart = document.createElement("span");
         togglePart.className = "dir-section-toggle";
-        togglePart.textContent = collapsed ? "▲" : "▼";
+        togglePart.innerHTML = icon("caret", { size: "sm", rotate: collapsed ? "up" : "down", fill: true });
         togglePart.style.cursor = "pointer";
         togglePart.style.fontSize = "1.1em";
         togglePart.style.marginLeft = "auto";
@@ -1773,7 +1779,7 @@
               });
               const subToggle = document.createElement("span");
               subToggle.className = "dir-section-toggle";
-              subToggle.textContent = subCollapsed ? "▲" : "▼";
+              subToggle.innerHTML = icon("caret", { size: "sm", rotate: subCollapsed ? "up" : "down", fill: true });
               subToggle.style.cursor = "pointer";
               subToggle.style.marginLeft = "auto";
               subToggle.addEventListener("click", (e) => {
@@ -1802,7 +1808,7 @@
               const leafHeader = document.createElement("div");
               leafHeader.className = "dir-section-header leaf";
               leafHeader.style.fontSize = "0.8em";
-              leafHeader.innerHTML = `<span class="dir-section-icon">📂</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
+              leafHeader.innerHTML = `<span class="dir-section-icon">${icon("folder-open")}</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
               leafHeader.addEventListener("click", () => {
                 if (!state.activeDir && sd.root) state.activeDir = sd.root;
                 state.currentPath = sd.relPath;
@@ -1821,7 +1827,7 @@
             fc.className = "folder-card";
             const ctime = sd.mtime ? fmtTime(sd.mtime) : "";
             fc.innerHTML = `
-            <span class="folder-icon">📁</span>
+            <span class="folder-icon">${icon("folder")}</span>
             <span class="folder-name">${escapeHTML(sd.name)}</span>
             <span class="folder-meta">${escapeHTML(ctime)}${ctime && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}</span>`;
             fc.addEventListener("click", () => {
@@ -1870,7 +1876,7 @@
           fc.className = "folder-card";
           const timeStr = sd.mtime ? fmtTime(sd.mtime) : "";
           fc.innerHTML = `
-          <span class="folder-icon">📁</span>
+          <span class="folder-icon">${icon("folder")}</span>
           <span class="folder-name">${escapeHTML(sd.name)}</span>
           <span class="folder-meta">${escapeHTML(timeStr)}${timeStr && sd.count ? " · " : ""}${sd.count ? sd.count + " 张" : ""}</span>`;
           fc.addEventListener("click", () => {
@@ -1890,7 +1896,7 @@
         section.className = "dir-section";
         const header = document.createElement("div");
         header.className = "dir-section-header leaf";
-        header.innerHTML = `<span class="dir-section-icon">📂</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
+        header.innerHTML = `<span class="dir-section-icon">${icon("folder-open")}</span><span class="dir-section-name">${escapeHTML(sd.name)}</span>`;
         header.addEventListener("click", () => {
           if (!state.activeDir && sd.root) state.activeDir = sd.root;
           state.currentPath = sd.relPath;
@@ -1935,8 +1941,8 @@
             const head = document.createElement("div");
             head.className = "zip-group-head";
             head.innerHTML = `
-            <span class="zip-toggle">${collapsed ? "▸" : "▾"}</span>
-            <span class="zip-icon">🗜</span>
+            <span class="zip-toggle">${icon("caret", { size: "sm", rotate: collapsed ? "right" : "down", fill: true })}</span>
+            <span class="zip-icon">${icon("archive")}</span>
             <span class="zip-name">${escapeHTML(z.name)}</span>
             <span class="zip-count">${z.images.length} ${escapeHTML(t("imagesCount"))}</span>`;
             head.addEventListener("click", () => {
@@ -1977,7 +1983,7 @@
       const nodeKey = item.dataset.nodeKey || "";
       const isAncestor = !!path && (state.currentPath === path || state.currentPath && state.currentPath.startsWith(path + "/"));
       const isExpanded = isAncestor && !state.collapsedTreeNodes.has(nodeKey);
-      const hasKids = item.querySelector(".dir-icon")?.textContent === "▾" || item.querySelector(".dir-icon")?.textContent === "▸";
+      const hasKids = item.dataset.hasKids === "1";
       if (root === "all" || !hasKids) {
         if (root === "all") {
           state.activeDir = null;
@@ -2084,7 +2090,7 @@
     }, { passive: false });
     collapseBtn.addEventListener("click", () => {
       app.classList.toggle("collapsed");
-      collapseBtn.textContent = app.classList.contains("collapsed") ? "▶" : "◀";
+      collapseBtn.innerHTML = icon("caret", { rotate: app.classList.contains("collapsed") ? "right" : "left" });
     });
     settingsBtn.addEventListener("click", () => {
       if (state.passwordSet && !state.authed) {
