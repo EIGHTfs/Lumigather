@@ -30,8 +30,40 @@ object HomeLayout {
     // 侧栏打开时的背景模糊半径。轻微即可，过大会让整屏变糊、掉帧明显。
     val scrimBlurRadius: Dp = 8.dp
 
-    // 网格列数。手机竖屏三列是「一眼能看清缩略图 + 不必过度滑动」的折中。
-    const val gridColumns: Int = 3
+    // ── 网格列数：按可用宽度自适应 ──
+    //
+    // 为什么不是固定 3 列：360dp 手机竖屏下三列每格只有 ~104dp，缩略图太小；
+    // 而平板/横屏三列正合适。所以按宽度算，且**不给用户手选列数的开关**（多一个设置项不值得）。
+    //
+    // 为什么不用改好的 `StaggeredGridCells.Adaptive(minSize)`：
+    // 它的公式是 `count = (availableSize + spacing) / (minSize + spacing)`，
+    // 单一 minSize 无法同时满足「360dp→2 列、600dp→3 列、800dp→3 列」这三条 —— 数学上互相矛盾。
+    // 所以自己算再 clamp 上限。
+
+    /** 单卡目标宽度。200dp × 2 = 400dp（360dp 手机向下取整得 2 列）；200dp × 3 = 600dp 起得 3 列。 */
+    const val TARGET_CELL_WIDTH_DP: Float = 200f
+
+    /** 下限 2 列：单列在手机上每格近 360dp，一屏只能看两张左右，太浪费。 */
+    const val MIN_GRID_COLUMNS: Int = 2
+
+    /** 上限 3 列：平板/横屏实测三列视觉合适，再宽会切得太碎。 */
+    const val MAX_GRID_COLUMNS: Int = 3
+
+    /**
+     * 给定可用宽度（dp）应该分几列。
+     *
+     * 抽成纯函数而不是写在 Composable 里：列数规则是本功能的唯一逻辑，必须能被单测钉住。
+     *
+     * 跳变点（`toInt()` 是向零取整）：
+     *   < 400dp → (0,1] → clamp 到 **2**
+     *   400–599.9dp → 2.x → **2**
+     *   ≥ 600dp → ≥3 → clamp 到 **3**
+     * 也就是说 **2→3 的跳变在 600dp**，不是 500dp（500/200=2.5 仍取 2）。
+     */
+    fun columnsForWidth(widthDp: Float): Int {
+        if (widthDp <= 0f) return MIN_GRID_COLUMNS   // 防御：宽度没测出来时按最小值，别返回 0 列
+        return (widthDp / TARGET_CELL_WIDTH_DP).toInt().coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
+    }
 
     // 起手判定区宽度：手指落在这条带内才算「边缘滑动」。
     // 从 20dp 提到 64dp 的原因：一条 20dp 的缝要求手指精确落点，真机上成功率很低；

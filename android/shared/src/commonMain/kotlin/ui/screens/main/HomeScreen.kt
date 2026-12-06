@@ -12,6 +12,7 @@ import com.eightfs.lumigather.data.ImageItem
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
 import com.tencent.kuikly.compose.foundation.layout.Box
+import com.tencent.kuikly.compose.foundation.layout.BoxWithConstraints
 import com.tencent.kuikly.compose.foundation.layout.Column
 import com.tencent.kuikly.compose.foundation.layout.PaddingValues
 import com.tencent.kuikly.compose.foundation.layout.Row
@@ -295,9 +296,14 @@ private fun ImageGrid(
     // 等宽不等高：每个条目按原图比例给高度，列宽仍由 Fixed(n) 等分。
     // 用 staggered grid 而不是普通 grid：普通 grid 的行高由同一行最高的那个决定，
     // 短图下方会留出大片空白（正是改动前的正方形布局在做的事）。
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(HomeLayout.gridColumns),
-        modifier = Modifier.fillMaxSize(),
+    // 列数按可用宽度算（手机 2 列 / 平板横屏 3 列）。
+    // 用 BoxWithConstraints 而不是 remember 一次：约束变化（旋转屏、分屏、折叠屏展开）时它会重组，
+    // 列数跟着重算 —— 否则只在首次组合时算一次，转屏后会一直用错列数。
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val columns = HomeLayout.columnsForWidth(maxWidth.value)
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize(),
         // 四周留白用通用间距语义（16），不另立页面常量
         contentPadding = PaddingValues(metrics.spacingLg),
         // 注意：staggered grid 没有 verticalArrangement，纵向间距是单独的参数
@@ -364,6 +370,7 @@ private fun ImageGrid(
             }
         }
 
+    }
     }
 }
 
@@ -460,4 +467,4 @@ private fun buildStatusLine(state: HomeUiState): String {
 // 站点标题兜底。正常情况后端一定给 title，这里只是防止加载中显示空白胶囊。
 private const val DEFAULT_TITLE = "拾光集"
 
-// 未放大的条目占 1 格；放大时跨满整行（列数由 HomeLayout.gridColumns 决定）
+// 未放大的条目占 1 格；放大时跨满整行（列数按可用宽度自适应，见 HomeLayout.columnsForWidth）
