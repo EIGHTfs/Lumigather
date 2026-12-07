@@ -20,6 +20,10 @@ import com.eightfs.lumigather.data.AppUpdatePlatform
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.DirMemoryStore
+import com.eightfs.lumigather.data.SortField
+import com.eightfs.lumigather.data.SortOrder
+import com.eightfs.lumigather.data.SortSpec
+import com.eightfs.lumigather.data.sortFoldersInPlace
 import com.eightfs.lumigather.data.ImageItem
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.MediaSrc
@@ -127,7 +131,14 @@ sealed interface GridEntry {
     data class Picture(val item: ImageItem) : GridEntry
 
     /** 一个还有子目录的文件夹（count < 0 表示张数未知，界面显示「目录」）。 */
-    data class Folder(val name: String, val path: String, val count: Int) : GridEntry
+    data class Folder(
+        val name: String,
+        val path: String,
+        val count: Int,
+        // 修改时间（毫秒）。后端 subdirs 一直有这个字段，只是之前没往 UI 传 ——
+        // 排序要按时间就必须带上它；带默认值让现有构造点（测试里那些）不用改。
+        val mtime: Long = 0L,
+    ) : GridEntry
 }
 
 /**
@@ -219,6 +230,8 @@ data class HomeUiState(
     val categoryEditLabel: String = "",
     val categoryEditColor: String = "",
     val categoryEditState: CategoryEditUiState = CategoryEditUiState.Idle,
+    // 网格排序（纯客户端）。默认名称升序，与网页端一致
+    val sortSpec: SortSpec = SortSpec(SortField.Name, SortOrder.Asc),
     // ---- 收藏 / 游客数据（展示哪一套由 filter 决定，不另设开关）----
     val favoriteImages: List<ImageItem> = emptyList(),
     // 收藏条目的规范化 src 集合：判断"当前这张图收没收藏"用它（O(1)，且不依赖列表顺序）
@@ -301,9 +314,11 @@ data class HomeUiState(
      */
     val gridEntries: List<GridEntry>
         get() = when (filter) {
-            is ContentFilter.Category -> dirEntries + archiveImages.map { image ->
-                GridEntry.Picture(image)
-            }
+            is ContentFilter.Category ->
+                // 只重排文件夹占的槽位：叶子摊平出来的图原位不动（见 sortFoldersInPlace 注释）
+                sortFoldersInPlace(dirEntries, sortSpec) + archiveImages.map { image ->
+                    GridEntry.Picture(image)
+                }
 
             ContentFilter.Favorites -> favoriteImages.map { image -> GridEntry.Picture(image) }
             ContentFilter.Guest -> guestImages.map { image -> GridEntry.Picture(image) }
@@ -872,6 +887,12 @@ class HomeStateHolder(
 
     fun closeChangePasswordSheet() {
         authController.closeChangePasswordSheet()
+    }
+
+    /** 点排序按钮：字段/方向都由 UI 算好传上来（SortBar 是纯消费者），这里只落状态。 */
+    fun setSortSpec(spec: SortSpec) {
+        // HomeStateHolder 本身实现了 StateChannel，所以直接 mutate（与子状态机里写 channel.mutate 不同）
+        mutate { it.copy(sortSpec = spec) }
     }
 
     fun updateChangePasswordOld(value: String) {

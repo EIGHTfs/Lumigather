@@ -336,6 +336,8 @@ private fun MainContentLayer(
             onJumpToCrumb = { index -> scope.launch { stateHolder.jumpToCrumb(index) } },
             // 卡片收藏：用 actionScope（不随设置页/侧栏切换被取消）
             onToggleFavorite = { item -> actionScope.launch { stateHolder.toggleFavorite(item) } },
+            // 排序栏：纯客户端排序，只更新状态
+            onSortChange = stateHolder::setSortSpec,
         )
     }
 }

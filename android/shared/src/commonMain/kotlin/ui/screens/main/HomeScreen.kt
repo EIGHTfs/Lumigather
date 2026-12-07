@@ -27,6 +27,8 @@ import com.tencent.kuikly.compose.foundation.lazy.LazyRow
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import com.tencent.kuikly.compose.foundation.layout.aspectRatio
+import com.eightfs.lumigather.data.SortSpec
+import ui.components.SortBar
 import com.eightfs.lumigather.data.imageAspectRatio
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +67,8 @@ fun HomeScreen(
     onJumpToCrumb: (Int) -> Unit,
     // 卡片右下角的收藏按钮（压缩包合成 GIF 没有 relativeUrl，不给回调 = 不显示按钮）
     onToggleFavorite: (ImageItem) -> Unit,
+    // 排序栏（纯消费者：只有回调，状态在 HomeUiState.sortSpec）
+    onSortChange: (SortSpec) -> Unit,
     modifier: Modifier = Modifier,
     // 侧栏拖动由 AppRoot 构造后传进来，挂到网格区（避免抢顶部 chip 条的横向滚动）
     gridGestureModifier: Modifier = Modifier,
@@ -96,6 +100,18 @@ fun HomeScreen(
             }
         }
 
+        // 排序栏：只在分类视图、且本层真的有文件夹时才显示
+        // （对齐网页端：没有子目录就没有排序的意义，常驻反而占地方）
+        val folderEntries = state.gridEntries.filterIsInstance<GridEntry.Folder>()
+        if (state.isCategoryFilter && folderEntries.isNotEmpty()) {
+            SortBar(
+                field = state.sortSpec.field,
+                order = state.sortSpec.order,
+                folderCount = folderEntries.size,
+                onSortChange = onSortChange,
+            )
+        }
+
         // weight(1f)：网格吃掉顶栏与底栏之外的全部高度，翻页与滚动都在这块里发生
         Box(modifier = Modifier.weight(1f).fillMaxWidth().then(gridGestureModifier)) {
             HomeContent(
@@ -108,6 +124,7 @@ fun HomeScreen(
                 onGoUp = onGoUp,
                 onJumpToCrumb = onJumpToCrumb,
                 onToggleFavorite = onToggleFavorite,
+                onSortChange = onSortChange,
             )
         }
 
@@ -237,6 +254,7 @@ private fun HomeContent(
     onGoUp: () -> Unit,
     onJumpToCrumb: (Int) -> Unit,
     onToggleFavorite: (ImageItem) -> Unit,
+    onSortChange: (SortSpec) -> Unit,
 ) {
     val categoryError = state.categoryError
     val pageError = state.pageError
