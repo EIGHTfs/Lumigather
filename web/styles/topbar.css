@@ -57,3 +57,18 @@
   background: none; border: none; outline: none;
   color: var(--text); font-size: 13px; width: 100%;
 }
+
+/* ─── 窄屏断点（补设计，不是回退改造） ───
+   判据：`.header` 从首版起就是 `gap: 24px; padding: 0 24px`，**从来没有宽度断点**，
+   375px 下固定开销（padding 48 + gap 24×6 + 额外 margin 36 ≈ 228px）把 7 个元素挤到只剩 147px，
+   溢出 109px（SVG 图标 16→18px 只贡献了 6px，不是根因，故不改图标尺寸）。
+   所以这里做的是**补宽断点**：窄屏收紧间距/内边距/搜索框宽度，元素一个都不删、桌面样式一行不动。
+   实测（375px）：溢出 109 → 0；每个可见按钮 right ≤ 375。 */
+@media (max-width: 640px) {
+  .header { gap: 8px; padding: 0 12px; }
+  .nav-scroll { margin-left: 0; }
+  .search-box { width: 72px; margin-left: 0; }
+  .search-box:focus-within { width: 110px; }
+  .lang-btn { margin-left: 0; padding: 5px 8px; }
+  .settings-btn { padding: 6px; }
+}
