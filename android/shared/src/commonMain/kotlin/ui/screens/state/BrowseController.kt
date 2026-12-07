@@ -12,11 +12,13 @@
 package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiResult
+import com.eightfs.lumigather.data.CachedLayer
 import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.DirPage
 import com.eightfs.lumigather.data.DEFAULT_COUNT_CONCURRENCY
 import com.eightfs.lumigather.data.DEFAULT_PAGE_SIZE
+import com.eightfs.lumigather.data.LayerCache
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.PagedImages
 
@@ -30,6 +32,8 @@ class BrowseController(
     private val dirMemoryStoreProvider: (() -> DirMemoryStore)? = null,
     // 当前服务器的规范化 key：多服务器隔离用，由 facade 注入（它才有地址存储）
     private val serverKeyProvider: () -> String = { "" },
+    // 按层缓存：命中则零请求秒切；可注入以便测试计数请求次数
+    private val layerCache: LayerCache = LayerCache(),
 ) {
 
     /**
@@ -239,6 +243,9 @@ class BrowseController(
             refreshContent()
             return
         }
+        // 手动重试/下拉刷新：当前层内容可能已变（文件被删/新增），先清掉这一层再取
+        val rootPath = current.categories.firstOrNull { it.name == categoryName }?.rootPath.orEmpty()
+        layerCache.invalidate(layerCache.key(rootPath, currentRelativePath()))
         loadCurrentDir(categoryName)
     }
 
@@ -250,6 +257,8 @@ class BrowseController(
      */
     fun resetContent() {
         pathStack.clear()
+        // 换服务器：缓存全部作废（旧服务器的层级在新服务器上没有任何意义）
+        layerCache.clear()
         channel.mutate {
             it.copy(
                 categories = emptyList(),
@@ -301,6 +310,31 @@ class BrowseController(
         val activeRepository = repositoryProvider() ?: return
         val rootPath = channel.state.categories.firstOrNull { it.name == categoryName }?.rootPath.orEmpty()
         val relativePath = currentRelativePath()
+        val cacheKey = layerCache.key(rootPath, relativePath)
+
+        // 命中：零请求恢复整层，面包屑与内容一次写入（不留"路径新、内容旧"的中间态）
+        val cached = layerCache.get(cacheKey)
+        if (cached != null) {
+            channel.mutate {
+                it.copy(
+                    dirEntries = cached.entries,
+                    breadcrumbs = cached.breadcrumbs,
+                    canGoUp = cached.canGoUp,
+                    isLoadingPage = false,
+                    isLoadingMore = false,
+                    pageError = null,
+                    hasMore = cached.hasMore,
+                    loadedCount = cached.loadedCount,
+                    totalCount = cached.totalCount,
+                )
+            }
+            persistPathToMemory(rootPath)
+            return
+        }
+
+        // 未命中：只置加载态，**不提前造面包屑** —— 内容没到就写路径会显示"路径是新的、内容是旧的"
+        val crumbs = listOf(categoryName) + pathStack
+        val canGoUp = pathStack.isNotEmpty()
 
         channel.mutate {
             it.copy(
@@ -313,10 +347,13 @@ class BrowseController(
                 hasMore = false,
             )
         }
-        publishBreadcrumbs(categoryName)
 
         when (val result = activeRepository.loadDir(rootPath, relativePath)) {
             is ApiResult.Ok -> {
+                // 结果校验：这份数据是否仍对应当前意图。不等则丢弃（不写状态、不写缓存）——
+                // 慢响应后到时用户可能已经换了分类或换了层。
+                if (!isStillExpected(categoryName, relativePath)) return
+
                 val entries = mapDirToEntries(result.value)
                 // 换层后若原来放大的那张已不在本层（或换了目录），必须清空：
                 // 否则会留下一张"看不见的图"仍在放大集合里，界面表现为下次进目录莫名放大
@@ -324,15 +361,31 @@ class BrowseController(
                 val stillPresent = expandedKey != null && entries.any { entry ->
                     entry is GridEntry.Picture && entry.item.url.key == expandedKey
                 }
+                val loadedCount = result.value.images.size
+
+                layerCache.put(
+                    cacheKey,
+                    CachedLayer(
+                        entries = entries,
+                        breadcrumbs = crumbs,
+                        canGoUp = canGoUp,
+                        loadedCount = loadedCount,
+                        totalCount = loadedCount,
+                        hasMore = false,
+                    ),
+                )
+
                 channel.mutate {
                     it.copy(
                         dirEntries = entries,
+                        breadcrumbs = crumbs,
+                        canGoUp = canGoUp,
                         expandedEntryKey = if (stillPresent) expandedKey else null,
                         isLoadingPage = false,
                         // dir 接口不分页：本层一次给全，所以不存在"还有更多"
                         hasMore = false,
-                        loadedCount = result.value.images.size,
-                        totalCount = result.value.images.size,
+                        loadedCount = loadedCount,
+                        totalCount = loadedCount,
                     )
                 }
                 // 写入挂在"拿到 Ok 之后"：恢复失效回退时，这里记下的是**回退后的真实路径**；
@@ -340,8 +393,11 @@ class BrowseController(
                 persistPathToMemory(rootPath)
             }
 
-            is ApiResult.Err -> channel.mutate {
-                it.copy(isLoadingPage = false, pageError = result.error)
+            is ApiResult.Err -> {
+                if (!isStillExpected(categoryName, relativePath)) return
+                channel.mutate {
+                    it.copy(isLoadingPage = false, pageError = result.error)
+                }
             }
         }
     }
@@ -375,11 +431,15 @@ class BrowseController(
         }
     }
 
-    // 面包屑 = 分类名 + 栈里每一层；能否上级 = 栈非空
-    private fun publishBreadcrumbs(categoryName: String) {
-        val crumbs = listOf(categoryName) + pathStack
-        channel.mutate { it.copy(breadcrumbs = crumbs, canGoUp = pathStack.isNotEmpty()) }
-    }
+    /**
+     * 响应是否仍对应当前意图：分类与相对路径都要相同。
+     *
+     * 用"结果自带的身份"比对，而不是请求序号 —— 新请求若因协程取消根本没发出，
+     * 序号不会自增，旧响应就能通过序号检查；而身份比对在这种情况下依然会丢弃它。
+     */
+    private fun isStillExpected(categoryName: String, relativePath: String): Boolean =
+        channel.state.filter == ContentFilter.Category(categoryName) &&
+            currentRelativePath() == relativePath
 
     private fun applyPage(page: PagedImages, append: Boolean) {
         channel.mutate { current ->
