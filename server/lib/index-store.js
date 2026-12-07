@@ -240,7 +240,7 @@ function readDirEntryJsonlFromDisk(category, key) {
         if (obj && obj.k === key) found = obj;
       } catch (_) { /* 同上 */ }
     }
-    return found;
+    return hydrateDirEntry(found);
   } finally {
     try { fs.closeSync(fd); } catch (_) { /* ignore */ }
   }
@@ -264,7 +264,7 @@ function upsertDirEntryJsonl(category, key, entry) {
   fs.mkdirSync(dir, { recursive: true });
   const tmp = path.join(dir, "." + path.basename(file) + "." + process.pid + ".tmp");
   const header = JSON.stringify({ version: INDEX_VERSION, category: category || "uncategorized", updatedAt: new Date().toISOString() });
-  const line = JSON.stringify(Object.assign({ k: key }, entry));
+  const line = JSON.stringify(Object.assign({ k: key }, slimDirEntryForDisk(entry)));
   const out = fs.openSync(tmp, "w");
   let replaced = false;
   // inFd 必须声明在 try 之外：let 是块级作用域，若声明在 try 块内，finally 访问不到它
@@ -353,7 +353,7 @@ function loadAllJsonlFromDisk(category) {
       if (!isSupportedVersion(headerVersion)) return;
       try {
         const obj = JSON.parse(line);
-        if (obj && obj.k) map.set(obj.k, obj);
+        if (obj && obj.k) map.set(obj.k, hydrateDirEntry(obj));
       } catch (_) { /* 坏行跳过 */ }
     };
     while (true) {
@@ -391,7 +391,7 @@ function writeAllJsonl(category, map) {
   try {
     fs.writeSync(out, header + "\n");
     for (const entry of map.values()) {
-      fs.writeSync(out, JSON.stringify(entry) + "\n");
+      fs.writeSync(out, JSON.stringify(slimDirEntryForDisk(entry)) + "\n");
     }
   } finally {
     try { fs.closeSync(out); } catch (_) { /* ignore */ }
@@ -413,7 +413,7 @@ function readShard(category, root, dir) {
   let store = readJsonSafe(shard, null);
   // 版本不够的分片直接当不存在：老分片里的条目没有 width/height
   if (store && store.dirs && isSupportedVersion(store.version)) {
-    return { store, file: shard, legacy: false };
+    return { store: hydrateShardStore(store), file: shard, legacy: false };
   }
 
   const legacyFile = indexPathOf(category);
@@ -433,7 +433,7 @@ function readShard(category, root, dir) {
     } catch (_) {
       /* 迁移失败不影响本次读取（下次再试） */
     }
-    return { store, file: shard, legacy: true };
+    return { store: hydrateShardStore(store), file: shard, legacy: true };
   }
 
   return { store: { version: INDEX_VERSION, category: category || "uncategorized", dirs: {} }, file: shard, legacy: false };
@@ -489,14 +489,88 @@ function dirMtimeMs(dir) {
  */
 function buildImageItem(name, full, sizeBytes, mtime, dimensions) {
   return {
-    name,
-    path: full,
-    url: `/api/media?file=${encodeURIComponent(full)}`,
+    rel: path.basename(String(full)),
     size: formatSize(sizeBytes),
     modified: mtime.toISOString(),
     width: dimensions ? dimensions.width : null,
     height: dimensions ? dimensions.height : null,
   };
+}
+
+/**
+ * 落盘图片条目 → 补全完整字段（读侧唯一入口，供三个读取出口统一调用）。
+ * 新格式只有 rel + 尺寸：name 取 rel 末段、path = dir/rel、url 由 path 派生；
+ * 旧格式（带 path/url/name）原样放行，不重复推导覆盖。
+ */
+function hydrateImageItem(img, dir) {
+  if (!img || typeof img !== "object") return img;
+  if (img.path && img.url && img.name) return img;
+  const rel = img.rel != null ? String(img.rel) : String(img.name || "");
+  const full = dir ? path.join(String(dir), rel) : rel;
+  return {
+    name: path.basename(rel) || String(img.name || ""),
+    path: full,
+    url: `/api/media?file=${encodeURIComponent(full)}`,
+    size: img.size,
+    modified: img.modified,
+    width: img.width,
+    height: img.height,
+  };
+}
+
+/** 目录条目 → 补全其中所有图片（items 里的目录项原样保留）。
+ *  `images` 不落盘（它与 items 里的图片完全重复），读时在这里按 items 重建 —— 缓存快路径照常可用。 */
+function hydrateDirEntry(entry) {
+  if (!entry || !Array.isArray(entry.items)) return entry;
+  entry.items = entry.items.map((it) => (it && it.t === "f" && it.img
+    ? Object.assign({}, it, { img: hydrateImageItem(it.img, entry.dir) })
+    : it));
+  if (!Array.isArray(entry.images)) {
+    entry.images = entry.items
+      .filter((it) => it && it.t === "f" && it.img)
+      .map((it) => it.img);
+  }
+  return entry;
+}
+
+/** 分片/整份 store 里的所有目录条目 → 统一补全（读侧第二处入口，与 JSONL 侧共用 hydrateDirEntry） */
+function hydrateShardStore(store) {
+  if (store && store.dirs) {
+    for (const k of Object.keys(store.dirs)) hydrateDirEntry(store.dirs[k]);
+  }
+  return store;
+}
+
+/**
+ * 目录条目 → 落盘形态：图片只留 rel + 显示/布局必需的字段。
+ * `images` 数组不落盘：它与 items 里的图片是同一批（每条目可省一半体积），读时由 hydrateDirEntry 重建。
+ * 写侧统一走这里，即便入参是补全过的完整对象也能还原成瘦身形态（防"读完再写回去"把文件重新撑大）。
+ */
+function slimDirEntryForDisk(entry) {
+  if (!entry || !Array.isArray(entry.items)) return entry;
+  const items = entry.items.map((it) => {
+    if (!it || it.t !== "f" || !it.img) return it;
+    const img = it.img;
+    const rel = img.rel != null ? String(img.rel) : path.basename(String(img.path || img.name || ""));
+    return Object.assign({}, it, {
+      img: { rel, size: img.size, modified: img.modified, width: img.width, height: img.height },
+    });
+  });
+  const out = Object.assign({}, entry, { items });
+  delete out.images;
+  return out;
+}
+
+/** 扫描结果 → 内存里的目录条目（items 补全成完整字段，落盘时再由 slimDirEntryForDisk 瘦回去） */
+function buildDirEntry(dir, key, scanned, withKey) {
+  const entry = {
+    dir,
+    dirMtime: scanned.dirMtime,
+    items: scanned.items,
+    images: scanned.images,
+  };
+  if (withKey) entry.k = key;
+  return hydrateDirEntry(entry);
 }
 
 /** dirMtimeMs 的异步版：扫描路径专用（同步版留给 getDirEntry 这类单目录读取）。 */
@@ -536,7 +610,7 @@ async function scanDirShallowAsync(dir) {
       const dimensions = await readDimensionsAsync(full);
       const img = buildImageItem(entry.name, full, st.size, st.mtime, dimensions);
       items.push({ t: "f", img });
-      images.push(img);
+      images.push(hydrateImageItem(img, d));
     } catch (_) {
       /* 扫描期文件被删/无权限：跳过该文件 */
     }
@@ -568,7 +642,7 @@ function scanDirShallow(dir) {
       const dimensions = readDimensions(full);
       const img = buildImageItem(entry.name, full, st.size, st.mtime, dimensions);
       items.push({ t: "f", img });
-      images.push(img);
+      images.push(hydrateImageItem(img, d));
     } catch (_) {
       /* 扫描期文件被删/无权限：跳过该文件 */
     }
@@ -597,7 +671,7 @@ function getDirEntry(category, dir, opts) {
 
   // 未命中/过期：只扫这一个目录（单层）
   const scanned = scanDirShallow(abs);
-  const entry = { dir: abs, dirMtime: scanned.dirMtime, items: scanned.items, images: scanned.images };
+  const entry = buildDirEntry(abs, key, scanned, false);
   if (options.persist !== false) {
     try {
       upsertDirEntryJsonl(category, key, entry);   // 逐行替换/追加那一行（内存只留一行）
@@ -682,13 +756,13 @@ async function walkWithIndex(category, root, opts) {
       return cached;
     }
     const scanned = await scanDirShallowAsync(abs);
-    const entry = { k: key, dir: abs, dirMtime: scanned.dirMtime, items: scanned.items, images: scanned.images };
+    const entry = buildDirEntry(abs, key, scanned, true);
     if (options.persist !== false) {
       entries.set(key, entry);
       // 边扫边落盘：立即追加一行（不是只改内存）。
       // 写失败**不中断扫描**：内存里仍有这条，本轮返回照常；只记数，便于事后发现磁盘问题。
       if (appendFd !== null) {
-        pendingLines.push(JSON.stringify(entry) + "\n");
+        pendingLines.push(JSON.stringify(slimDirEntryForDisk(entry)) + "\n");
         if (pendingLines.length >= FLUSH_EVERY) flushPending();
       }
     }
@@ -815,5 +889,10 @@ module.exports = {
   upsertDirEntryJsonl,
   loadAllJsonl,
   rebuild,
+  // 索引落盘瘦身（供单测直接验三种输入：新格式 / 老格式 / 混存）
+  buildImageItem,
+  hydrateImageItem,
+  hydrateDirEntry,
+  slimDirEntryForDisk,
   IMG_EXT_RE,
 };
