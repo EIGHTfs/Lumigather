@@ -184,11 +184,24 @@ export async function loadAPIImages(onlyRoot, noCache) {
   }
 }
 
+/** 同一目录的压缩包扫描**在途时复用同一个 Promise**：一次渲染里可能被调用多次，
+ *  不去重就会打多条完全相同的 /zip/scan。注意这不是结果缓存 —— 请求一结束就从表里删掉，
+ *  下次渲染照常重新扫（外部文件变动仍靠手动刷新感知，不引入 TTL）。 */
+const zipScansInFlight = new Map();
+
 /** 当前目录下 zip/7z/rar 扫描（无压缩包时返回空数组，不抛错） */
 export function scanZipsInDir(absDir) {
-  return window.API.apiGet(`/zip/scan?dir=${encodeURIComponent(absDir)}`)
+  const inFlight = zipScansInFlight.get(absDir);
+  if (inFlight) return inFlight;
+  const task = window.API.apiGet(`/zip/scan?dir=${encodeURIComponent(absDir)}`)
     .then(j => (j && j.zips) || [])
-    .catch(() => []);
+    .catch(() => [])
+    .then(zips => {
+      zipScansInFlight.delete(absDir);   // 落地即释放，只做"同时只有一个在飞"
+      return zips;
+    });
+  zipScansInFlight.set(absDir, task);
+  return task;
 }
 
 /** 压缩包内单图地址 */

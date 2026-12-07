@@ -522,6 +522,11 @@ gallery.appendChild(grid);
     const curAbs = state.activeDir ? (state.activeDir + (state.currentPath ? "/" + state.currentPath : "")) : "";
     if (curAbs) {
       scanZipsInDir(curAbs).then(zips => {
+        // 异步回调可能晚于后续渲染才回来，两件事要挡：
+        // ① 目录已切走 → 丢弃，否则会把上一个目录的压缩包追加进新视图；
+        // ② 同一轮里可能已追加过（去重后多个回调共享同一结果）→ 追加前先清旧的一份，保证不重复。
+        const nowAbs = state.activeDir ? (state.activeDir + (state.currentPath ? "/" + state.currentPath : "")) : "";
+        if (nowAbs !== curAbs) return;
         const zipList = zips.filter(z => z.images && z.images.length);
         if (!zipList.length) {
           // 无图无子文件夹（含分组）且无压缩包 → 真·空目录
@@ -569,6 +574,7 @@ gallery.appendChild(grid);
           group.appendChild(body);
           zipWrap.appendChild(group);
         });
+        gallery.querySelectorAll(".zip-wrap").forEach(node => node.remove());
         gallery.appendChild(zipWrap);
       });
     }

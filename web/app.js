@@ -1056,8 +1056,16 @@
       });
     }
   }
+  var zipScansInFlight = /* @__PURE__ */ new Map();
   function scanZipsInDir(absDir) {
-    return window.API.apiGet(`/zip/scan?dir=${encodeURIComponent(absDir)}`).then((j) => j && j.zips || []).catch(() => []);
+    const inFlight = zipScansInFlight.get(absDir);
+    if (inFlight) return inFlight;
+    const task = window.API.apiGet(`/zip/scan?dir=${encodeURIComponent(absDir)}`).then((j) => j && j.zips || []).catch(() => []).then((zips) => {
+      zipScansInFlight.delete(absDir);
+      return zips;
+    });
+    zipScansInFlight.set(absDir, task);
+    return task;
   }
   function zipImgUrl(zipPath, fileName) {
     return `${window.API.apiUrl(`/api/zip/img?path=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(fileName)}`)}`;
@@ -1915,6 +1923,8 @@
       const curAbs = state.activeDir ? state.activeDir + (state.currentPath ? "/" + state.currentPath : "") : "";
       if (curAbs) {
         scanZipsInDir(curAbs).then((zips) => {
+          const nowAbs = state.activeDir ? state.activeDir + (state.currentPath ? "/" + state.currentPath : "") : "";
+          if (nowAbs !== curAbs) return;
           const zipList = zips.filter((z) => z.images && z.images.length);
           if (!zipList.length) {
             if (!cardDirs.length && !leafDirs.length && !groups.length && !images.length) {
@@ -1963,6 +1973,7 @@
             group.appendChild(body);
             zipWrap.appendChild(group);
           });
+          gallery.querySelectorAll(".zip-wrap").forEach((node) => node.remove());
           gallery.appendChild(zipWrap);
         });
       }
