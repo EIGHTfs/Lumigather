@@ -1619,6 +1619,24 @@
       renderDirTree();
       render();
     }
+    function normalizeFavoriteCat(rawCat) {
+      if (rawCat == null) return null;
+      const raw = String(rawCat);
+      if (!raw) return null;
+      const cats = state.categories || [];
+      const squeeze = (s) => String(s == null ? "" : s).replace(/\s+/g, "");
+      const hitName = cats.find((c) => c.name === raw);
+      if (hitName) return hitName.name;
+      const hitLabel = cats.find((c) => c.label === raw);
+      if (hitLabel) return hitLabel.name;
+      const tight = squeeze(raw);
+      if (!tight) return null;
+      const hitTightName = cats.find((c) => squeeze(c.name) === tight);
+      if (hitTightName) return hitTightName.name;
+      const hitTightLabel = cats.find((c) => squeeze(c.label) === tight);
+      if (hitTightLabel) return hitTightLabel.name;
+      return null;
+    }
     function render() {
       if (state.activeFilter === "favorites") {
         gallery.innerHTML = "";
@@ -1629,7 +1647,7 @@
         sortBar.innerHTML = `<span class="sort-count icon-text">${icon("heart", { size: "sm", fill: true })} ${state.favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
         gallery.appendChild(sortBar);
         const favCat = (p) => {
-          if (p.cat) return p.cat;
+          if (p.cat) return normalizeFavoriteCat(p.cat) || p.cat;
           const roots = [p.root, p.dir, p.path].filter(Boolean);
           const byPath = [...state.directories].sort((a, b) => b.path.length - a.path.length);
           for (const r of roots) {

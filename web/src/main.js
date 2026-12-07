@@ -145,6 +145,30 @@ import { DEFAULT_ORDER } from "./sort/index.js";
 
   /* ─── 画廊编排（派生 / 卡片 / 每行切块）：实现见 gallery.js ─── */
 
+  /* 收藏记录里 cat 的口径归一 —— 只用于**显示分组**，绝不回写存储。
+   * 为什么需要：cat 是各客户端在收藏时写下的快照，历史上有客户端写的是分类的 label 或带空白，
+   * 而收藏视图按 cat 值精确分桶，口径不一致就会被拆成两个同名视觉分组（且不在分类表里的会排到最后）。
+   * 归一顺序固定：name 精确 → label 精确 → 去空白后 name → 去空白后 label → 都不中返回 null。
+   * 返回 null 时调用方保留原始 cat 值（当未知分类处理），原始值始终留在数据里，便于将来迁移追溯。 */
+  function normalizeFavoriteCat(rawCat) {
+    if (rawCat == null) return null;
+    const raw = String(rawCat);
+    if (!raw) return null;
+    const cats = state.categories || [];
+    const squeeze = (s) => String(s == null ? "" : s).replace(/\s+/g, "");
+    const hitName = cats.find(c => c.name === raw);
+    if (hitName) return hitName.name;
+    const hitLabel = cats.find(c => c.label === raw);
+    if (hitLabel) return hitLabel.name;
+    const tight = squeeze(raw);
+    if (!tight) return null;
+    const hitTightName = cats.find(c => squeeze(c.name) === tight);
+    if (hitTightName) return hitTightName.name;
+    const hitTightLabel = cats.find(c => squeeze(c.label) === tight);
+    if (hitTightLabel) return hitTightLabel.name;
+    return null;
+  }
+
 
   function render() {  // dsh-skip-func-length dsh-skip-complexity 既有渲染主流程，拆分易引入显示回归，待独立重构
     // “增加收藏功能🩷，预设个不可删改的收藏分类，点了收藏的图片都会在里面平铺”
@@ -157,9 +181,10 @@ import { DEFAULT_ORDER } from "./sort/index.js";
       sortBar.innerHTML = `<span class="sort-count icon-text">${icon("heart", { size: "sm", fill: true })} ${state.favoriteImages.length} ${escapeHTML(t("imagesCount"))}</span>`;
       gallery.appendChild(sortBar);
       // “收藏里面来自每个分类各一行，不都在一行”→ 按分类分组，每分类一个 section
-      // cat 缺失的老收藏：用 root 路径匹配已配置目录反推分类，反推不到才归“未分类”
+      // cat 非空：先做口径归一（各客户端写入口径不一致，见 normalizeFavoriteCat），归不到就保留原值当未知分类
+      // cat 为空：用 root/dir/path 反推已配置目录的分类（老收藏），反推不到才归“未分类”
       const favCat = (p) => {
-        if (p.cat) return p.cat;
+        if (p.cat) return normalizeFavoriteCat(p.cat) || p.cat;
         const roots = [p.root, p.dir, p.path].filter(Boolean);
         const byPath = [...state.directories].sort((a, b) => b.path.length - a.path.length);
         for (const r of roots) {
