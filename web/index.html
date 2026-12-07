@@ -158,8 +158,7 @@
           <p class="settings-hint" id="pwOk" style="display:none" data-i18n="pwSaved">Saved</p>
         </section>
 
-        <!-- 自动更新：单文件 Web Component —— 组件源码只有 ./auto-update-settings.html 一份，
-             由页尾那段引导脚本把它的 <template> 与定义脚本注入本页（不复制、不拆 .js、不套 iframe）。
+        <!-- 自动更新：标准 Custom Element，单文件 ./auto-update-settings.js，页尾 <script src> 引入即注册。
              Shadow DOM 里样式/ID 天然隔离；高度随文档流自适应；`--accent` 等令牌靠 CSS 变量继承跟随主应用主题。
              标题与「更新时间」都由组件自己渲染，这里不再重复放 section-header。 -->
         <section class="settings-section">
@@ -202,35 +201,9 @@
   </div>
 
   <script src="./api-client.js?v=48"></script>
-  <!-- 单文件 Web Component 引导：从组件 html 里取出 <template id="…"> 与定义脚本注入本页。
-       组件源码只有那一份 html（既是独立预览页，也是组件定义），主应用不复制、不拆 .js、不套 iframe。
-       时序说明：注入是异步的，可能晚于 app.js 首次渲染 —— 此时创建的是未升级元素，
-       组件定义到达后浏览器会自动 upgrade，属性与已绑定的事件都保留，无需额外等待。 -->
-  <script> // dsh-skip-sensitive
-    function injectWebComponent(url, templateId) {
-      return fetch(url)
-        .then(res => res.text())
-        .then(html => {
-          const tempDiv = document.createElement('div');
-          tempDiv.style.display = 'none';
-          tempDiv.innerHTML = html;
-          document.body.appendChild(tempDiv);
-
-          const tpl = tempDiv.querySelector('#' + templateId);
-          if (tpl) document.body.appendChild(tpl);
-
-          const scriptText = tempDiv.querySelector('script').textContent;
-          const scriptEl = document.createElement('script');
-          scriptEl.textContent = scriptText;
-          document.body.appendChild(scriptEl);
-
-          tempDiv.remove();   // 清理临时容器，防污染
-        });
-    }
-    injectWebComponent('/auto-update-settings.html', 'au-tpl');
-  </script>
-  <!-- 排序栏组件是标准 Custom Element，单文件 .js，直接引入即可；
-       不经过上面的 fetch 注入（那条路径只服务于仍是单文件 .html 的旧组件）。 -->
+  <!-- 通用组件都是标准 Custom Element，单文件 .js：<script src> 引入注册 + 页面里写标签。
+       不走 fetch 拉 HTML 再注入 DOM（那会绕过原生 Custom Elements 解析），也不套 iframe。 -->
+  <script src="./auto-update-settings.js"></script>
   <script src="./sort-bar.js"></script>
   <script src="./app.js?v=48"></script>
 </body>
