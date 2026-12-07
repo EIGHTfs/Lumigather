@@ -12,6 +12,7 @@ package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiError
 import com.eightfs.lumigather.data.ApiResult
+import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.FavoriteEntry
 import com.eightfs.lumigather.data.FavoriteRequest
 import com.eightfs.lumigather.data.ImageRef
@@ -96,8 +97,22 @@ class FavoriteController(
         if (src in current.favoriteSrcs) {
             remove(activeRepository, src, token)
         } else {
-            add(activeRepository, image, src, current.selectedCategoryView?.label.orEmpty(),
-                current.selectedCategoryView?.rootPath.orEmpty(), token)
+            // cat 要取"这张图自己属于哪个分类"，不能取"当前正在看哪个视图"：
+            // 在收藏视图里取消再收藏时当前视图是 Favorites，取视图分类会得到空值，写进去就变未分类。
+            // 图片自身的 category 只在它是真实分类名时采信（压缩包图的 category 存的是包名，不能当分类）。
+            val ownCategory = image.category.takeIf { candidate ->
+                candidate.isNotBlank() && current.categories.any { it.name == candidate }
+            }
+            val categoryForFavorite = ownCategory ?: current.selectedCategoryView?.name.orEmpty()
+            // root 同理：跟随上面确定的分类取它配置的根，而不是"当前视图"的根
+            val rootForFavorite = current.categories
+                .firstOrNull { it.name == categoryForFavorite }
+                ?.rootPath
+                ?: current.selectedCategoryView?.rootPath.orEmpty()
+            add(
+                activeRepository, image, src, categoryForFavorite,
+                rootForFavorite, token,
+            )
         }
     }
 
@@ -158,8 +173,20 @@ class FavoriteController(
         // 按规范化 src 去重：旧数据里同一张图可能同时存在"完整 URL"和"相对路径"两条记录，
         // 不去重的话网格里会出现两张一模一样的图、计数也会虚高。
         val uniqueEntries = entries.distinctBy { it.src }
+        val categoryList = channel.state.categories
         val images = uniqueEntries.map { entry ->
-            entry.toImageItem(ImageRef.File(activeRepository.resolveMediaUrl(entry.src)))
+            // 历史记录里的 cat 可能是展示用的 label（例如 "崩坏 3"），与内部 name（"崩坏3"）差一个空格。
+            // 收藏分组按 cat 精确分桶，不归一就会裂成两组，所以读取时统一折回 name。
+            val normalized = normalizeFavoriteCategory(entry.cat, categoryList)
+            // cat 为空的老记录：用 root 绝对路径按最长前缀反推所属分类（与网页端 favCat 同一口径），
+            // 推不出来才落到"未分类"分组，而不是当成无归属的散图。
+            val finalCategory = if (normalized.isBlank()) {
+                inferCategoryFromRoot(entry.root, categoryList).ifBlank { UNCATEGORIZED_LABEL }
+            } else {
+                normalized
+            }
+            entry.copy(cat = finalCategory)
+                .toImageItem(ImageRef.File(activeRepository.resolveMediaUrl(entry.src)))
         }
         channel.mutate {
             it.copy(
@@ -168,6 +195,43 @@ class FavoriteController(
                 favoritesLoading = false,
             )
         }
+    }
+
+    /**
+     * 用图片所在根目录反推它属于哪个分类。
+     *
+     * 老收藏记录可能没有分类值，只剩 root 绝对路径；这里按"最长前缀优先"匹配配置目录，
+     * 与网页端反推同一口径（更深的配置目录更精确）。
+     */
+    private fun inferCategoryFromRoot(root: String, categories: List<CategoryView>): String {
+        if (root.isBlank()) return ""
+        return categories
+            .filter { it.rootPath.isNotBlank() }
+            .sortedByDescending { it.rootPath.length }
+            .firstOrNull { root == it.rootPath || root.startsWith(it.rootPath + "/") }
+            ?.name
+            .orEmpty()
+    }
+
+    /**
+     * 把收藏记录里的分类值折回分类的内部 name。
+     *
+     * 归一顺序固定：name 精确 → label 精确 → 去空白后 name → 去空白后 label → 原样返回。
+     * 只用于显示分组，不改存储里的原值（以后真要迁移数据还留有原始依据）。
+     */
+    private fun normalizeFavoriteCategory(
+        rawCategory: String,
+        categories: List<CategoryView>,
+    ): String {
+        if (rawCategory.isBlank()) return rawCategory
+        categories.firstOrNull { it.name == rawCategory }?.let { return it.name }
+        categories.firstOrNull { it.label == rawCategory }?.let { return it.name }
+        val compact = rawCategory.filterNot { it.isWhitespace() }
+        categories.firstOrNull { it.name.filterNot { ch -> ch.isWhitespace() } == compact }
+            ?.let { return it.name }
+        categories.firstOrNull { it.label.filterNot { ch -> ch.isWhitespace() } == compact }
+            ?.let { return it.name }
+        return rawCategory
     }
 
     /**
@@ -202,6 +266,8 @@ class FavoriteController(
 }
 
 private const val LOAD_FAVORITES_FAILED = "加载收藏失败"
+// 收藏里既没有分类值、又推不出所属分类时，归到这个显式分组，而不是当成无归属的散图
+private const val UNCATEGORIZED_LABEL = "未分类"
 private const val LOAD_GUEST_FAILED = "加载游客上传失败"
 private const val ADD_FAILED = "收藏失败"
 private const val REMOVE_FAILED = "取消收藏失败"
