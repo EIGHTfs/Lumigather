@@ -711,19 +711,41 @@ gallery.appendChild(grid);
 
   /* ─── 侧栏 ☰：桌面折叠窄条 / 窄屏抽屉（两套语义不混，见 sidebar.css 的窄屏断点） ─── */
   const narrowScreen = window.matchMedia("(max-width: 640px)");
+  /** 窄屏抽屉状态 → 折叠按钮箭头方向（展开时指左＝点击收起，收起时指右＝点击展开）。 */
+  function syncSidebarCaret() {
+    if (!narrowScreen.matches || !dom.sidebar) return;
+    const opened = dom.sidebar.classList.contains("open");
+    collapseBtn.innerHTML = icon("caret", { rotate: opened ? "left" : "right" });
+  }
+
   function closeDrawers() {
     if (dom.sidebar) dom.sidebar.classList.remove("open");
     dom.settingsPanel.classList.remove("open");
+    syncSidebarCaret();
   }
   collapseBtn.addEventListener("click", () => {
     if (narrowScreen.matches) {
       // 窄屏：侧栏是覆盖式抽屉，切 .open；不动 .app.collapsed（那是桌面折叠语义）
       if (dom.sidebar) dom.sidebar.classList.toggle("open");
+      syncSidebarCaret();
       return;
     }
     app.classList.toggle("collapsed");
     collapseBtn.innerHTML = icon("caret", { rotate: app.classList.contains("collapsed") ? "right" : "left" });
   });
+
+  // 跨断点时箭头语义会换（桌面看 .collapsed、窄屏看 .open），换完必须重算，
+  // 否则从「窄屏抽屉关着（箭头指右）」切到桌面会出现「侧栏常驻但箭头指右」的矛盾状态。
+  narrowScreen.addEventListener("change", () => {
+    if (narrowScreen.matches) {
+      syncSidebarCaret();
+    } else {
+      collapseBtn.innerHTML = icon("caret", { rotate: app.classList.contains("collapsed") ? "right" : "left" });
+    }
+  });
+  // 首次加载：窄屏默认抽屉是收起的，箭头要指向「展开」方向；
+  // 不做这次初始化会停在 HTML 里的默认值（指左）与实际状态矛盾。
+  syncSidebarCaret();
   if (dom.drawerBackdrop) dom.drawerBackdrop.addEventListener("click", closeDrawers);
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawers(); });
 

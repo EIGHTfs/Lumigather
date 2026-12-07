@@ -1202,7 +1202,7 @@
     dom.categoryList.innerHTML = state.categories.map((c, i) => `
     <li class="category-item">
       <label class="category-color" title="${escapeHTML(t("editColor"))}">
-        <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
+        <input type="color" value="${c.color || "#7c5cfc"}" data-idx="${i}" class="cat-color-input"/>
       </label>
       <input type="text" value="${escapeHTML(c.label)}" data-idx="${i}" class="cat-name-input" placeholder="${escapeHTML(t("categoryName"))}"/>
       <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
@@ -1216,6 +1216,7 @@
         renderDirTree();
         renderDirectories();
         requestRebuild();
+        saveSettings();
       });
     });
     dom.categoryList.querySelectorAll(".cat-color-input").forEach((inp) => {
@@ -1226,6 +1227,7 @@
         renderDirTree();
         renderDirectories();
         requestRebuild();
+        saveSettings();
       });
     });
     dom.categoryList.querySelectorAll(".category-del").forEach((btn) => {
@@ -2144,18 +2146,33 @@
       else lbPrev();
     }, { passive: false });
     const narrowScreen = window.matchMedia("(max-width: 640px)");
+    function syncSidebarCaret() {
+      if (!narrowScreen.matches || !dom.sidebar) return;
+      const opened = dom.sidebar.classList.contains("open");
+      collapseBtn.innerHTML = icon("caret", { rotate: opened ? "left" : "right" });
+    }
     function closeDrawers() {
       if (dom.sidebar) dom.sidebar.classList.remove("open");
       dom.settingsPanel.classList.remove("open");
+      syncSidebarCaret();
     }
     collapseBtn.addEventListener("click", () => {
       if (narrowScreen.matches) {
         if (dom.sidebar) dom.sidebar.classList.toggle("open");
+        syncSidebarCaret();
         return;
       }
       app.classList.toggle("collapsed");
       collapseBtn.innerHTML = icon("caret", { rotate: app.classList.contains("collapsed") ? "right" : "left" });
     });
+    narrowScreen.addEventListener("change", () => {
+      if (narrowScreen.matches) {
+        syncSidebarCaret();
+      } else {
+        collapseBtn.innerHTML = icon("caret", { rotate: app.classList.contains("collapsed") ? "right" : "left" });
+      }
+    });
+    syncSidebarCaret();
     if (dom.drawerBackdrop) dom.drawerBackdrop.addEventListener("click", closeDrawers);
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeDrawers();

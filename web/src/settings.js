@@ -36,7 +36,7 @@ export function renderCategories() {
   dom.categoryList.innerHTML = state.categories.map((c, i) => `
     <li class="category-item">
       <label class="category-color" title="${escapeHTML(t("editColor"))}">
-        <input type="color" value="${c.color}" data-idx="${i}" class="cat-color-input"/>
+        <input type="color" value="${c.color || '#7c5cfc'}" data-idx="${i}" class="cat-color-input"/>
       </label>
       <input type="text" value="${escapeHTML(c.label)}" data-idx="${i}" class="cat-name-input" placeholder="${escapeHTML(t("categoryName"))}"/>
       <button class="category-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
@@ -48,6 +48,7 @@ export function renderCategories() {
       const idx = +e.target.dataset.idx;
       state.categories[idx].label = e.target.value;
       renderNavBtns(); renderDirTree(); renderDirectories(); requestRebuild();
+      saveSettings();
     });
   });
   dom.categoryList.querySelectorAll(".cat-color-input").forEach(inp => {
@@ -55,6 +56,7 @@ export function renderCategories() {
       const idx = +e.target.dataset.idx;
       state.categories[idx].color = e.target.value;
       renderNavBtns(); renderDirTree(); renderDirectories(); requestRebuild();
+      saveSettings();
     });
   });
   dom.categoryList.querySelectorAll(".category-del").forEach(btn => {
