@@ -239,8 +239,16 @@
     var sortDemo = function (spec) {
       var direction = spec.order === "desc" ? -1 : 1;
       var read = DEMO_ACCESSOR[spec.field] || DEMO_ACCESSOR.name;
+      // 文本字段用 collator 比（中文拼音序），数值字段必须数值相减 ——
+      // 把数字也丢给 collator 会按字符串字典序排（"1265" < "45"），得到看似乱序的结果。
+      var isTextField = spec.field === "name";
       return demoData.slice().sort(function (a, b) {
-        var delta = direction * collator.compare(String(read(a)), String(read(b)));
+        var left = read(a);
+        var right = read(b);
+        var delta = isTextField
+          ? collator.compare(String(left), String(right))
+          : Number(left) - Number(right);
+        delta = direction * delta;
         return delta !== 0 ? delta : collator.compare(a.name, b.name);
       });
     };
