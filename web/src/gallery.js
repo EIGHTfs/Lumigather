@@ -11,6 +11,7 @@
  * 做「可见内容指纹」，因此本模块**不得**反向 import data（否则成环）。
  */
 import { state } from "./state.js";
+import { sortItems, DEFAULT_ORDER } from "./sort/index.js";
 import { escapeHTML, icon } from "./util.js";
 import { t } from "./i18n.js";
 import { openLightbox } from "./lightbox.js";
@@ -124,10 +125,10 @@ export function arrangeLayer() { // dsh-skip-complexity
     else if (r && r.card) { const c = r.card; if (!flat.find(x => x.relPath === c.relPath)) flat.push(c); }
   }
 
-  const list = flat;
-  if (state.sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  else if (state.sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
-  else list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+  // 排序交给适配层：调用方只说「按什么排、什么方向」，不关心实现来自前端还是后端。
+  // 方向兜底用 DEFAULT_ORDER，避免 state.sortOrder 未初始化时把「数量」按升序排出来。
+  const order = state.sortOrder || DEFAULT_ORDER[state.sortBy] || "asc";
+  const list = sortItems(flat, { field: state.sortBy, order });
   return { subDirs: list, images };
 }
 

@@ -202,29 +202,33 @@
   </div>
 
   <script src="./api-client.js?v=48"></script>
-  <!-- 自动更新组件：源码只有 ./auto-update-settings.html 一份（单文件 = 独立预览页 + 组件定义）。
-       这里从它取出 <template id="au-tpl"> 与定义脚本注入本页后清掉临时容器。
-       组件是 Web Component（Shadow DOM）：样式/ID 天然隔离、高度随文档流自适应
-       ⇒ 不需要 iframe，也不需要 ResizeObserver/postMessage 那类跨窗口通信。 -->
+  <!-- 单文件 Web Component 引导：从组件 html 里取出 <template id="…"> 与定义脚本注入本页。
+       组件源码只有那一份 html（既是独立预览页，也是组件定义），主应用不复制、不拆 .js、不套 iframe。
+       时序说明：注入是异步的，可能晚于 app.js 首次渲染 —— 此时创建的是未升级元素，
+       组件定义到达后浏览器会自动 upgrade，属性与已绑定的事件都保留，无需额外等待。 -->
   <script> // dsh-skip-sensitive
-    fetch('/auto-update-settings.html')
-      .then(res => res.text())
-      .then(html => {
-        const tempDiv = document.createElement('div');
-        tempDiv.style.display = 'none';
-        tempDiv.innerHTML = html;
-        document.body.appendChild(tempDiv);
+    function injectWebComponent(url, templateId) {
+      return fetch(url)
+        .then(res => res.text())
+        .then(html => {
+          const tempDiv = document.createElement('div');
+          tempDiv.style.display = 'none';
+          tempDiv.innerHTML = html;
+          document.body.appendChild(tempDiv);
 
-        const tpl = tempDiv.querySelector('#au-tpl');
-        if (tpl) document.body.appendChild(tpl);
+          const tpl = tempDiv.querySelector('#' + templateId);
+          if (tpl) document.body.appendChild(tpl);
 
-        const scriptText = tempDiv.querySelector('script').textContent;
-        const scriptEl = document.createElement('script');
-        scriptEl.textContent = scriptText;
-        document.body.appendChild(scriptEl);
+          const scriptText = tempDiv.querySelector('script').textContent;
+          const scriptEl = document.createElement('script');
+          scriptEl.textContent = scriptText;
+          document.body.appendChild(scriptEl);
 
-        tempDiv.remove();   // 清理临时容器，防污染
-      });
+          tempDiv.remove();   // 清理临时容器，防污染
+        });
+    }
+    injectWebComponent('/auto-update-settings.html', 'au-tpl');
+    injectWebComponent('/sort-bar.html', 'sb-tpl');
   </script>
   <script src="./app.js?v=48"></script>
 </body>

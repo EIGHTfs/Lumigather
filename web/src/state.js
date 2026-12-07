@@ -31,6 +31,7 @@ export const state = {
   currentPath: "",               // 当前相对路径（相对根目录，""=根）
   searchQuery: "",
   sortBy: "name",                // "name" | "count" | "time"
+  sortOrder: "asc",              // "asc" | "desc"；切换字段时由排序栏给出该字段默认方向
 
   /* ── 导航历史（顶部 < > 后退前进）─── */
   navHistory: [],                // 路径历史栈 [{activeDir, currentPath, activeFilter}, ...]

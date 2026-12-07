@@ -25,6 +25,8 @@
     searchQuery: "",
     sortBy: "name",
     // "name" | "count" | "time"
+    sortOrder: "asc",
+    // "asc" | "desc"；切换字段时由排序栏给出该字段默认方向
     /* ── 导航历史（顶部 < > 后退前进）─── */
     navHistory: [],
     // 路径历史栈 [{activeDir, currentPath, activeFilter}, ...]
@@ -747,6 +749,55 @@
     document.getElementById("navForward")?.addEventListener("click", navForward);
   }
 
+  // web/src/sort/client.js
+  var collator = new Intl.Collator("zh-CN");
+  var FIELD_ACCESSORS = {
+    name: (item) => item.name,
+    count: (item) => item.count,
+    time: (item) => item.mtime
+  };
+  var DEFAULT_ORDER = { name: "asc", count: "desc", time: "desc" };
+  var SUPPORTED_FIELDS = Object.keys(FIELD_ACCESSORS);
+  function isMissing(value) {
+    return value === null || value === void 0 || Number.isNaN(value);
+  }
+  var PRIMARY_COMPARATORS = {
+    name: (a, b) => collator.compare(a.name, b.name),
+    count: (a, b) => a.count - b.count,
+    time: (a, b) => a.mtime - b.mtime
+  };
+  function sortInMemory(items, spec) {
+    const field = spec && spec.field;
+    const order = spec && spec.order === "desc" ? "desc" : "asc";
+    const accessor = FIELD_ACCESSORS[field];
+    const primary = PRIMARY_COMPARATORS[field];
+    if (!accessor || !primary) throw new Error(`未知排序字段: ${field}`);
+    const direction = order === "desc" ? -1 : 1;
+    return [...items].sort((a, b) => {
+      const aMissing = isMissing(accessor(a));
+      const bMissing = isMissing(accessor(b));
+      if (aMissing || bMissing) {
+        if (aMissing && bMissing) return collator.compare(a.name, b.name);
+        return aMissing ? 1 : -1;
+      }
+      const delta = direction * primary(a, b);
+      return delta !== 0 ? delta : collator.compare(a.name, b.name);
+    });
+  }
+
+  // web/src/sort/index.js
+  var strategies = {
+    client: sortInMemory
+    // server: 预留 —— 后端排序需要服务端先支持 sort 参数，且必须解决 small-icu
+    // 导致的中文排序退化（详见 docs/部署与运维.md）。未实现前不注册，避免假成功。
+  };
+  var currentBackend = "client";
+  function sortItems(items, spec) {
+    const strategy = strategies[currentBackend];
+    if (!strategy) throw new Error(`排序实现未就绪: ${currentBackend}`);
+    return strategy(items, spec);
+  }
+
   // web/src/gallery.js
   function arrangeLayer() {
     const images = [];
@@ -851,10 +902,8 @@
         if (!flat.find((x) => x.relPath === c.relPath)) flat.push(c);
       }
     }
-    const list = flat;
-    if (state.sortBy === "count") list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    else if (state.sortBy === "time") list.sort((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name));
-    else list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+    const order = state.sortOrder || DEFAULT_ORDER[state.sortBy] || "asc";
+    const list = sortItems(flat, { field: state.sortBy, order });
     return { subDirs: list, images };
   }
   function makeCard(p, opts = {}) {
@@ -1658,21 +1707,24 @@
       empty.style.display = "none";
       gallery.style.display = "";
       if (subDirs.length) {
-        const sortBar = document.createElement("div");
-        sortBar.className = "sort-bar";
-        sortBar.innerHTML = `
-        <span class="sort-label">${escapeHTML(t("sort"))}</span>
-        <button class="sort-btn ${state.sortBy === "name" ? "active" : ""}" data-sort="name">${escapeHTML(t("sortName"))}</button>
-        <button class="sort-btn ${state.sortBy === "count" ? "active" : ""}" data-sort="count">${escapeHTML(t("sortCount"))}</button>
-        <button class="sort-btn ${state.sortBy === "time" ? "active" : ""}" data-sort="time">${escapeHTML(t("sortTime"))}</button>
-        <span class="sort-count">${subDirs.length} ${escapeHTML(t("folderCount"))}</span>`;
-        sortBar.querySelectorAll(".sort-btn").forEach(
-          (btn) => btn.addEventListener("click", () => {
-            state.sortBy = btn.dataset.sort;
-            render();
-          })
-        );
-        gallery.appendChild(sortBar);
+        const sortBarWrap = document.createElement("div");
+        sortBarWrap.className = "sort-bar";
+        const sortBar = document.createElement("sort-bar");
+        sortBar.setAttribute("label", t("sort"));
+        sortBar.setAttribute("label-name", t("sortName"));
+        sortBar.setAttribute("label-count", t("sortCount"));
+        sortBar.setAttribute("label-time", t("sortTime"));
+        sortBar.setAttribute("field", state.sortBy);
+        sortBar.setAttribute("order", state.sortOrder || DEFAULT_ORDER[state.sortBy] || "asc");
+        sortBar.setAttribute("count", String(subDirs.length));
+        sortBar.setAttribute("count-label", t("folderCount"));
+        sortBar.addEventListener("sort-change", (event) => {
+          state.sortBy = event.detail.field;
+          state.sortOrder = event.detail.order;
+          render();
+        });
+        sortBarWrap.appendChild(sortBar);
+        gallery.appendChild(sortBarWrap);
       }
       groups.forEach((g) => {
         const section = document.createElement("div");

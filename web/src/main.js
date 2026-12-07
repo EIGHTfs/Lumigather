@@ -19,6 +19,7 @@ import { refreshAuth, updateAuthUI, openLoginModal, closeLoginModal, doLogin, do
 import { renderSettings, renderCategories, renderDirectories, saveSettings, submitPassword, openAddCategoryInline, openAddDirectoryBrowser } from "./settings.js";
 import { handleFiles } from "./upload.js";
 import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
+import { DEFAULT_ORDER } from "./sort/index.js";
 
 (() => { // dsh-skip-func-length 模块包装（模块体本身），不是可拆分的函数
   /* ─── DOM 引用（集中取自 dom.js；此处解构保持函数体内的短名字） ─── */
@@ -247,22 +248,29 @@ gallery.appendChild(grid);
     gallery.style.display = "";
 
     // 排序栏（作用于文件夹：卡片 + 叶子平铺分组）
+    // 组件是单文件 Web Component（./sort-bar.html）：只显示状态 + 派发 sort-change，
+    // 不改数据、不取数据。这里把 state 灌进属性、把事件写回 state 后重渲染。
+    // 外层保留 .sort-bar 容器：收藏页与游客页也用同一个类，保证三处布局一致
+    // （padding / margin-bottom 由 .sort-bar 提供，组件 :host 不再重复设置）。
     if (subDirs.length) {
-      const sortBar = document.createElement("div");
-      sortBar.className = "sort-bar";
-      sortBar.innerHTML = `
-        <span class="sort-label">${escapeHTML(t("sort"))}</span>
-        <button class="sort-btn ${state.sortBy === "name" ? "active" : ""}" data-sort="name">${escapeHTML(t("sortName"))}</button>
-        <button class="sort-btn ${state.sortBy === "count" ? "active" : ""}" data-sort="count">${escapeHTML(t("sortCount"))}</button>
-        <button class="sort-btn ${state.sortBy === "time" ? "active" : ""}" data-sort="time">${escapeHTML(t("sortTime"))}</button>
-        <span class="sort-count">${subDirs.length} ${escapeHTML(t("folderCount"))}</span>`;
-      sortBar.querySelectorAll(".sort-btn").forEach(btn =>
-        btn.addEventListener("click", () => {
-          state.sortBy = btn.dataset.sort;
-          render();
-        })
-      );
-      gallery.appendChild(sortBar);
+      const sortBarWrap = document.createElement("div");
+      sortBarWrap.className = "sort-bar";
+      const sortBar = document.createElement("sort-bar");
+      sortBar.setAttribute("label", t("sort"));
+      sortBar.setAttribute("label-name", t("sortName"));
+      sortBar.setAttribute("label-count", t("sortCount"));
+      sortBar.setAttribute("label-time", t("sortTime"));
+      sortBar.setAttribute("field", state.sortBy);
+      sortBar.setAttribute("order", state.sortOrder || DEFAULT_ORDER[state.sortBy] || "asc");
+      sortBar.setAttribute("count", String(subDirs.length));
+      sortBar.setAttribute("count-label", t("folderCount"));
+      sortBar.addEventListener("sort-change", (event) => {
+        state.sortBy = event.detail.field;
+        state.sortOrder = event.detail.order;
+        render();
+      });
+      sortBarWrap.appendChild(sortBar);
+      gallery.appendChild(sortBarWrap);
     }
 
     // “分组折叠用的▾太小了改成▲▼。位置应该在后面，点后面▲▼才折叠展开，否则进入”

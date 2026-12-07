@@ -11,6 +11,13 @@
   --accent:    #7c5cfc;
   --accent2:   #c084fc;
   --radius:    12px;
+  /* 间距与字号令牌：组件内部一律引用它们，不写裸 px（便于整体调整密度） */
+  --space-1:   4px;
+  --space-2:   8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --font-sm:  12px;
+  --font-base: 13px;
   --sidebar-w: 240px;
   --header-h:  60px;
 }
