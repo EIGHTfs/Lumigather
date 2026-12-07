@@ -44,3 +44,9 @@ android/keystore.properties
 android/keystore/
 *.jks
 *.keystore
+
+# 一次性模拟页（给用户看效果用，不入库）
+web/android-group-mockup.html
+
+# 历史版本 APK（本地对比用）
+web/apks/
