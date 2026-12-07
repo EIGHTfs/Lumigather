@@ -7,6 +7,19 @@ package com.eightfs.lumigather.data
 
 import ui.screens.state.GridEntry
 
+/**
+ * 分组归属的合并方式。
+ *
+ * 两种视图的语义本来就不同，用一个参数显式区分，避免拿错规则产生"同名多组"。
+ */
+enum class MergeMode {
+    /** 连续才合并：分类视图。叶子目录名在同一层唯一，切组即换目录，能保住层级顺序。 */
+    Contiguous,
+
+    /** 按归属名全局合并：收藏视图。同一分类的图在收藏列表里可能不连续，必须收进同一组。 */
+    ByKey,
+}
+
 sealed interface GridBlock {
     /** 段 1：还有子目录的文件夹，保持原有卡片形态。 */
     data class FolderBlock(val folder: GridEntry.Folder) : GridBlock
@@ -36,6 +49,7 @@ fun buildGridBlocks(
     // 传 null 表示"不排序，保持切块顺序"：虚拟视图（如收藏）的顺序由数据源决定，
     // 界面上也不提供排序控件，此时再按某个默认键重排反而会打乱它。
     spec: SortSpec? = SortSpec(SortField.Name, SortOrder.Asc),
+    mergeMode: MergeMode = MergeMode.Contiguous,
 ): List<GridBlock> {
     if (entries.isEmpty()) return emptyList()
 
@@ -43,40 +57,62 @@ fun buildGridBlocks(
     val groupBlocks = ArrayList<GridBlock.GroupBlock>()
     val loosePictures = ArrayList<GridEntry.Picture>()
 
-    var currentOwner: String? = null
-    var currentMtime: Long = 0L
-    var currentPictures = ArrayList<GridEntry.Picture>()
-
-    fun flushGroup() {
-        val owner = currentOwner
-        if (owner != null && currentPictures.isNotEmpty()) {
-            groupBlocks.add(GridBlock.GroupBlock(owner, currentMtime, currentPictures))
-        }
-        currentPictures = ArrayList()
-    }
-
-    for (entry in entries) {
-        when (entry) {
-            is GridEntry.Folder -> folderBlocks.add(GridBlock.FolderBlock(entry))
-
-            is GridEntry.Picture -> {
-                val owner = entry.ownerDir
-                if (owner == null) {
-                    flushGroup()
-                    currentOwner = null
-                    loosePictures.add(entry)
-                } else {
-                    if (owner != currentOwner) {
-                        flushGroup()
-                        currentOwner = owner
-                        currentMtime = entry.ownerMtime
+    if (mergeMode == MergeMode.ByKey) {
+        // 全量分桶：同一归属名不论在数组里隔多远都落进同一个桶，因此只会产出一个分组。
+        // 组的先后取决于首次出现顺序 —— 调用方需要先把输入按期望顺序排好。
+        val buckets = LinkedHashMap<String, MutableList<GridEntry.Picture>>()
+        for (entry in entries) {
+            when (entry) {
+                is GridEntry.Folder -> folderBlocks.add(GridBlock.FolderBlock(entry))
+                is GridEntry.Picture -> {
+                    val owner = entry.ownerDir
+                    if (owner == null) {
+                        loosePictures.add(entry)
+                    } else {
+                        buckets.getOrPut(owner) { ArrayList() }.add(entry)
                     }
-                    currentPictures.add(entry)
                 }
             }
         }
+        buckets.forEach { (owner, pictures) ->
+            groupBlocks.add(GridBlock.GroupBlock(owner, pictures.first().ownerMtime, pictures))
+        }
+    } else {
+        var currentOwner: String? = null
+        var currentMtime: Long = 0L
+        var currentPictures = ArrayList<GridEntry.Picture>()
+
+        fun flushGroup() {
+            val owner = currentOwner
+            if (owner != null && currentPictures.isNotEmpty()) {
+                groupBlocks.add(GridBlock.GroupBlock(owner, currentMtime, currentPictures))
+            }
+            currentPictures = ArrayList()
+        }
+
+        for (entry in entries) {
+            when (entry) {
+                is GridEntry.Folder -> folderBlocks.add(GridBlock.FolderBlock(entry))
+
+                is GridEntry.Picture -> {
+                    val owner = entry.ownerDir
+                    if (owner == null) {
+                        flushGroup()
+                        currentOwner = null
+                        loosePictures.add(entry)
+                    } else {
+                        if (owner != currentOwner) {
+                            flushGroup()
+                            currentOwner = owner
+                            currentMtime = entry.ownerMtime
+                        }
+                        currentPictures.add(entry)
+                    }
+                }
+            }
+        }
+        flushGroup()
     }
-    flushGroup()
 
     // 两段各自排序；段 1 恒在段 2 之前。spec 为 null 时保持切块顺序。
     val sortedFolders = if (spec == null) folderBlocks else folderBlocks.sortedWith(compareFolders(spec))

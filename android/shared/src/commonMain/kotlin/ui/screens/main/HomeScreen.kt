@@ -33,6 +33,7 @@ import ui.components.GroupHeader
 import ui.components.SortBar
 import com.eightfs.lumigather.data.GridBlock
 import com.eightfs.lumigather.data.buildGridBlocks
+import com.eightfs.lumigather.data.MergeMode
 import com.eightfs.lumigather.data.imageAspectRatio
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
@@ -375,9 +376,13 @@ private fun ImageGrid(
         // 虚拟视图（收藏 / 游客）传 null —— 它们没有排序控件，顺序应由数据源决定，
         // 再按默认键重排会打乱"收藏按实属分类聚合"的既有顺序。
         val blocks = remember(gridEntries, state.sortSpec, state.filter) {
+            val isCategoryView = state.filter is ContentFilter.Category
             buildGridBlocks(
                 gridEntries,
-                if (state.filter is ContentFilter.Category) state.sortSpec else null,
+                // 分类视图才有排序控件；虚拟视图（收藏/游客）保持数据源顺序
+                if (isCategoryView) state.sortSpec else null,
+                // 分类视图靠"连续才合并"保住层级顺序；收藏里同一分类可能不连续，必须全量分桶
+                if (isCategoryView) MergeMode.Contiguous else MergeMode.ByKey,
             )
         }
         LazyVerticalStaggeredGrid(

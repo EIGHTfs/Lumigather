@@ -122,6 +122,8 @@ class ArchiveController(
                 // 网格里显示文件名即可；完整包内路径放 path，详情页能看到来源
                 name = archiveImage.name.substringAfterLast('/'),
                 path = "${entry.path}/${archiveImage.name}",
+                // 所属包名：网格靠它把同一个压缩包的图聚成一个分组
+                category = entry.name,
                 relativeUrl = "",
                 sizeText = "",
                 modifiedIso = "",

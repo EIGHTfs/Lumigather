@@ -338,14 +338,30 @@ data class HomeUiState(
                 // 两段式：文件夹段（按 sortSpec 排）+ 图片段（跟着所属目录走）。
                 // 压缩包内图没有归属目录 → 与"本层直放图"同类，排在段 2 末尾。
                 arrangeEntries(
-                    entries = dirEntries + archiveImages.map { image -> GridEntry.Picture(image) },
+                    entries = dirEntries + archiveImages.map { image ->
+                        // 包内图按所属压缩包聚成分组（category 在 ArchiveController 里填的是包名）
+                        GridEntry.Picture(image, ownerDir = image.category.ifEmpty { null })
+                    },
                     spec = sortSpec,
                 )
 
             // 收藏是虚拟视图：按图片的实属分类聚合成分组（cat 即分类名）。
-            // ownerMtime 留 0 —— 收藏视图不提供排序控件，顺序取决于收藏列表本身的先后。
-            ContentFilter.Favorites -> favoriteImages.map { image ->
-                GridEntry.Picture(image, ownerDir = image.category.ifEmpty { null })
+            // 组序跟随 sidebar 分类配置下标（未配置的排最后，同序按分类名），
+            // 组内保持收藏数组原序 —— 与网页端一致，且收藏视图不提供排序控件。
+            ContentFilter.Favorites -> {
+                val categoryOrder = categories.withIndex().associate { (index, category) ->
+                    category.name to index
+                }
+                favoriteImages
+                    .sortedWith(
+                        compareBy(
+                            { categoryOrder[it.category] ?: Int.MAX_VALUE },
+                            { it.category },
+                        ),
+                    )
+                    .map { image ->
+                        GridEntry.Picture(image, ownerDir = image.category.ifEmpty { null })
+                    }
             }
             ContentFilter.Guest -> guestImages.map { image -> GridEntry.Picture(image) }
         }
