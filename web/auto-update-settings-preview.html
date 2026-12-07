@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>auto-update-settings 组件预览</title>
+<!--
+  这是「使用方示例」：演示逻辑与说明都在本页，组件本体（./auto-update-settings.js）里零演示数据。
+
+  本页会**真的请求** auto-update 接口（组件自己在挂载时拉 /api/auto-update/status，请求由组件发出）。
+  单独打开时若没有同源登录态，组件会如实显示「需要登录 / 未连接」——这是它的降级行为，不是本页的问题。
+  所以本页不放任何桩、不塞假状态：看到什么就是服务端当前真实状态。
+
+  本页刻意不放「立即重启」这类会改变服务端状态的操作示例；展示形态与读取状态就够。
+
+  组件接口（照 auto-update-settings.js 的实现）：
+    <auto-update-settings base-path="/api/auto-update" auth-mode="same-origin"></auto-update-settings>
+    base-path：接口前缀，默认 /api/auto-update
+    auth-mode：same-origin（默认，带 Cookie）| none（跨源嵌入时关 Cookie）
+    事件：au:toggle / au:mode-change / au:status / au:save / au:check / au:restart（bubbles + composed）
+-->
+<style>
+  :root {
+    --bg: #0e0e12;
+    --surface: #18181f;
+    --card: #1e1e28;
+    --border: #2a2a38;
+    --text: #e4e4ef;
+    --muted: #6e6e8a;
+    --accent: #7c5cfc;
+    --radius: 12px;
+    --page-pad: 24px;
+    --page-gap: 16px;
+    --page-max: 760px;
+  }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    padding: var(--page-pad);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex; justify-content: center;
+  }
+  main { width: 100%; max-width: var(--page-max); display: flex; flex-direction: column; gap: var(--page-gap); }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .note { color: var(--muted); font-size: 12px; margin: 0; }
+  .case { display: flex; flex-direction: column; gap: 6px; }
+  .case > h2 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0; }
+  .log {
+    max-height: var(--log-max-height, 120px); overflow: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font: 12px/1.5 ui-monospace, monospace; color: var(--muted);
+    white-space: pre-wrap;
+  }
+  auto-update-settings { display: block; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>auto-update-settings 组件预览</h1>
+    <p class="note">数据来自服务端真实状态（组件自己请求）；无桩、无演示状态、无会改变服务端状态的示例按钮。</p>
+  </div>
+
+  <section class="case">
+    <h2>① 默认形态（不传 base-path，走默认 /api/auto-update）</h2>
+    <auto-update-settings></auto-update-settings>
+  </section>
+
+  <section class="case">
+    <h2>② base-path 覆盖（指到不存在的路径 → 如实显示加载失败，同时演示参数化与降级）</h2>
+    <auto-update-settings base-path="/api/auto-update-not-exist"></auto-update-settings>
+  </section>
+
+  <section class="case">
+    <h2>③ auth-mode="none"（跨源嵌入时关 Cookie 的那一支：无登录态 → 如实显示未连接/需要登录）</h2>
+    <auto-update-settings auth-mode="none"></auto-update-settings>
+  </section>
+
+  <section class="case">
+    <h2>④ 事件订阅（组件派发 au:*；本页把收到的事件写进下面的日志）</h2>
+    <auto-update-settings id="eventCase"></auto-update-settings>
+    <div class="log" id="eventLog">（等待事件；打开页面时会先收到 au:status）</div>
+  </section>
+</main>
+
+<script src="./auto-update-settings.js"></script>
+
+<script> // dsh-skip-sensitive
+  // 事件订阅示例：组件派发 au:toggle / au:mode-change / au:status / au:save / au:check / au:restart
+  // （bubbles + composed，所以能在页面这一层收到，不必进 shadow root）
+  var logEl = document.getElementById("eventLog");
+  var caseEl = document.getElementById("eventCase");
+
+  function appendLog(line) {
+    if (logEl.textContent.indexOf("（等待事件") === 0) logEl.textContent = "";
+    logEl.textContent = line + "\n" + logEl.textContent;
+    logEl.scrollTop = 0;
+  }
+
+  ["au:toggle", "au:mode-change", "au:status", "au:save", "au:check", "au:restart"].forEach(function (name) {
+    document.addEventListener(name, function (event) {
+      // 只记第 ④ 块那张卡的事件（其余卡也会派发，避免日志混淆）
+      if (!caseEl.contains(event.target) && event.target !== caseEl) return;
+      appendLog(name + "  detail=" + JSON.stringify(event.detail));
+    });
+  });
+</script>
+</body>
+</html>

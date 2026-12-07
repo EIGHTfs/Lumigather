@@ -54,8 +54,6 @@ export function arrangeLayer() { // dsh-skip-complexity
   //    不先拼 `[...apiImages, ...userImages]`：那是**每帧一次全量浅拷贝**（部署端 16 万条引用，
   //    实测 163k 约 0.7ms/帧，且切分类/下钻/换排序每帧都要付一次）。改成两段分别遍历，
   //    顺序（apiImages 在前、userImages 在后）与内容完全不变。
-  //    searchQuery 的小写化原本在循环里逐条算，提到循环外（同一轮内它不变，结果等价）。
-  const searchLower = state.searchQuery ? state.searchQuery.toLowerCase() : "";
   const collectImage = (p) => {
     const root = p.rootPath || p.dirId || "Uploaded";
     if (state.activeFilter !== "all" && p.cat !== state.activeFilter) return;
@@ -68,9 +66,7 @@ export function arrangeLayer() { // dsh-skip-complexity
       if (!directImagesOf.has(dir)) directImagesOf.set(dir, []);
       directImagesOf.get(dir).push(p);
     }
-    if (dir === baseRel) {
-      if (!searchLower || (p.title || p.name || "").toLowerCase().includes(searchLower)) images.push(p);
-    }
+    if (dir === baseRel) images.push(p);
   };
   for (const p of state.apiImages) collectImage(p);
   for (const p of state.userImages) collectImage(p);

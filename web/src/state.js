@@ -29,7 +29,6 @@ export const state = {
   activeFilter: "all",           // 选中的分类名，或 "all" / "favorites" / "guest"
   activeDir: null,               // 当前配置根目录 path
   currentPath: "",               // 当前相对路径（相对根目录，""=根）
-  searchQuery: "",
   sortBy: "name",                // "name" | "count" | "time"
   sortOrder: "asc",              // "asc" | "desc"；切换字段时由排序栏给出该字段默认方向
 

@@ -22,7 +22,6 @@
     // 当前配置根目录 path
     currentPath: "",
     // 当前相对路径（相对根目录，""=根）
-    searchQuery: "",
     sortBy: "name",
     // "name" | "count" | "time"
     sortOrder: "asc",
@@ -93,7 +92,6 @@
     app: document.querySelector(".app"),
     sidebar: document.querySelector(".sidebar"),
     drawerBackdrop: document.getElementById("drawerBackdrop"),
-    searchInput: document.getElementById("search"),
     langBtn: document.getElementById("langBtn"),
     settingsPanel: document.getElementById("settingsPanel"),
     settingsBtn: document.getElementById("settingsBtn"),
@@ -877,7 +875,6 @@
       try {
         const baseRel = state.currentPath || "";
         const prefix = baseRel ? baseRel + "/" : "";
-        const searchLower = state.searchQuery ? state.searchQuery.toLowerCase() : "";
         const dirKeys = [];
         for (const [root, tree] of state.dirTreeByRoot) {
           if (state.activeDir && root !== state.activeDir) continue;
@@ -894,7 +891,6 @@
           const root = p.rootPath || p.dirId || "Uploaded";
           if (state.activeFilter !== "all" && p.cat !== state.activeFilter) continue;
           if (p.rootPath && state.activeDir && root !== state.activeDir) continue;
-          if (searchLower && !(p.title || p.name || "").toLowerCase().includes(searchLower)) continue;
           imgKeys.push(p.relPath || p.path);
         }
         const order = state.sortOrder || state.sortBy || "";
@@ -1027,7 +1023,6 @@
         subDirs.set(name, { name, relPath: rel, root: hit.root, count: hit.count, mtime: hit.mtime, hasSub: hit.hasSub, leafImages: [] });
       }
     }
-    const searchLower = state.searchQuery ? state.searchQuery.toLowerCase() : "";
     const collectImage = (p) => {
       const root = p.rootPath || p.dirId || "Uploaded";
       if (state.activeFilter !== "all" && p.cat !== state.activeFilter) return;
@@ -1040,9 +1035,7 @@
         if (!directImagesOf.has(dir)) directImagesOf.set(dir, []);
         directImagesOf.get(dir).push(p);
       }
-      if (dir === baseRel) {
-        if (!searchLower || (p.title || p.name || "").toLowerCase().includes(searchLower)) images.push(p);
-      }
+      if (dir === baseRel) images.push(p);
     };
     for (const p of state.apiImages) collectImage(p);
     for (const p of state.userImages) collectImage(p);
@@ -1542,7 +1535,6 @@
       empty,
       collapseBtn,
       app,
-      searchInput,
       langBtn,
       settingsPanel,
       settingsBtn,
@@ -1571,10 +1563,6 @@
       applyHeaderHeight();
       if (typeof ResizeObserver !== "undefined") new ResizeObserver(applyHeaderHeight).observe(header);
       else window.addEventListener("resize", applyHeaderHeight);
-      const searchIcon = header.querySelector(".search-box .search-icon");
-      if (searchIcon && dom.searchInput) {
-        searchIcon.addEventListener("click", () => dom.searchInput.focus());
-      }
     }
     async function init() {
       loadCollapsed();
@@ -2100,10 +2088,6 @@
       saveNav();
       pushNavHistory();
       renderDirTree();
-      render();
-    });
-    searchInput.addEventListener("input", (e) => {
-      state.searchQuery = e.target.value;
       render();
     });
     langBtn.addEventListener("click", () => {

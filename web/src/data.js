@@ -187,7 +187,6 @@ export async function loadAPIImages(onlyRoot, noCache) {
     try {
       const baseRel = state.currentPath || "";
       const prefix = baseRel ? baseRel + "/" : "";
-      const searchLower = state.searchQuery ? state.searchQuery.toLowerCase() : "";
       const dirKeys = [];
       for (const [root, tree] of state.dirTreeByRoot) {
         if (state.activeDir && root !== state.activeDir) continue;
@@ -204,7 +203,6 @@ export async function loadAPIImages(onlyRoot, noCache) {
         const root = p.rootPath || p.dirId || "Uploaded";
         if (state.activeFilter !== "all" && p.cat !== state.activeFilter) continue;
         if (p.rootPath && state.activeDir && root !== state.activeDir) continue;
-        if (searchLower && !(p.title || p.name || "").toLowerCase().includes(searchLower)) continue;
         imgKeys.push(p.relPath || p.path);
       }
       const order = state.sortOrder || state.sortBy || "";

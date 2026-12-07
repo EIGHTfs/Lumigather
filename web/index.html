@@ -30,7 +30,7 @@
     <symbol id="i-diamond" viewBox="0 0 24 24"><path d="M12 3.4l8.6 8.6-8.6 8.6L3.4 12z"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7.8 10.5V8.4a4.2 4.2 0 0 1 8.4 0v2.1"/><path d="M6.4 10.5h11.2a1 1 0 0 1 1 1v7.4a1 1 0 0 1-1 1H6.4a1 1 0 0 1-1-1v-7.4a1 1 0 0 1 1-1z"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 8h4.3M12.7 8H20M4 16h6.3M14.7 16H20"/><path d="M10.5 8a2 2 0 1 0-4 0 2 2 0 0 0 4 0zM17.5 16a2 2 0 1 0-4 0 2 2 0 0 0 4 0z"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.7 4.4a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6z"/><path d="M15.4 15.4l4.2 4.2"/></symbol>
+
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16.6V4.9M8.3 8.5L12 4.8l3.7 3.7M5 19.4h14"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4.8v11.7M8.3 12.8L12 16.5l3.7-3.7M5 19.4h14"/></symbol>
     <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.2S3.6 15.3 3.6 10.4A4.6 4.6 0 0 1 12 7.6a4.6 4.6 0 0 1 8.4 2.8c0 4.9-8.4 9.8-8.4 9.8z"/></symbol>
@@ -52,12 +52,8 @@
         <span class="logo-icon" id="logoIcon"><svg class="icon icon--fill" aria-hidden="true" focusable="false"><use href="#i-diamond"></use></svg></span>
         <span class="logo-text"><!-- @brand:displayTitle --></span>
       </div>
-      <!-- 操作区：搜索/上传/语言/登录/设置先分组，窄屏换成两行时才有可控的换行单元 -->
+      <!-- 操作区：上传/语言/登录/设置先分组，窄屏换成两行时才有可控的换行单元 -->
       <div class="header-actions">
-        <div class="search-box">
-          <span class="search-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg></span>
-          <input type="text" id="search" data-i18n-ph="search" placeholder="Search…" />
-        </div>
         <button class="upload-btn" id="uploadBtn" data-i18n-title="upload" title="Upload"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg></button>
         <input type="file" id="fileInput" multiple accept="image/*" style="display:none"/>
         <button class="lang-btn" id="langBtn" title="Switch language">中/EN</button>

@@ -25,7 +25,7 @@ import { DEFAULT_ORDER } from "./sort/index.js";
   /* ─── DOM 引用（集中取自 dom.js；此处解构保持函数体内的短名字） ─── */
   const {
     gallery, breadcrumb, dirTree, lightbox, lbImgCur, lbImgPrev, lbImgNext, lbCarousel,
-    lbInfo, empty, collapseBtn, app, searchInput, langBtn,
+    lbInfo, empty, collapseBtn, app, langBtn,
     settingsPanel, settingsBtn, settingsLogoutBtn,
     galleryTitleInput, faviconInput, categoryList, dirList, passwordSettings,
     loginBtn, loginModal, loginClose, loginPassword, loginError, loginSubmit,
@@ -52,12 +52,6 @@ import { DEFAULT_ORDER } from "./sort/index.js";
     applyHeaderHeight();
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(applyHeaderHeight).observe(header);
     else window.addEventListener("resize", applyHeaderHeight);
-
-    // 窄屏搜索收成图标：点图标把焦点给输入框，:focus-within 负责展开
-    const searchIcon = header.querySelector(".search-box .search-icon");
-    if (searchIcon && dom.searchInput) {
-      searchIcon.addEventListener("click", () => dom.searchInput.focus());
-    }
   }
 
   /* ─── Init: load config ─── */
@@ -660,8 +654,6 @@ gallery.appendChild(grid);
     renderDirTree();
     render();
   });
-
-  searchInput.addEventListener("input", e => { state.searchQuery = e.target.value; render(); });
 
   // ─── 语言切换 ───
   langBtn.addEventListener("click", () => {

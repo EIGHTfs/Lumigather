@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>search-bar 组件预览</title>
+<!--
+  这是「使用方示例」：演示数据、演示逻辑全在本页；组件本体（./search-bar.js）里零演示数据、零搜索逻辑。
+  组件只做三件事：输入框、输入防抖、派发 search-change（bubbles + composed）。
+  下面的结果列表是**宿主（本页）**渲染的 —— 用来演示「分组/渲染是宿主的事」。
+
+  同时演示 i18n 三层：
+    ① 内置 zh/en 默认（第三、四张卡用 lang="en" 对比）
+    ② text-* 属性覆盖（第四张卡只改了清除按钮文案）
+    ③ window.__SEARCH_BAR_I18N__ 钩子（点下面的按钮装上）
+-->
+<style>
+  :root {
+    --bg: #0e0e12;
+    --surface: #18181f;
+    --card: #1e1e28;
+    --border: #2a2a38;
+    --text: #e4e4ef;
+    --muted: #6e6e8a;
+    --accent: #7c5cfc;
+    --radius: 12px;
+    --page-pad: 24px;
+    --page-gap: 16px;
+    --page-max: 720px;
+    --log-max-height: 120px;
+  }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    padding: var(--page-pad);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex; justify-content: center;
+  }
+  main { width: 100%; max-width: var(--page-max); display: flex; flex-direction: column; gap: var(--page-gap); }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .note { color: var(--muted); font-size: 12px; margin: 0; }
+  .case { display: flex; flex-direction: column; gap: 6px; }
+  .case > h2 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .toolbar button {
+    height: 32px; padding: 0 12px; cursor: pointer;
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; font: 13px/1 inherit;
+  }
+  search-bar { display: block; }
+  #results { display: flex; flex-direction: column; gap: 4px; }
+  .result {
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); font-size: 13px;
+  }
+  .result .cat { color: var(--muted); font-size: 12px; margin-left: 8px; }
+  #log {
+    max-height: var(--log-max-height); overflow: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font: 12px/1.5 ui-monospace, monospace; color: var(--muted);
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>search-bar 组件预览</h1>
+    <p class="note">组件只派发 search-change；下面的结果列表与日志都是本页（宿主）渲染的。</p>
+  </div>
+
+  <div class="toolbar">
+    <button id="hookOn">装上 __SEARCH_BAR_I18N__ 钩子（②→③ 层）</button>
+    <button id="hookOff">卸掉钩子（回到内置默认）</button>
+    <button id="setValue">程序化 setValue("ak")</button>
+    <button id="flushBtn">flush()（跳过防抖立刻派发）</button>
+  </div>
+
+  <section class="case">
+    <h2>① 默认（防抖 200ms）</h2>
+    <search-bar id="main-bar" placeholder="搜索…"></search-bar>
+    <div id="results"></div>
+  </section>
+
+  <section class="case">
+    <h2>② 防抖 600ms（debounce="600"，慢速演示）</h2>
+    <search-bar debounce="600" text-placeholder="输入后等 0.6 秒才派发…"></search-bar>
+  </section>
+
+  <section class="case">
+    <h2>③ 英文（lang="en" → 内置英文默认）</h2>
+    <search-bar lang="en"></search-bar>
+  </section>
+
+  <section class="case">
+    <h2>④ 属性覆盖（text-clear="清空输入"，其余仍走内置/钩子）</h2>
+    <search-bar text-clear="清空输入"></search-bar>
+  </section>
+
+  <section class="case">
+    <h2>事件日志（含 document 级监听，用来证明 composed 穿透 shadow 边界）</h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script src="./search-bar.js"></script>
+
+<script> // dsh-skip-sensitive
+  // 演示数据只在本页：每项带 cat 字段，用来模仿「结果按分类分组」的宿主侧渲染（组件不知道 cat 是什么）
+  var DEMO_ITEMS = [
+    { title: "anim.gif", cat: "崩坏3" },
+    { title: "pic-18262.jpg", cat: "崩坏3" },
+    { title: "img-15805.png", cat: "原神" },
+    { title: "img-20299.png", cat: "原神" },
+    { title: "pic-27658.jpg", cat: "星穹铁道" },
+    { title: "shot-ak-01.png", cat: "鸣潮" },
+    { title: "shot-ak-02.png", cat: "鸣潮" }
+  ];
+  var logEl = document.getElementById("log");
+  var resultsEl = document.getElementById("results");
+
+  function log(line) {
+    logEl.textContent = line + "\n" + logEl.textContent.slice(0, 2000);
+    logEl.scrollTop = 0;
+  }
+
+  /** 宿主渲染：按 cat 分组显示匹配项（演示「分组是宿主的事」，组件不参与） */
+  function renderResults(query) {
+    var q = String(query || "").trim().toLowerCase();
+    resultsEl.textContent = "";
+    if (!q) {
+      var empty = document.createElement("div");
+      empty.className = "result";
+      empty.textContent = "（空查询：宿主可以选择清空结果区，组件不管）";
+      resultsEl.appendChild(empty);
+      return;
+    }
+    var groups = new Map();
+    DEMO_ITEMS.forEach(function (item) {
+      if (item.title.toLowerCase().indexOf(q) < 0 && item.cat.toLowerCase().indexOf(q) < 0) return;
+      if (!groups.has(item.cat)) groups.set(item.cat, []);
+      groups.get(item.cat).push(item);
+    });
+    if (!groups.size) {
+      var none = document.createElement("div");
+      none.className = "result";
+      none.textContent = "无匹配（演示数据里没有）";
+      resultsEl.appendChild(none);
+      return;
+    }
+    groups.forEach(function (items, cat) {
+      var row = document.createElement("div");
+      row.className = "result";
+      row.textContent = cat + " · " + items.length + " 张：" + items.map(function (i) {
+        return i.title;
+      }).join("、");
+      resultsEl.appendChild(row);
+    });
+  }
+
+  var mainBar = document.getElementById("main-bar");
+  mainBar.addEventListener("search-change", function (event) {
+    var query = event.detail.query;
+    log("search-bar 收到：query=" + JSON.stringify(query));
+    renderResults(query);
+  });
+
+  // 同一事件在 document 级也能收到 → 证明 bubbles + composed 生效（穿出 shadow 边界并向上冒泡）
+  document.addEventListener("search-change", function (event) {
+    log("document 级也收到：query=" + JSON.stringify(event.detail.query));
+  });
+
+  document.getElementById("setValue").addEventListener("click", function () {
+    mainBar.setValue("ak");
+    log("setValue('ak') 已设置（不派发，等 flush 或输入）");
+  });
+  document.getElementById("flushBtn").addEventListener("click", function () {
+    mainBar.flush();
+    log("flush() 立刻派发当前值");
+  });
+
+  var previousHook = null;
+  document.getElementById("hookOn").addEventListener("click", function () {
+    previousHook = window.__SEARCH_BAR_I18N__;
+    window.__SEARCH_BAR_I18N__ = function (key) {
+      return { placeholder: "查找图片（宿主钩子）", clear: "清除（钩子）", label: "查找" }[key];
+    };
+    document.querySelectorAll("search-bar").forEach(function (el) { el.refresh(); });
+    log("已装上 __SEARCH_BAR_I18N__ 钩子");
+  });
+  document.getElementById("hookOff").addEventListener("click", function () {
+    if (previousHook) window.__SEARCH_BAR_I18N__ = previousHook;
+    else delete window.__SEARCH_BAR_I18N__;
+    document.querySelectorAll("search-bar").forEach(function (el) { el.refresh(); });
+    log("已卸掉钩子");
+  });
+
+  renderResults("");
+</script>
+</body>
+</html>
