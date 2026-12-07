@@ -7,13 +7,12 @@
  *      否则落本地 uploads/。
  * 分类只从服务端下发的 state.categories 取，不写死任何默认分类名。
  *
- * 依赖方向：upload → state / util / i18n / toast / settings / data / hooks。
- *   （只用到 settings.renderUserImages 与本模块自己的 requestRebuild 出口，无环）
+ * 依赖方向：upload → state / util / i18n / toast / data / hooks。
+ *   （设置面板不再有上传图列表，本模块只用自己的 requestRebuild 出口，无环）
  */
 import { state } from "./state.js";
 import { t } from "./i18n.js";
 import { showNotification } from "./toast.js";
-import { renderUserImages } from "./settings.js";
 import { loadAPIImages } from "./data.js";
 import { requestRebuild } from "./hooks.js";
 
@@ -68,7 +67,7 @@ export async function handleFiles(files) {
           cat: targetCat, dirId: "Uploaded", dirName: "Uploaded",
           size: (file.size / 1024 / 1024).toFixed(1) + " MB",
         });
-        renderUserImages(); requestRebuild();
+        requestRebuild();
       };
       reader.readAsDataURL(file);
       continue;
@@ -82,6 +81,5 @@ export async function handleFiles(files) {
       .sort((a, b) => b.length - a.length)[0];
     if (root) await loadAPIImages(root, true);
   }
-  renderUserImages();
   requestRebuild();
 }

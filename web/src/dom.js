@@ -32,7 +32,7 @@ export const dom = {
   faviconInput: document.getElementById("faviconInput"),
   categoryList: document.getElementById("categoryList"),
   dirList: document.getElementById("dirList"),
-  imageList: document.getElementById("imageList"),
+
 
   loginBtn: document.getElementById("loginBtn"),
   loginModal: document.getElementById("loginModal"),
@@ -41,12 +41,7 @@ export const dom = {
   loginError: document.getElementById("loginError"),
   loginSubmit: document.getElementById("loginSubmit"),
 
-  pwOldEl: document.getElementById("pwOld"),
-  pwNewEl: document.getElementById("pwNew"),
-  pwConfirmEl: document.getElementById("pwConfirm"),
-  pwSubmitBtn: document.getElementById("pwSubmit"),
-  pwErrorEl: document.getElementById("pwError"),
-  pwOkEl: document.getElementById("pwOk"),
+  passwordSettings: document.getElementById("passwordSettings"),
 
   uploadBtn: document.getElementById("uploadBtn"),
   fileInput: document.getElementById("fileInput"),

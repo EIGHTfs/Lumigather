@@ -140,30 +140,12 @@
           <ul class="dir-list" id="dirList"></ul>
         </section>
 
-        <!-- Images（上传区域已搬到主页顶栏📤 + 全局拖拽，这里只留列表）-->
+        <!-- Password：单文件 Web Component（./password-settings.js）。
+             未设密码只显示「新密码 + 确认」，已设密码由 has-password 属性补出「当前密码」；
+             卡片/字段/校验/成功反馈的样式与文案都在组件内部，文案跟随 document.documentElement.lang。
+             组件源码只有那一份，页尾 <script src> 引入即注册。 -->
         <section class="settings-section">
-          <div class="section-header">
-            <h3 data-i18n="images">Images</h3>
-          </div>
-          <ul class="image-list" id="imageList"></ul>
-        </section>
-
-        <!-- Password：首次进入（未设密码）显示「设置密码」，已设密码显示「修改密码」-->
-        <section class="settings-section">
-          <div class="section-header">
-            <h3 data-i18n="password">Password</h3>
-          </div>
-          <!-- 已设密码时才需要旧密码（首次设置无需填写） -->
-          <input type="password" id="pwOld" placeholder="Current password"
-                 data-i18n-placeholder="pwOld" autocomplete="current-password" style="display:none" />
-          <input type="password" id="pwNew" placeholder="New password"
-                 data-i18n-placeholder="pwNew" autocomplete="new-password" />
-          <input type="password" id="pwConfirm" placeholder="Confirm new password"
-                 data-i18n-placeholder="pwConfirm" autocomplete="new-password" />
-          <p class="settings-hint" id="pwHint" data-i18n="pwHint">At least 4 characters</p>
-          <button class="settings-btn" id="pwSubmit" data-i18n="pwSet">Set password</button>
-          <p class="login-error" id="pwError" style="display:none"></p>
-          <p class="settings-hint" id="pwOk" style="display:none" data-i18n="pwSaved">Saved</p>
+          <password-settings id="passwordSettings"></password-settings>
         </section>
 
         <!-- 自动更新：标准 Custom Element，单文件 ./auto-update-settings.js，页尾 <script src> 引入即注册。
@@ -213,6 +195,7 @@
        不走 fetch 拉 HTML 再注入 DOM（那会绕过原生 Custom Elements 解析），也不套 iframe。 -->
   <script src="./auto-update-settings.js"></script>
   <script src="./sort-bar.js"></script>
+  <script src="./password-settings.js"></script>
   <script src="./app.js?v=48"></script>
 </body>
 </html>

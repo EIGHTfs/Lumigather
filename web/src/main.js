@@ -15,8 +15,8 @@ import { renderDirTree } from "./dirtree.js";
 import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl, ZIP_EXT_RE } from "./data.js";
 import { arrangeLayer, makeCard } from "./gallery.js";
 import { loadCollapsed, saveCollapsed, applyImageRowWrap } from "./view.js";
-import { refreshAuth, updateAuthUI, openLoginModal, closeLoginModal, doLogin, doLogout } from "./auth.js";
-import { renderSettings, renderCategories, renderDirectories, saveSettings, submitPassword, openAddCategoryInline, openAddDirectoryBrowser } from "./settings.js";
+import { refreshAuth, updateAuthUI, syncPasswordUI, openLoginModal, closeLoginModal, doLogin, doLogout } from "./auth.js";
+import { renderSettings, renderCategories, renderDirectories, saveSettings, openAddCategoryInline, openAddDirectoryBrowser } from "./settings.js";
 import { handleFiles } from "./upload.js";
 import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
 import { DEFAULT_ORDER } from "./sort/index.js";
@@ -27,9 +27,8 @@ import { DEFAULT_ORDER } from "./sort/index.js";
     gallery, breadcrumb, dirTree, lightbox, lbImgCur, lbImgPrev, lbImgNext, lbCarousel,
     lbInfo, empty, collapseBtn, app, searchInput, langBtn,
     settingsPanel, settingsBtn, settingsLogoutBtn,
-    galleryTitleInput, faviconInput, categoryList, dirList, imageList,
+    galleryTitleInput, faviconInput, categoryList, dirList, passwordSettings,
     loginBtn, loginModal, loginClose, loginPassword, loginError, loginSubmit,
-    pwOldEl, pwNewEl, pwConfirmEl, pwSubmitBtn, pwErrorEl, pwOkEl,
     uploadBtn, fileInput,
   } = dom;
 
@@ -763,9 +762,16 @@ gallery.appendChild(grid);
 
   /* ─── 设置面板（密码/标题/分类/目录/上传图/自动更新时间/保存）：实现见 settings.js ─── */
 
-  if (pwSubmitBtn) pwSubmitBtn.addEventListener("click", submitPassword);
-  // 确认框回车直接提交
-  if (pwConfirmEl) pwConfirmEl.addEventListener("keydown", e => { if (e.key === "Enter") submitPassword(); });
+  // 密码组件（password-settings）自己做完校验与提交，这里只接它的结果：
+  // 首次设置成功后服务端即要求登录，本机已是设置态 → 标记为已登录并刷新鉴权相关 UI。
+  if (passwordSettings) {
+    passwordSettings.addEventListener("password-change", () => {
+      state.passwordSet = true;
+      state.authed = true;
+      updateAuthUI();
+      syncPasswordUI();
+    });
+  }
 
   loginClose.addEventListener("click", closeLoginModal);
   loginSubmit.addEventListener("click", doLogin);

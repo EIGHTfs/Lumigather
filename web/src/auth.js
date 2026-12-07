@@ -28,10 +28,13 @@ export async function refreshAuth() {
   updateAuthUI();
 }
 
-/** 已设密码 → 显示旧密码框、按钮文案改「修改密码」；未设 → 首次设置 */
+/** 已设密码 → 让密码组件补出「当前密码」格（改密需验旧）；未设 → 首次设置只填新密码。
+ *  文案与按钮语义由组件自己按 i18n 决定，这里只同步这一个状态位。 */
 export function syncPasswordUI() {
-  if (dom.pwOldEl) dom.pwOldEl.style.display = state.passwordSet ? "block" : "none";
-  if (dom.pwSubmitBtn) dom.pwSubmitBtn.textContent = t(state.passwordSet ? "pwChange" : "pwSet");
+  const component = dom.passwordSettings;
+  if (!component) return;
+  if (state.passwordSet) component.setAttribute("has-password", "");
+  else component.removeAttribute("has-password");
 }
 
 export function updateAuthUI() {

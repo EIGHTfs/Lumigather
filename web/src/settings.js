@@ -3,16 +3,16 @@
  * 保存是**防抖自动保存**（400ms）：所有编辑都直接改 state 再 saveSettings()，
  * 不设"保存"按钮；reload=true 表示这次改动会影响图片归属（目录增删/改分类），需要重新拉图。
  *
- * 依赖方向：settings → state / dom / util / i18n / toast / auth / nav / dirtree / data / hooks。
- *   auth 需要在登录成功后重绘本面板，但本模块要用 auth 的 updateAuthUI ——
- *   互相 import 会成环，因此本模块自己注册到 hooks.setRenderSettingsImpl，auth 只调出口。
+ * 密码区与自动更新区都是独立的 Custom Element（password-settings / auto-update-settings），
+ * 自己渲染标题与文案，本模块不再参与它们的表单逻辑。
+ *
+ * 依赖方向：settings → state / dom / util / i18n / toast / nav / dirtree / data / hooks。
  */
 import { state } from "./state.js";
 import { dom } from "./dom.js";
 import { escapeHTML, icon } from "./util.js";
 import { t } from "./i18n.js";
 import { showNotification } from "./toast.js";
-import { updateAuthUI, syncPasswordUI } from "./auth.js";
 import { renderNavBtns } from "./nav.js";
 import { renderDirTree } from "./dirtree.js";
 import { loadAPIImages } from "./data.js";
@@ -27,9 +27,9 @@ export function renderSettings() {
   dom.faviconInput.value = state.favicon;
   renderCategories();
   renderDirectories();
-  renderUserImages();
   // 自动更新区是 <auto-update-settings> 自定义元素：标题、状态与「更新时间」都由组件自己渲染，
   // 这里既不需要挂载代码，也不需要额外拉一次 status（组件已拉，避免重复请求）。
+  // 密码区同上，是 <password-settings>；上传图列表已从设置面板移除。
 }
 
 export function renderCategories() {
@@ -112,22 +112,6 @@ export function renderDirectories() {
   });
 }
 
-export function renderUserImages() {
-  dom.imageList.innerHTML = state.userImages.map((img, i) => `
-    <li class="image-item">
-      <img src="${escapeHTML(img.src)}" alt=""/>
-      <span>${escapeHTML(img.title)}</span>
-      <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
-    </li>
-  `).join("");
-  dom.imageList.querySelectorAll(".img-del").forEach(btn => {
-    btn.addEventListener("click", () => {
-      state.userImages.splice(+btn.dataset.idx, 1);
-      renderUserImages(); requestRebuild();
-    });
-  });
-}
-
 /** 防抖保存（400ms）；reload=true ⇒ 改动影响图片归属，保存后重新拉图 */
 export function saveSettings(reload = false) {
   clearTimeout(saveTimer);
@@ -141,40 +125,6 @@ export function saveSettings(reload = false) {
       showNotification(t("saveFailed") + e.message, "error");
     }
   }, 400);
-}
-
-/** 设置/修改密码：首次进入无需旧密码，已设密码则须验旧密码 */
-export async function submitPassword() {
-  if (!dom.pwNewEl || !dom.pwSubmitBtn) return;
-  const next = dom.pwNewEl.value || "";
-  if (dom.pwErrorEl) dom.pwErrorEl.style.display = "none";
-  if (dom.pwOkEl) dom.pwOkEl.style.display = "none";
-
-  const fail = (msg) => { if (dom.pwErrorEl) { dom.pwErrorEl.textContent = msg; dom.pwErrorEl.style.display = "block"; } };
-  if (next.length < 4) return fail(t("pwTooShort"));
-  if (next !== (dom.pwConfirmEl ? dom.pwConfirmEl.value : "")) return fail(t("pwMismatch"));
-  if (state.passwordSet && !(dom.pwOldEl && dom.pwOldEl.value)) return fail(t("pwNeedOld"));
-
-  dom.pwSubmitBtn.disabled = true;
-  try {
-    await window.API.apiPost("/change-password", {
-      password: next,
-      oldPassword: dom.pwOldEl ? dom.pwOldEl.value : "",
-    });
-    // 首次设置后服务端即要求登录，本机已是设置态 → 标记为已登录
-    state.passwordSet = true;
-    state.authed = true;
-    updateAuthUI();
-    syncPasswordUI();
-    if (dom.pwOldEl) dom.pwOldEl.value = "";
-    dom.pwNewEl.value = "";
-    if (dom.pwConfirmEl) dom.pwConfirmEl.value = "";
-    if (dom.pwOkEl) dom.pwOkEl.style.display = "block";
-  } catch (e) {
-    fail(e && e.message ? e.message : t("pwFailed"));
-  } finally {
-    dom.pwSubmitBtn.disabled = false;
-  }
 }
 
 /** 分类「+」：在列表下方插入内联编辑框（Enter 确认 / Esc 取消） */

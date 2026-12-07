@@ -102,19 +102,13 @@
     faviconInput: document.getElementById("faviconInput"),
     categoryList: document.getElementById("categoryList"),
     dirList: document.getElementById("dirList"),
-    imageList: document.getElementById("imageList"),
     loginBtn: document.getElementById("loginBtn"),
     loginModal: document.getElementById("loginModal"),
     loginClose: document.getElementById("loginClose"),
     loginPassword: document.getElementById("loginPassword"),
     loginError: document.getElementById("loginError"),
     loginSubmit: document.getElementById("loginSubmit"),
-    pwOldEl: document.getElementById("pwOld"),
-    pwNewEl: document.getElementById("pwNew"),
-    pwConfirmEl: document.getElementById("pwConfirm"),
-    pwSubmitBtn: document.getElementById("pwSubmit"),
-    pwErrorEl: document.getElementById("pwError"),
-    pwOkEl: document.getElementById("pwOk"),
+    passwordSettings: document.getElementById("passwordSettings"),
     uploadBtn: document.getElementById("uploadBtn"),
     fileInput: document.getElementById("fileInput")
   };
@@ -1123,8 +1117,10 @@
     updateAuthUI();
   }
   function syncPasswordUI() {
-    if (dom.pwOldEl) dom.pwOldEl.style.display = state.passwordSet ? "block" : "none";
-    if (dom.pwSubmitBtn) dom.pwSubmitBtn.textContent = t(state.passwordSet ? "pwChange" : "pwSet");
+    const component = dom.passwordSettings;
+    if (!component) return;
+    if (state.passwordSet) component.setAttribute("has-password", "");
+    else component.removeAttribute("has-password");
   }
   function updateAuthUI() {
     if (!dom.loginBtn || !dom.settingsBtn) return;
@@ -1196,7 +1192,6 @@
     dom.faviconInput.value = state.favicon;
     renderCategories();
     renderDirectories();
-    renderUserImages();
   }
   function renderCategories() {
     dom.categoryList.innerHTML = state.categories.map((c, i) => `
@@ -1288,22 +1283,6 @@
       });
     });
   }
-  function renderUserImages() {
-    dom.imageList.innerHTML = state.userImages.map((img, i) => `
-    <li class="image-item">
-      <img src="${escapeHTML(img.src)}" alt=""/>
-      <span>${escapeHTML(img.title)}</span>
-      <button class="img-del" data-idx="${i}" title="${escapeHTML(t("delete"))}">${icon("close", { size: "sm" })}</button>
-    </li>
-  `).join("");
-    dom.imageList.querySelectorAll(".img-del").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.userImages.splice(+btn.dataset.idx, 1);
-        renderUserImages();
-        requestRebuild();
-      });
-    });
-  }
   function saveSettings(reload = false) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
@@ -1316,40 +1295,6 @@
         showNotification(t("saveFailed") + e.message, "error");
       }
     }, 400);
-  }
-  async function submitPassword() {
-    if (!dom.pwNewEl || !dom.pwSubmitBtn) return;
-    const next = dom.pwNewEl.value || "";
-    if (dom.pwErrorEl) dom.pwErrorEl.style.display = "none";
-    if (dom.pwOkEl) dom.pwOkEl.style.display = "none";
-    const fail = (msg) => {
-      if (dom.pwErrorEl) {
-        dom.pwErrorEl.textContent = msg;
-        dom.pwErrorEl.style.display = "block";
-      }
-    };
-    if (next.length < 4) return fail(t("pwTooShort"));
-    if (next !== (dom.pwConfirmEl ? dom.pwConfirmEl.value : "")) return fail(t("pwMismatch"));
-    if (state.passwordSet && !(dom.pwOldEl && dom.pwOldEl.value)) return fail(t("pwNeedOld"));
-    dom.pwSubmitBtn.disabled = true;
-    try {
-      await window.API.apiPost("/change-password", {
-        password: next,
-        oldPassword: dom.pwOldEl ? dom.pwOldEl.value : ""
-      });
-      state.passwordSet = true;
-      state.authed = true;
-      updateAuthUI();
-      syncPasswordUI();
-      if (dom.pwOldEl) dom.pwOldEl.value = "";
-      dom.pwNewEl.value = "";
-      if (dom.pwConfirmEl) dom.pwConfirmEl.value = "";
-      if (dom.pwOkEl) dom.pwOkEl.style.display = "block";
-    } catch (e) {
-      fail(e && e.message ? e.message : t("pwFailed"));
-    } finally {
-      dom.pwSubmitBtn.disabled = false;
-    }
   }
   function openAddCategoryInline() {
     const li = document.createElement("li");
@@ -1497,7 +1442,6 @@
             dirName: "Uploaded",
             size: (file.size / 1024 / 1024).toFixed(1) + " MB"
           });
-          renderUserImages();
           requestRebuild();
         };
         reader.readAsDataURL(file);
@@ -1508,7 +1452,6 @@
       const root = state.directories.map((d) => d.path).filter((p) => targetDir === p || targetDir.startsWith(p + "/")).sort((a, b) => b.length - a.length)[0];
       if (root) await loadAPIImages(root, true);
     }
-    renderUserImages();
     requestRebuild();
   }
 
@@ -1536,19 +1479,13 @@
       faviconInput,
       categoryList,
       dirList,
-      imageList,
+      passwordSettings,
       loginBtn,
       loginModal,
       loginClose,
       loginPassword,
       loginError,
       loginSubmit,
-      pwOldEl,
-      pwNewEl,
-      pwConfirmEl,
-      pwSubmitBtn,
-      pwErrorEl,
-      pwOkEl,
       uploadBtn,
       fileInput
     } = dom;
@@ -2189,10 +2126,14 @@
       if (!state.authed) openLoginModal();
     });
     if (settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", () => doLogout());
-    if (pwSubmitBtn) pwSubmitBtn.addEventListener("click", submitPassword);
-    if (pwConfirmEl) pwConfirmEl.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") submitPassword();
-    });
+    if (passwordSettings) {
+      passwordSettings.addEventListener("password-change", () => {
+        state.passwordSet = true;
+        state.authed = true;
+        updateAuthUI();
+        syncPasswordUI();
+      });
+    }
     loginClose.addEventListener("click", closeLoginModal);
     loginSubmit.addEventListener("click", doLogin);
     loginModal.addEventListener("click", (e) => {
