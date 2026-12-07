@@ -35,7 +35,21 @@ val DEFAULT_SORT_ORDER: Map<SortField, SortOrder> = mapOf(
  * android 用 `java.text.Collator.getInstance(Locale.CHINA)`，其它平台退化码点序
  * （见 androidMain 的实现与注释 —— 那确实是与网页端不同的降级，不是等价物）。
  */
-expect fun compareNames(first: String, second: String): Int
+/**
+ * 造一个名称比较器。
+ *
+ * **必须按"一次排序一个"来用，不要在每次比较里新建**：
+ * 平台实现（android）用的是 `java.text.Collator`，`getInstance` 是重量级操作
+ * （查 locale 数据 + 构造 collator）。133 个文件夹的一次排序约 940 次比较，
+ * 逐次新建实测约 94ms —— 每帧重算排序时足以把主线程钉住（真机表现为滑动卡死）。
+ *
+ * 也不能做成全局单例：Collator 有状态、非线程安全。折中就是"一次排序建一次"，
+ * 同一线程顺序调用，安全且够快。
+ */
+expect fun createNameComparator(): Comparator<String>
+
+/** 单次比较的便捷写法（非热路径用；排序内部请走 [createNameComparator] 复用）。 */
+fun compareNames(first: String, second: String): Int = createNameComparator().compare(first, second)
 
 /**
  * 点一个排序按钮后的新 spec。
@@ -69,8 +83,9 @@ private fun comparePrimary(
     first: GridEntry.Folder,
     second: GridEntry.Folder,
     field: SortField,
+    nameOrder: Comparator<String>,
 ): Int = when (field) {
-    SortField.Name -> compareNames(first.name, second.name)
+    SortField.Name -> nameOrder.compare(first.name, second.name)
     // 用 compareTo 而不是相减：Long/Int 相减在极端值上会溢出，溢出后比较结果就反了
     SortField.Count -> first.count.compareTo(second.count)
     SortField.Time -> first.mtime.compareTo(second.mtime)
@@ -78,8 +93,20 @@ private fun comparePrimary(
 
 /**
  * 排序文件夹条目。**返回新列表，不改入参**（与网页端 `[...items].sort()` 一致）。
+ *
+ * @param nameComparator 名称比较器工厂。**一次排序只调用一次** —— 它内部只建一个比较器，
+ *   排序过程中反复使用。做成参数是为了让测试能注入"计数版工厂"，
+ *   从而断言「133 个元素的排序只建了 1 个比较器」这个性能判据。
  */
-fun sortFolders(items: List<GridEntry.Folder>, spec: SortSpec): List<GridEntry.Folder> {
+fun sortFolders(
+    items: List<GridEntry.Folder>,
+    spec: SortSpec,
+    nameComparator: () -> Comparator<String> = { createNameComparator() },
+): List<GridEntry.Folder> {
+    if (items.size <= 1) return items.toList()
+
+    // 整个排序共用这一份：Collator.getInstance 是重量级操作，逐次比较新建会把主线程钉住
+    val nameOrder = nameComparator()
     val direction = if (spec.order == SortOrder.Desc) -1 else 1
 
     return items.sortedWith { first, second ->
@@ -89,15 +116,15 @@ fun sortFolders(items: List<GridEntry.Folder>, spec: SortSpec): List<GridEntry.F
         if (firstMissing || secondMissing) {
             when {
                 // 都缺失 → 按名称升序（彼此之间也要有确定顺序）
-                firstMissing && secondMissing -> compareNames(first.name, second.name)
+                firstMissing && secondMissing -> nameOrder.compare(first.name, second.name)
                 // 缺失的恒排末尾：升序返回 1、降序同样返回 1（**不受 direction 影响**）
                 firstMissing -> 1
                 else -> -1
             }
         } else {
-            val delta = direction * comparePrimary(first, second, spec.field)
+            val delta = direction * comparePrimary(first, second, spec.field, nameOrder)
             // 平局按名称升序；方向只作用于主键
-            if (delta != 0) delta else compareNames(first.name, second.name)
+            if (delta != 0) delta else nameOrder.compare(first.name, second.name)
         }
     }
 }

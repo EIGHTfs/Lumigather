@@ -7,6 +7,7 @@ package ui.screens.main
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import com.eightfs.lumigather.data.ArchiveEntry
 import com.eightfs.lumigather.data.ImageItem
 import com.tencent.kuikly.compose.foundation.background
@@ -104,7 +105,16 @@ fun HomeScreen(
 
         // 排序栏：只在分类视图、且本层真的有文件夹时才显示
         // （对齐网页端：没有子目录就没有排序的意义，常驻反而占地方）
-        val folderEntries = state.gridEntries.filterIsInstance<GridEntry.Folder>()
+        val folderEntries = remember(
+            state.filter,
+            state.dirEntries,
+            state.sortSpec,
+            state.archiveImages,
+            state.favoriteImages,
+            state.guestImages,
+        ) {
+            state.gridEntries.filterIsInstance<GridEntry.Folder>()
+        }
         if (state.isCategoryFilter && folderEntries.isNotEmpty()) {
             SortBar(
                 field = state.sortSpec.field,
@@ -263,6 +273,22 @@ private fun HomeContent(
     val categoryError = state.categoryError
     val pageError = state.pageError
 
+    // 网格条目是派生值（排序 + 拼接），一次求值要重排整层目录：
+    // 133 个文件夹时单次排序是毫秒级成本，而 Composable 每次重组都会读它 ——
+    // 不缓存就等于每帧排一次序（本层曾因此滑动卡死）。
+    // key 覆盖**全部依赖**：换层 / 换排序 / 切视图 / 压缩包与收藏或游客图变化；
+    // 漏一个就会读到旧列表（宁可多算也别缓存错）。
+    val gridEntries = remember(
+        state.filter,
+        state.dirEntries,
+        state.sortSpec,
+        state.archiveImages,
+        state.favoriteImages,
+        state.guestImages,
+    ) {
+        state.gridEntries
+    }
+
     // 收藏/游客视图没有"分类"概念，分类加载态与分类错误只对 All 视图有意义
     val showCategoryStates = state.isCategoryFilter
 
@@ -295,6 +321,7 @@ private fun HomeContent(
 
         else -> ImageGrid(
             state = state,
+            gridEntries = gridEntries,
             onToggleFavorite = onToggleFavorite,
             onOpenImage = onOpenImage,
             onTogglePictureExpand = onTogglePictureExpand,
@@ -308,6 +335,9 @@ private fun HomeContent(
 @Composable
 private fun ImageGrid(
     state: HomeUiState,
+    // 由 HomeContent 缓存后传进来：网格条目是派生值（排序 + 拼接），
+    // 每个 Composable 各自读一次 `state.gridEntries` 就等于每帧排好几次序
+    gridEntries: List<GridEntry>,
     onOpenImage: (ImageItem) -> Unit,
     onTogglePictureExpand: (String) -> Unit,
     onLoadMore: () -> Unit,
@@ -338,9 +368,9 @@ private fun ImageGrid(
         // 不需要知道内容来自 /api/dir、收藏列表还是包内 —— 这正是 GridEntry 抽象的价值
         // span 按条目算：放大的那张跨满整行（3 列），配合 aspectRatio(1f) 宽 3 列即高 3 行
         items(
-            count = state.gridEntries.size,
+            count = gridEntries.size,
             span = { index ->
-                val entry = state.gridEntries[index]
+                val entry = gridEntries[index]
                 if (entry is GridEntry.Picture && state.isExpanded(entry.item.url.key)) {
                     // 放大态 = 占满整行（与改动前 GridItemSpan(maxLineSpan) 语义一致）
                     StaggeredGridItemSpan.FullLine
@@ -349,7 +379,7 @@ private fun ImageGrid(
                 }
             },
         ) { index ->
-            when (val entry = state.gridEntries[index]) {
+            when (val entry = gridEntries[index]) {
                 is GridEntry.Picture -> {
                     val entryKey = entry.item.url.key
                     ImageCellBlock(
