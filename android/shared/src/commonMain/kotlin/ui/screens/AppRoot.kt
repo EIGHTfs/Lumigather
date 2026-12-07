@@ -338,6 +338,8 @@ private fun MainContentLayer(
             onToggleFavorite = { item -> actionScope.launch { stateHolder.toggleFavorite(item) } },
             // 排序栏：纯客户端排序，只更新状态
             onSortChange = stateHolder::setSortSpec,
+            // 长按文件夹 → 右侧栏切到文件夹信息面板
+            onFolderLongClick = stateHolder::openFolder,
         )
     }
 }

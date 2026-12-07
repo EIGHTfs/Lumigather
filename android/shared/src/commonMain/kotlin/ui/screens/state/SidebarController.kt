@@ -26,11 +26,30 @@ class SidebarController(
         channel.mutate { it.copy(rightSidebarOpen = true, leftSidebarOpen = false) }
     }
 
+    /**
+     * 长按文件夹：打开右侧栏显示**文件夹自己的信息**（不是图片面板）。
+     *
+     * 与 [openDetail] 互斥：必须清掉 `selectedImage`，否则侧栏会优先走图片分支，
+     * 用户看到的还是上一张图片。
+     */
+    fun openFolder(folder: GridEntry.Folder) {
+        channel.mutate {
+            it.copy(
+                rightSidebarOpen = true,
+                selectedFolder = folder,
+                selectedImage = null,
+                leftSidebarOpen = false,
+            )
+        }
+    }
+
     fun openDetail(image: ImageItem) {
         channel.mutate {
             it.copy(
                 rightSidebarOpen = true,
                 selectedImage = image,
+                // 与文件夹面板互斥：打开图片时清掉文件夹选择，否则侧栏会按旧文件夹渲染
+                selectedFolder = null,
                 leftSidebarOpen = false,
             )
         }
@@ -49,7 +68,8 @@ class SidebarController(
 
     // 只清选中图片、不动开合状态：换服务器时旧图必须失效，但侧栏的开合不该被这次清理顺手改掉
     fun clearSelectedImage() {
-        channel.mutate { it.copy(selectedImage = null) }
+        // 文件夹选择与图片一样按服务器失效（同一台服务器切走了，旧文件夹也不再有意义）
+        channel.mutate { it.copy(selectedImage = null, selectedFolder = null) }
     }
 
     /**
@@ -60,7 +80,12 @@ class SidebarController(
      */
     fun closeAndClearSelection() {
         channel.mutate {
-            it.copy(leftSidebarOpen = false, rightSidebarOpen = false, selectedImage = null)
+            it.copy(
+                leftSidebarOpen = false,
+                rightSidebarOpen = false,
+                selectedImage = null,
+                selectedFolder = null,
+            )
         }
     }
 

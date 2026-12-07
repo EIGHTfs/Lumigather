@@ -138,6 +138,9 @@ sealed interface GridEntry {
         // 修改时间（毫秒）。后端 subdirs 一直有这个字段，只是之前没往 UI 传 ——
         // 排序要按时间就必须带上它；带默认值让现有构造点（测试里那些）不用改。
         val mtime: Long = 0L,
+        // 是否有子目录（后端 subdirs.hasSub）。注意它只表示**有无**，不含数量 ——
+        // 后端没给子目录数量，面板文案也不能编一个。
+        val hasSub: Boolean = false,
     ) : GridEntry
 }
 
@@ -183,6 +186,9 @@ data class HomeUiState(
     val leftSidebarOpen: Boolean = false,
     val rightSidebarOpen: Boolean = false,
     val selectedImage: ImageItem? = null,
+    // 右侧栏显示的是文件夹时的条目。与 [selectedImage] 互斥（同一时刻只有一个是非空），
+    // 侧栏据此判断该渲染图片面板还是文件夹面板。
+    val selectedFolder: GridEntry.Folder? = null,
     val searchQuery: String = "",
     // ---- 服务器地址设置 ----
     // 是否停在设置界面。未配置地址时它为 true，这是冷启动的第一屏。
@@ -887,6 +893,11 @@ class HomeStateHolder(
 
     fun closeChangePasswordSheet() {
         authController.closeChangePasswordSheet()
+    }
+
+    /** 长按文件夹：打开右侧栏并切到文件夹面板（同时清掉图片选择，保证两者互斥）。 */
+    fun openFolder(folder: GridEntry.Folder) {
+        sidebar.openFolder(folder)
     }
 
     /** 点排序按钮：字段/方向都由 UI 算好传上来（SortBar 是纯消费者），这里只落状态。 */

@@ -433,7 +433,13 @@ internal fun mapDirToEntries(page: DirPage): List<GridEntry> {
     page.subdirs.forEach { subdir ->
         when {
             subdir.hasSub -> entries.add(
-                GridEntry.Folder(name = subdir.name, path = subdir.relPath, count = subdir.count, mtime = subdir.mtime),
+                GridEntry.Folder(
+                    name = subdir.name,
+                    path = subdir.relPath,
+                    count = subdir.count,
+                    mtime = subdir.mtime,
+                    hasSub = subdir.hasSub,
+                ),
             )
 
             subdir.leafImages.isNotEmpty() -> subdir.leafImages.forEach { image ->

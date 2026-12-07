@@ -27,6 +27,7 @@ import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.width
 import ui.components.AutoScrollText
+import ui.components.clickGestureModifier
 import com.eightfs.lumigather.data.folderTimeText
 import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.lazy.LazyRow
@@ -53,6 +54,8 @@ fun FolderCard(
     count: Int,
     mtime: Long,
     onClick: () -> Unit,
+    // 长按打开右侧栏看这个文件夹的信息。不传就退化成纯点击（与改造前一致）
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
@@ -62,7 +65,11 @@ fun FolderCard(
     AppCard(
         // 宽度必须显式撑满：调用方通常不传 modifier，不写 fillMaxWidth 会塌成内容宽（比图片窄一截）。
         // 不设高度约束 —— AppCard 内部的 Column 没有 fillMaxSize，高度自然由内容决定。
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = modifier
+            .fillMaxWidth()
+            // 用项目封装：有 onLongClick 时它才升级到 combinedClickable，
+            // 免得每个调用点都去碰带 @ExperimentalFoundationApi 的原始 API
+            .then(clickGestureModifier(onClick = onClick, onLongClick = onLongClick)),
         padding = metrics.spacingSm,
     ) {
         // 第一行：图标与名称同行（图标原来独占一行，白占一格高度）

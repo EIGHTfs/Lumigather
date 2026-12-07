@@ -69,6 +69,8 @@ fun HomeScreen(
     onToggleFavorite: (ImageItem) -> Unit,
     // 排序栏（纯消费者：只有回调，状态在 HomeUiState.sortSpec）
     onSortChange: (SortSpec) -> Unit,
+    // 长按文件夹 → 右侧栏显示文件夹信息
+    onFolderLongClick: (GridEntry.Folder) -> Unit,
     modifier: Modifier = Modifier,
     // 侧栏拖动由 AppRoot 构造后传进来，挂到网格区（避免抢顶部 chip 条的横向滚动）
     gridGestureModifier: Modifier = Modifier,
@@ -125,6 +127,7 @@ fun HomeScreen(
                 onJumpToCrumb = onJumpToCrumb,
                 onToggleFavorite = onToggleFavorite,
                 onSortChange = onSortChange,
+                onFolderLongClick = onFolderLongClick,
             )
         }
 
@@ -255,6 +258,7 @@ private fun HomeContent(
     onJumpToCrumb: (Int) -> Unit,
     onToggleFavorite: (ImageItem) -> Unit,
     onSortChange: (SortSpec) -> Unit,
+    onFolderLongClick: (GridEntry.Folder) -> Unit,
 ) {
     val categoryError = state.categoryError
     val pageError = state.pageError
@@ -296,6 +300,7 @@ private fun HomeContent(
             onTogglePictureExpand = onTogglePictureExpand,
             onLoadMore = onLoadMore,
             onEnterFolder = onEnterFolder,
+            onFolderLongClick = onFolderLongClick,
         )
     }
 }
@@ -308,6 +313,7 @@ private fun ImageGrid(
     onLoadMore: () -> Unit,
     onEnterFolder: (String) -> Unit,
     onToggleFavorite: (ImageItem) -> Unit,
+    onFolderLongClick: (GridEntry.Folder) -> Unit,
 ) {
     val metrics = AppTheme.metrics
 
@@ -373,6 +379,7 @@ private fun ImageGrid(
                     name = entry.name,
                     count = entry.count,
                     mtime = entry.mtime,
+                onLongClick = { onFolderLongClick(entry) },
                 onClick = { onEnterFolder(entry.name) },
                 )
             }
