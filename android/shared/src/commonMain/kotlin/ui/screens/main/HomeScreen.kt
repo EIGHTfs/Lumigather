@@ -106,8 +106,9 @@ fun HomeScreen(
             }
         }
 
-        // 排序栏：只在分类视图、且本层真的有文件夹时才显示
-        // （对齐网页端：没有子目录就没有排序的意义，常驻反而占地方）
+        // 排序栏：分类视图下，只要本层有"可排序单位"就显示。
+        // 可排序单位有两种：真文件夹（卡片）与叶子目录分组（组头 + 组内图）。
+        // 只判文件夹会让"纯分组层"整条排序栏消失 —— 那种层恰恰最需要排序。
         val folderEntries = remember(
             state.filter,
             state.dirEntries,
@@ -118,7 +119,17 @@ fun HomeScreen(
         ) {
             state.gridEntries.filterIsInstance<GridEntry.Folder>()
         }
-        if (state.isCategoryFilter && folderEntries.isNotEmpty()) {
+        val hasGroupedPictures = remember(
+            state.filter,
+            state.dirEntries,
+            state.sortSpec,
+            state.archiveImages,
+            state.favoriteImages,
+            state.guestImages,
+        ) {
+            state.gridEntries.any { it is GridEntry.Picture && it.ownerDir != null }
+        }
+        if (state.isCategoryFilter && (folderEntries.isNotEmpty() || hasGroupedPictures)) {
             SortBar(
                 field = state.sortSpec.field,
                 order = state.sortSpec.order,
@@ -361,8 +372,13 @@ private fun ImageGrid(
         // 渲染块：文件夹块 / 叶子目录分组块（头 + 组内图）/ 直放图块。
         // 分组是"按块渲染"而不是把不同父目录的图平铺混排 —— 后者正是"排序无法按文件夹归组"的根源。
         // 排序键必须一起进 remember 的 key：分组顺序依赖 spec，漏掉它会导致换排序后分组不动。
-        val blocks = remember(gridEntries, state.sortSpec) {
-            buildGridBlocks(gridEntries, state.sortSpec)
+        // 虚拟视图（收藏 / 游客）传 null —— 它们没有排序控件，顺序应由数据源决定，
+        // 再按默认键重排会打乱"收藏按实属分类聚合"的既有顺序。
+        val blocks = remember(gridEntries, state.sortSpec, state.filter) {
+            buildGridBlocks(
+                gridEntries,
+                if (state.filter is ContentFilter.Category) state.sortSpec else null,
+            )
         }
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(columns),

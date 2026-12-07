@@ -68,6 +68,8 @@ data class FavoriteMutation(
 fun FavoriteEntry.toImageItem(ref: ImageRef): ImageItem = ImageItem(
     name = name.ifBlank { title },
     path = if (dir.isBlank()) name else "$dir/$name",
+    // 保留所属分类：收藏视图靠它按实属分类聚合成分组
+    category = cat,
     relativeUrl = src,
     sizeText = size,
     modifiedIso = "",

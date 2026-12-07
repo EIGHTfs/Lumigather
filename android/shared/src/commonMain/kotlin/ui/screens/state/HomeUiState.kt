@@ -342,7 +342,11 @@ data class HomeUiState(
                     spec = sortSpec,
                 )
 
-            ContentFilter.Favorites -> favoriteImages.map { image -> GridEntry.Picture(image) }
+            // 收藏是虚拟视图：按图片的实属分类聚合成分组（cat 即分类名）。
+            // ownerMtime 留 0 —— 收藏视图不提供排序控件，顺序取决于收藏列表本身的先后。
+            ContentFilter.Favorites -> favoriteImages.map { image ->
+                GridEntry.Picture(image, ownerDir = image.category.ifEmpty { null })
+            }
             ContentFilter.Guest -> guestImages.map { image -> GridEntry.Picture(image) }
         }
 

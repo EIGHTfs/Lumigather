@@ -33,7 +33,9 @@ sealed interface GridBlock {
  */
 fun buildGridBlocks(
     entries: List<GridEntry>,
-    spec: SortSpec = SortSpec(SortField.Name, SortOrder.Asc),
+    // 传 null 表示"不排序，保持切块顺序"：虚拟视图（如收藏）的顺序由数据源决定，
+    // 界面上也不提供排序控件，此时再按某个默认键重排反而会打乱它。
+    spec: SortSpec? = SortSpec(SortField.Name, SortOrder.Asc),
 ): List<GridBlock> {
     if (entries.isEmpty()) return emptyList()
 
@@ -76,9 +78,9 @@ fun buildGridBlocks(
     }
     flushGroup()
 
-    // 两段各自排序；段 1 恒在段 2 之前
-    val sortedFolders = folderBlocks.sortedWith(compareFolders(spec))
-    val sortedGroups = groupBlocks.sortedWith(compareGroups(spec))
+    // 两段各自排序；段 1 恒在段 2 之前。spec 为 null 时保持切块顺序。
+    val sortedFolders = if (spec == null) folderBlocks else folderBlocks.sortedWith(compareFolders(spec))
+    val sortedGroups = if (spec == null) groupBlocks else groupBlocks.sortedWith(compareGroups(spec))
 
     val result = ArrayList<GridBlock>(sortedFolders.size + sortedGroups.size + 1)
     result.addAll(sortedFolders)

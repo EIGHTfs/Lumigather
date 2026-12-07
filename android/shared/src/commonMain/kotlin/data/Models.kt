@@ -75,6 +75,8 @@ data class SiteConfig(
 data class ImageItem(
     val name: String = "",
     val path: String = "",
+    // 所属分类名。收藏视图按它把图片聚合成分组；其它来源留空即不参与分组。
+    val category: String = "",
     val relativeUrl: String = "",
     val sizeText: String = "",
     val modifiedIso: String = "",

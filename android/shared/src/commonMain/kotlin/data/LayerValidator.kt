@@ -39,6 +39,7 @@ object LayerValidators {
         register(FolderCountValidator.name, FolderCountValidator)
         register(FolderPathValidator.name, FolderPathValidator)
         register(PictureOwnerValidator.name, PictureOwnerValidator)
+        register(LayerConsistencyValidator.name, LayerConsistencyValidator)
     }
 
     fun register(name: String, validator: LayerValidator) {
@@ -153,6 +154,46 @@ object PictureOwnerValidator : LayerValidator {
                 name,
                 ValidationSeverity.Warn,
                 "$unmatched 张图的归属目录在本层没有卡片（摊平目录的正常形态，排序时无法归组）",
+            ),
+        )
+    }
+}
+
+/**
+ * 层错配：条目不属于当前层。
+ *
+ * 触发场景：缓存或状态错配导致显示了别层的条目（界面上表现为"这一层显示的是上一层/别的目录的内容"）。
+ * 肉眼一看就不对，但除了手动刷新没别的办法恢复 —— 报成 Error 让自动重载兜住它。
+ *
+ * 判据用"路径前缀"：文件夹的 relPath 必须以当前层路径开头；
+ * 图片用绝对 path 里是否包含 "/当前层/"。两者都为空时不判（无信息，不能当错）。
+ */
+object LayerConsistencyValidator : LayerValidator {
+    const val name = "layer-consistency"
+
+    override fun validate(snapshot: LayerSnapshot): List<ValidationIssue> {
+        val relativePath = snapshot.relativePath
+        // 根层没有前缀可校验
+        if (relativePath.isEmpty()) return emptyList()
+        val folderPrefix = "$relativePath/"
+        val pictureMarker = "/$relativePath/"
+
+        val mismatched = snapshot.entries.count { entry ->
+            when (entry) {
+                is GridEntry.Folder ->
+                    entry.path.isNotEmpty() && !entry.path.startsWith(folderPrefix)
+                is GridEntry.Picture -> {
+                    val path = entry.item.path
+                    path.isNotEmpty() && !path.contains(pictureMarker)
+                }
+            }
+        }
+        if (mismatched == 0) return emptyList()
+        return listOf(
+            ValidationIssue(
+                name,
+                ValidationSeverity.Error,
+                "$mismatched 个条目不属于当前层 $relativePath",
             ),
         )
     }

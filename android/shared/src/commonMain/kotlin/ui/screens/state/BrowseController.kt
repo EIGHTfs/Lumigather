@@ -20,6 +20,7 @@ import com.eightfs.lumigather.data.DEFAULT_COUNT_CONCURRENCY
 import com.eightfs.lumigather.data.DEFAULT_PAGE_SIZE
 import com.eightfs.lumigather.data.LayerCache
 import com.eightfs.lumigather.data.ValidationIssue
+import com.eightfs.lumigather.data.ValidationSeverity
 import com.eightfs.lumigather.data.LayerValidators
 import com.eightfs.lumigather.data.LayerSnapshot
 import com.eightfs.lumigather.data.LumigatherRepository
@@ -338,7 +339,10 @@ class BrowseController(
                 )
             }
             persistPathToMemory(rootPath)
-            reportLayerValidation(cached.entries, categoryName, relativePath, rootPath)
+            // 缓存里的内容也可能来自错配（历史 bug 写进去的），校验报 Error 就清掉重拉一次
+            if (reportLayerValidation(cached.entries, categoryName, relativePath, rootPath)) {
+                loadCurrentDir(categoryName)
+            }
             return
         }
 
@@ -402,7 +406,10 @@ class BrowseController(
                 // 写入挂在"拿到 Ok 之后"：恢复失效回退时，这里记下的是**回退后的真实路径**；
                 // 若写在 loadCategory 之后，就会把失效路径又写回去（下次还是错的那层）
                 persistPathToMemory(rootPath)
-                reportLayerValidation(entries, categoryName, relativePath, rootPath)
+                // 刚拉到的内容也可能不属于本层（服务端/客户端任一侧错乱），Error 就重拉一次
+                if (reportLayerValidation(entries, categoryName, relativePath, rootPath)) {
+                    loadCurrentDir(categoryName)
+                }
             }
 
             is ApiResult.Err -> {
@@ -449,12 +456,26 @@ class BrowseController(
      * 命中缓存与未命中两条路径都调 —— 缓存里的数据同样可能有问题（例如写入时就带着缺字段）。
      * 校验结果**不影响显示**：调用方在写完状态之后才调这里。
      */
+    /**
+     * 已经自动重载过的层 key。
+     *
+     * 防止"校验报错 → 重载 → 校验还报错 → 再重载"的死循环：同一层只自动刷一次，
+     * 之后再有问题就只上报，交给用户手动刷新。
+     */
+    private val autoRetriedLayerKeys = mutableSetOf<String>()
+
+    /**
+     * 跑该层的校验器。
+     *
+     * 返回 true 表示"检出 Error 且已经清掉该层缓存，调用方应重新加载"。
+     * 校验本身只读取条目、不改任何状态；副作用仅限"清缓存"这一步，且被 [autoRetriedLayerKeys] 限流。
+     */
     private fun reportLayerValidation(
         entries: List<GridEntry>,
         categoryName: String,
         relativePath: String,
         rootPath: String,
-    ) {
+    ): Boolean {
         val issues = LayerValidators.run(
             LayerSnapshot(
                 entries = entries,
@@ -463,7 +484,17 @@ class BrowseController(
                 rootPath = rootPath,
             ),
         )
-        if (issues.isNotEmpty()) onValidationIssues(issues)
+        if (issues.isEmpty()) return false
+        onValidationIssues(issues)
+
+        // 只有 Error 级才值得打断用户去重载；Warn 只是观测信息
+        if (issues.none { it.severity == ValidationSeverity.Error }) return false
+
+        val key = layerCache.key(rootPath, relativePath)
+        // add 返回 false 说明这一层已经自动刷过，不再循环
+        if (!autoRetriedLayerKeys.add(key)) return false
+        layerCache.invalidate(key)
+        return true
     }
 
     /**
