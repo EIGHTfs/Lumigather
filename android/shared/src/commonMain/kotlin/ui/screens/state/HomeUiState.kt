@@ -23,7 +23,7 @@ import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.SortField
 import com.eightfs.lumigather.data.SortOrder
 import com.eightfs.lumigather.data.SortSpec
-import com.eightfs.lumigather.data.sortFoldersInPlace
+import com.eightfs.lumigather.data.arrangeEntries
 import com.eightfs.lumigather.data.ImageItem
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.MediaSrc
@@ -128,7 +128,15 @@ sealed interface GridEntry {
      * 压缩包不做成单独的条目类型：包内图与目录图在服务端都是"一张图片地址"
      * （`/api/zip/img?path=&file=`），客户端没有任何理由把它们分开渲染。
      */
-    data class Picture(val item: ImageItem) : GridEntry
+    /**
+     * 一张图片（本层直放，或从"无子目录的叶子目录"里摊平出来的）。
+     *
+     * @param ownerDir 该图片所属的子目录名（摊平图）；本层直放的图为 null。
+     *   用它而不是从 `item.path` 推：path 的语义在各来源并不统一
+     *   （目录直图是绝对路径、收藏图是「目录/文件名」、压缩包内图又是包内条目），
+     *   靠字符串解析分组会在换一种来源时静默分错。
+     */
+    data class Picture(val item: ImageItem, val ownerDir: String? = null) : GridEntry
 
     /** 一个还有子目录的文件夹（count < 0 表示张数未知，界面显示「目录」）。 */
     data class Folder(
@@ -321,10 +329,12 @@ data class HomeUiState(
     val gridEntries: List<GridEntry>
         get() = when (filter) {
             is ContentFilter.Category ->
-                // 只重排文件夹占的槽位：叶子摊平出来的图原位不动（见 sortFoldersInPlace 注释）
-                sortFoldersInPlace(dirEntries, sortSpec) + archiveImages.map { image ->
-                    GridEntry.Picture(image)
-                }
+                // 两段式：文件夹段（按 sortSpec 排）+ 图片段（跟着所属目录走）。
+                // 压缩包内图没有归属目录 → 与"本层直放图"同类，排在段 2 末尾。
+                arrangeEntries(
+                    entries = dirEntries + archiveImages.map { image -> GridEntry.Picture(image) },
+                    spec = sortSpec,
+                )
 
             ContentFilter.Favorites -> favoriteImages.map { image -> GridEntry.Picture(image) }
             ContentFilter.Guest -> guestImages.map { image -> GridEntry.Picture(image) }

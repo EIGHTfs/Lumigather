@@ -499,7 +499,8 @@ internal fun mapDirToEntries(page: DirPage): List<GridEntry> {
             )
 
             subdir.leafImages.isNotEmpty() -> subdir.leafImages.forEach { image ->
-                entries.add(GridEntry.Picture(image))
+                // 摊平出来的图记住它的归属目录：排序时图片要跟着所属目录的位置走
+                entries.add(GridEntry.Picture(image, ownerDir = subdir.name))
             }
             // else：无子目录且无图 → 真空目录，不产出
         }
