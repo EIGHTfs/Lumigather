@@ -632,7 +632,8 @@
     try {
       localStorage.setItem("galleryNav", JSON.stringify({
         activeDir: state.activeDir,
-        navByDir
+        navByDir,
+        activeFilter: state.activeFilter
       }));
     } catch (_) {
     }
@@ -684,6 +685,16 @@
         state.activeDir = o.activeDir;
         state.currentPath = navByDir[state.activeDir] || "";
         state.navRestoredFromMemory = state.currentPath !== "";
+      }
+      const savedFilter = o && o.activeFilter;
+      if (savedFilter === "favorites" || savedFilter === "guest") {
+        state.activeDir = null;
+        state.currentPath = "";
+        state.activeFilter = savedFilter;
+      } else if (savedFilter && savedFilter !== "all" && (state.categories || []).some((c) => c.name === savedFilter)) {
+        state.activeFilter = savedFilter;
+      } else {
+        state.activeFilter = "all";
       }
     } catch (_) {
     }

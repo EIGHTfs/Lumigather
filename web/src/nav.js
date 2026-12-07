@@ -79,13 +79,16 @@ export function renderNavBtns() {
   });
 }
 
-/** 持久化当前浏览位置（activeDir + 每个根目录各自的路径） */
+/** 持久化当前浏览位置（activeDir + 每个根目录各自的路径 + 上次选中的视图）
+ *  为什么要存 activeFilter：'favorites' / 'guest' 是**虚拟视图**（不挂在任何配置根上），
+ *  只存 activeDir + 路径的话刷新后会掉回分类视图，用户上次选的收藏/游客就丢了。 */
 export function saveNav() {
   if (state.activeDir) navByDir[state.activeDir] = state.currentPath;
   try {
     localStorage.setItem("galleryNav", JSON.stringify({
       activeDir: state.activeDir,
-      navByDir: navByDir
+      navByDir: navByDir,
+      activeFilter: state.activeFilter
     }));
   } catch (_) {}
 }
@@ -134,6 +137,23 @@ export function restoreNav() {
       state.activeDir = o.activeDir;
       state.currentPath = navByDir[state.activeDir] || "";
       state.navRestoredFromMemory = state.currentPath !== "";
+    }
+    // 上次选中的视图。除了约定的 'all' | 'favorites' | 'guest'，进入某个分类目录时
+    // activeFilter 会被置成**分类名**（用于 chip 高亮 + 按分类过滤图片，见 gallery.js 的图片过滤），
+    // 这也属于"上次选中的状态"，一并恢复；但要校验它仍是个存在的分类，避免改名后恢复出空视图。
+    // - 'favorites' / 'guest' 是虚拟视图，不依赖 activeDir：直接进入并清掉目录状态（与点击这两个 chip 后一致）
+    //   —— 即使收藏/上传列表为空也照样进该视图（显示空态），这是「恢复上次选中」的要求
+    // - 老的 galleryNav 没有 activeFilter 字段 ⇒ undefined ⇒ 落到 'all'，走原有分类视图恢复逻辑，不报错
+    // - 其它任何异常/过期的值也一律当 'all'
+    const savedFilter = o && o.activeFilter;
+    if (savedFilter === "favorites" || savedFilter === "guest") {
+      state.activeDir = null;
+      state.currentPath = "";
+      state.activeFilter = savedFilter;
+    } else if (savedFilter && savedFilter !== "all" && (state.categories || []).some(c => c.name === savedFilter)) {
+      state.activeFilter = savedFilter;
+    } else {
+      state.activeFilter = "all";
     }
   } catch (_) {}
 }
