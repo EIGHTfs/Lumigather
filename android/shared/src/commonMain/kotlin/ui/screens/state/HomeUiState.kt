@@ -24,6 +24,7 @@ import com.eightfs.lumigather.data.SortField
 import com.eightfs.lumigather.data.SortOrder
 import com.eightfs.lumigather.data.SortSpec
 import com.eightfs.lumigather.data.arrangeEntries
+import com.eightfs.lumigather.data.ValidationIssue
 import com.eightfs.lumigather.data.ImageItem
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.MediaSrc
@@ -475,6 +476,12 @@ class HomeStateHolder(
     private val appUpdatePlatformProvider: (() -> AppUpdatePlatform)? = null,
     // 目录位置记忆：默认走真实 SharedPreferences；单测注入内存实现
     private val dirMemoryStoreProvider: (() -> DirMemoryStore)? = null,
+    // 层校验结果的上报口：默认打印；测试注入计数/断言。校验本身不改变界面显示。
+    private val onValidationIssues: (List<ValidationIssue>) -> Unit = { issues ->
+        issues.forEach { issue ->
+            println("[layer-validate] ${issue.severity} ${issue.validator}: ${issue.message}")
+        }
+    },
 ) : StateChannel {
 
     private val mutableState = mutableStateOf(HomeUiState())
@@ -528,6 +535,8 @@ class HomeStateHolder(
         serverKeyProvider = {
             runCatching { ServerAddressRules.normalize(addressStore.read()).orEmpty() }.getOrDefault("")
         },
+        // 层校验结果的上报口（默认打印；测试注入后断言）。校验不影响显示。
+        onValidationIssues = onValidationIssues,
     )
 
     // 压缩包子状态机：扫描压缩包、打开包内图片、合成序列帧 GIF（全部走服务端）

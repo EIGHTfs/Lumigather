@@ -102,7 +102,10 @@ private object CacheNoopDownloader : ImageDownloader {
         DownloadResult.Failure(DownloadFailureKind.Unknown, "缓存测试不下载")
 }
 
-private fun cacheHolder(transport: HttpTransport): HomeStateHolder = HomeStateHolder(
+private fun cacheHolder(
+    transport: HttpTransport,
+    onValidationIssues: (List<com.eightfs.lumigather.data.ValidationIssue>) -> Unit = {},
+): HomeStateHolder = HomeStateHolder(
     clientFactory = { address, onUnauthorized ->
         ApiClient(address, transport, onUnauthorized = onUnauthorized)
     },
@@ -110,6 +113,7 @@ private fun cacheHolder(transport: HttpTransport): HomeStateHolder = HomeStateHo
     imageDownloader = CacheNoopDownloader,
     authTokenStore = CacheLoggedOutTokens,
     nowProvider = { 1_704_067_200_000L },
+    onValidationIssues = onValidationIssues,
 )
 
 private fun List<GridEntry>.cacheFolderNames(): List<String> =
@@ -171,6 +175,29 @@ class LayerCacheIntegrationTest {
 
         // 三方一致：面包屑、内容都属于根层，没有被 stale 响应覆盖
         assertEquals(listOf(CACHE_CATEGORY), stateHolder.state.breadcrumbs)
+        assertEquals(listOf("folder-a", "folder-slow"), stateHolder.state.gridEntries.cacheFolderNames())
+        assertNull(stateHolder.state.pageError)
+    }
+
+    @Test
+    fun validationRunsOnCacheHitToo() = runBlocking {
+        // 缓存里的数据同样可能有问题（写入时就缺字段），命中路径也要校验
+        var reportCount = 0
+        val transport = CountingTransport()
+        val stateHolder = cacheHolder(transport) { reportCount += 1 }
+
+        stateHolder.bootstrap()                    // 未命中 → 校验一次（根层目录 mtime=0 → 有告警）
+        assertTrue(reportCount >= 1, "未命中路径要跑校验")
+
+        stateHolder.enterFolder("folder-a")        // 未命中 → 再校验
+        val afterMiss = reportCount
+        stateHolder.goUp()                         // 命中根层缓存 → 仍要校验
+
+        assertTrue(
+            reportCount > afterMiss,
+            "命中缓存路径同样要跑校验，实际上报次数 $reportCount（命中前 $afterMiss）",
+        )
+        // 校验只上报，不改显示：内容仍是缓存里的根层
         assertEquals(listOf("folder-a", "folder-slow"), stateHolder.state.gridEntries.cacheFolderNames())
         assertNull(stateHolder.state.pageError)
     }

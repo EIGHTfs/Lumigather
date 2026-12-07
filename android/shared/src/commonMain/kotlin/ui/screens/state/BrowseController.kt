@@ -19,6 +19,9 @@ import com.eightfs.lumigather.data.DirPage
 import com.eightfs.lumigather.data.DEFAULT_COUNT_CONCURRENCY
 import com.eightfs.lumigather.data.DEFAULT_PAGE_SIZE
 import com.eightfs.lumigather.data.LayerCache
+import com.eightfs.lumigather.data.ValidationIssue
+import com.eightfs.lumigather.data.LayerValidators
+import com.eightfs.lumigather.data.LayerSnapshot
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.PagedImages
 
@@ -34,6 +37,12 @@ class BrowseController(
     private val serverKeyProvider: () -> String = { "" },
     // 按层缓存：命中则零请求秒切；可注入以便测试计数请求次数
     private val layerCache: LayerCache = LayerCache(),
+    // 校验结果的上报口：默认打印；测试可注入断言。校验不阻塞渲染，所以没有返回值也没回调进界面。
+    private val onValidationIssues: (List<ValidationIssue>) -> Unit = { issues ->
+        issues.forEach { issue ->
+            println("[layer-validate] ${issue.severity} ${issue.validator}: ${issue.message}")
+        }
+    },
 ) {
 
     /**
@@ -329,6 +338,7 @@ class BrowseController(
                 )
             }
             persistPathToMemory(rootPath)
+            reportLayerValidation(cached.entries, categoryName, relativePath, rootPath)
             return
         }
 
@@ -392,6 +402,7 @@ class BrowseController(
                 // 写入挂在"拿到 Ok 之后"：恢复失效回退时，这里记下的是**回退后的真实路径**；
                 // 若写在 loadCategory 之后，就会把失效路径又写回去（下次还是错的那层）
                 persistPathToMemory(rootPath)
+                reportLayerValidation(entries, categoryName, relativePath, rootPath)
             }
 
             is ApiResult.Err -> {
@@ -430,6 +441,29 @@ class BrowseController(
             // 刷新失败保持旧值：用户刚保存成功，不该被一条刷新错误打断（数据其实已经写进服务端）
             is ApiResult.Err -> Unit
         }
+    }
+
+    /**
+     * 跑全部层校验并把结果交给上报口。
+     *
+     * 命中缓存与未命中两条路径都调 —— 缓存里的数据同样可能有问题（例如写入时就带着缺字段）。
+     * 校验结果**不影响显示**：调用方在写完状态之后才调这里。
+     */
+    private fun reportLayerValidation(
+        entries: List<GridEntry>,
+        categoryName: String,
+        relativePath: String,
+        rootPath: String,
+    ) {
+        val issues = LayerValidators.run(
+            LayerSnapshot(
+                entries = entries,
+                categoryName = categoryName,
+                relativePath = relativePath,
+                rootPath = rootPath,
+            ),
+        )
+        if (issues.isNotEmpty()) onValidationIssues(issues)
     }
 
     /**
