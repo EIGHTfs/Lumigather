@@ -341,6 +341,7 @@ class BrowseController(
                 isLoadingPage = true,
                 isLoadingMore = false,
                 pageError = null,
+                breadcrumbs = emptyList(),
                 // 换层：上一层的条目与包内图都作废（包内图由归档子状态机随新目录重扫）
                 dirEntries = emptyList(),
                 archiveImages = emptyList(),
