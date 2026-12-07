@@ -26,7 +26,6 @@ import com.tencent.kuikly.compose.foundation.layout.Spacer
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.width
-import ui.components.AutoScrollText
 import ui.components.clickGestureModifier
 import com.eightfs.lumigather.data.folderTimeText
 import com.tencent.kuikly.compose.foundation.layout.padding
@@ -79,13 +78,19 @@ fun FolderCard(
         ) {
             Text(text = GLYPH_FOLDER, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
             Spacer(Modifier.width(metrics.spacingXs))
-            // 长名称自动循环滚动（滚到末尾 → 停一下 → 跳回开头）。
-            // **weight(1f) 必须加在这里（也就是 LazyRow 上），不能加在内部 Text 上** ——
-            // 加在 Text 上会把文字压到容器宽度，它就永远不"溢出"，永远不滚。
-            AutoScrollText(
+            // 长名称用单行省略（不做自动滚动）。
+            // 自动滚动方案会在每张卡片里塞一个可滚动容器 + 一个自旋协程；
+            // 一屏十几张卡片嵌套在网格（本身也是可滚动容器）里，滑动时会卡死 ——
+            // 133 个文件夹的层级实测复现。滚动方案要用"不参与布局的位移"重做，见后续任务。
+            Text(
                 text = name,
                 color = colors.textPrimary,
                 fontSize = metrics.fontCaption,
+                // 必须单行：折行会把「图标+名称」这一行撑成两行，图标就不在视觉中线上了。
+                // 配 weight(1f) 才会被省略号截断 —— 只写 maxLines 而没有 weight，
+                // 长名称会把卡片撑破（Text 在 Row 里拿不到剩余宽度就不是"溢出"而是"挤爆"）。
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
         }
