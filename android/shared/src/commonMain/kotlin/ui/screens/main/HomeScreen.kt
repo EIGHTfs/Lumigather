@@ -29,7 +29,10 @@ import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridCel
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import com.tencent.kuikly.compose.foundation.layout.aspectRatio
 import com.eightfs.lumigather.data.SortSpec
+import ui.components.GroupHeader
 import ui.components.SortBar
+import com.eightfs.lumigather.data.GridBlock
+import com.eightfs.lumigather.data.buildGridBlocks
 import com.eightfs.lumigather.data.imageAspectRatio
 import com.tencent.kuikly.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
@@ -355,6 +358,9 @@ private fun ImageGrid(
     // 列数跟着重算 —— 否则只在首次组合时算一次，转屏后会一直用错列数。
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val columns = HomeLayout.columnsForWidth(maxWidth.value)
+        // 渲染块：文件夹块 / 叶子目录分组块（头 + 组内图）/ 直放图块。
+        // 分组是"按块渲染"而不是把不同父目录的图平铺混排 —— 后者正是"排序无法按文件夹归组"的根源。
+        val blocks = remember(gridEntries) { buildGridBlocks(gridEntries) }
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
@@ -367,51 +373,64 @@ private fun ImageGrid(
         // 网格条目三分支：图 / 文件夹 / 压缩包。渲染侧只按类型分发，
         // 不需要知道内容来自 /api/dir、收藏列表还是包内 —— 这正是 GridEntry 抽象的价值
         // span 按条目算：放大的那张跨满整行（3 列），配合 aspectRatio(1f) 宽 3 列即高 3 行
-        items(
-            count = gridEntries.size,
-            span = { index ->
-                val entry = gridEntries[index]
-                if (entry is GridEntry.Picture && state.isExpanded(entry.item.url.key)) {
-                    // 放大态 = 占满整行（与改动前 GridItemSpan(maxLineSpan) 语义一致）
-                    StaggeredGridItemSpan.FullLine
-                } else {
-                    StaggeredGridItemSpan.SingleLane
-                }
-            },
-        ) { index ->
-            when (val entry = gridEntries[index]) {
-                is GridEntry.Picture -> {
-                    val entryKey = entry.item.url.key
-                    ImageCellBlock(
-                        imageUrl = entry.item.url.loadableUrl,
-                        name = entry.item.name,
-                        // 高度由这里给：按原图比例算（服务端没给尺寸时回落 1f = 正方形）
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(imageAspectRatio(entry.item.width, entry.item.height)),
-                        sizeText = entry.item.sizeText,
-                        highlighted = state.isExpanded(entryKey),
-                        // 点按 = 放大/收起；长按 = 打开右边栏（原点击行为，不能丢）
-                        onClick = { onTogglePictureExpand(entryKey) },
-                        onLongClick = { onOpenImage(entry.item) },
-                        isFavorite = entry.item.relativeUrl.isNotEmpty() &&
-                            entry.item.relativeUrl in state.favoriteSrcs,
-                        // 压缩包合成 GIF 没有 relativeUrl，收藏接口认不出来 —— 干脆不显示按钮
-                        onToggleFavorite = if (entry.item.relativeUrl.isNotEmpty()) {
-                            { onToggleFavorite(entry.item) }
-                        } else {
-                            null
-                        },
+        // 图片段两处（分组块内、直放图块）渲染方式相同，抽成局部函数复用；
+        // 它在 content lambda 里定义，所以仍能调用网格 DSL 的 items() —— 不引入任何嵌套滚动容器。
+        val renderPictures: (List<GridEntry.Picture>) -> Unit = { pictures ->
+            items(
+                count = pictures.size,
+                span = { index ->
+                    if (state.isExpanded(pictures[index].item.url.key)) {
+                        StaggeredGridItemSpan.FullLine
+                    } else {
+                        StaggeredGridItemSpan.SingleLane
+                    }
+                },
+            ) { index ->
+                val entry = pictures[index]
+                val entryKey = entry.item.url.key
+                ImageCellBlock(
+                    imageUrl = entry.item.url.loadableUrl,
+                    name = entry.item.name,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(imageAspectRatio(entry.item.width, entry.item.height)),
+                    sizeText = entry.item.sizeText,
+                    highlighted = state.isExpanded(entryKey),
+                    onClick = { onTogglePictureExpand(entryKey) },
+                    onLongClick = { onOpenImage(entry.item) },
+                    isFavorite = entry.item.relativeUrl.isNotEmpty() &&
+                        entry.item.relativeUrl in state.favoriteSrcs,
+                    // 压缩包合成 GIF 没有 relativeUrl，收藏接口认不出来 —— 干脆不显示按钮
+                    onToggleFavorite = if (entry.item.relativeUrl.isNotEmpty()) {
+                        { onToggleFavorite(entry.item) }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+
+        blocks.forEach { block ->
+            when (block) {
+                is GridBlock.FolderBlock -> item(span = StaggeredGridItemSpan.SingleLane) {
+                    FolderCard(
+                        name = block.folder.name,
+                        count = block.folder.count,
+                        mtime = block.folder.mtime,
+                        onLongClick = { onFolderLongClick(block.folder) },
+                        onClick = { onEnterFolder(block.folder.name) },
                     )
                 }
 
-                is GridEntry.Folder -> FolderCard(
-                    name = entry.name,
-                    count = entry.count,
-                    mtime = entry.mtime,
-                onLongClick = { onFolderLongClick(entry) },
-                onClick = { onEnterFolder(entry.name) },
-                )
+                is GridBlock.GroupBlock -> {
+                    // 分组头占满整行（span），单层瀑布流 + span 即可，不要再套滚动容器
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        GroupHeader(title = block.ownerDir, pictureCount = block.pictures.size)
+                    }
+                    renderPictures(block.pictures)
+                }
+
+                is GridBlock.LooseBlock -> renderPictures(block.pictures)
             }
         }
 
