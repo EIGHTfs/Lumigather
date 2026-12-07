@@ -538,7 +538,14 @@ internal fun mapDirToEntries(page: DirPage): List<GridEntry> {
             )
 
             subdir.leafImages.isNotEmpty() -> subdir.leafImages.forEach { image ->
-                entries.add(GridEntry.Picture(image, ownerDir = subdir.name))
+                entries.add(
+                    GridEntry.Picture(
+                        image,
+                        ownerDir = subdir.name,
+                        // 同一个叶子目录的所有图共享该目录的 mtime，分组头显示与排序都用它
+                        ownerMtime = subdir.mtime,
+                    ),
+                )
             }
             // else：无子目录且无图 → 真空目录，不产出
         }

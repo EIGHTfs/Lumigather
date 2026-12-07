@@ -360,7 +360,10 @@ private fun ImageGrid(
         val columns = HomeLayout.columnsForWidth(maxWidth.value)
         // 渲染块：文件夹块 / 叶子目录分组块（头 + 组内图）/ 直放图块。
         // 分组是"按块渲染"而不是把不同父目录的图平铺混排 —— 后者正是"排序无法按文件夹归组"的根源。
-        val blocks = remember(gridEntries) { buildGridBlocks(gridEntries) }
+        // 排序键必须一起进 remember 的 key：分组顺序依赖 spec，漏掉它会导致换排序后分组不动。
+        val blocks = remember(gridEntries, state.sortSpec) {
+            buildGridBlocks(gridEntries, state.sortSpec)
+        }
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
@@ -425,7 +428,11 @@ private fun ImageGrid(
                 is GridBlock.GroupBlock -> {
                     // 分组头占满整行（span），单层瀑布流 + span 即可，不要再套滚动容器
                     item(span = StaggeredGridItemSpan.FullLine) {
-                        GroupHeader(title = block.ownerDir, pictureCount = block.pictures.size)
+                        GroupHeader(
+                            title = block.ownerDir,
+                            pictureCount = block.pictures.size,
+                            mtime = block.mtime,
+                        )
                     }
                     renderPictures(block.pictures)
                 }

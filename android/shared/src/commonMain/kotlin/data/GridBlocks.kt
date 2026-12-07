@@ -1,45 +1,54 @@
-// 把已排序的网格条目切成"渲染块"序列：文件夹块 / 叶子目录分组块 / 直放图块。
+// 把扁平的条目列表切成渲染块：文件夹块 / 叶子目录分组块 / 末尾直放图块。
 //
-// 分成两步是为了让"怎么分组"能被单测钉住（UI 只负责按块渲染）：
-// 数据层 `arrangeEntries` 保证段 1（文件夹）在段 2（图片）之前、段 2 内同归属图的相邻性；
-// 这里再把它切成块，遇到归属切换就切一个分组块。
-//
-// 直放图（无归属目录）不带头，统一并成最后一块 —— 它们不属于任何一个子目录。
+// 为什么需要"切块"：图片原先跨目录混在瀑布流里，没有"组"这个单位可排；
+// 切块后排序以整组为最小单位，组头与组内图片一起移动。
 
 package com.eightfs.lumigather.data
 
 import ui.screens.state.GridEntry
 
 sealed interface GridBlock {
-    /** 一个真文件夹（有子目录），渲染成文件夹卡。 */
+    /** 段 1：还有子目录的文件夹，保持原有卡片形态。 */
     data class FolderBlock(val folder: GridEntry.Folder) : GridBlock
 
-    /** 一个叶子目录摊平出来的图片组：渲染「分组头 + 组内图片」。 */
-    data class GroupBlock(val ownerDir: String, val pictures: List<GridEntry.Picture>) : GridBlock
+    /** 段 2：某个叶子目录下的全部图片，会被包在同一个分组头下面。 */
+    data class GroupBlock(
+        val ownerDir: String,
+        val mtime: Long,
+        val pictures: List<GridEntry.Picture>,
+    ) : GridBlock
 
-    /** 本层直放的图片：**不带头**，接在分组之后。 */
+    /** 段 2 末尾：本层直接放的图，没有所属目录，因此不带头。 */
     data class LooseBlock(val pictures: List<GridEntry.Picture>) : GridBlock
 }
 
 /**
- * 切成渲染块。
+ * 切成渲染块并按 [spec] 排序。
  *
  * 输入约定：文件夹已经在图片之前（`arrangeEntries` 的产出）。这里仍会先把所有文件夹收进段 1，
  * 因此即使输入顺序被打乱，输出结构也保持"文件夹段恒在前"。
+ *
+ * 排序作用于**两段各自**：文件夹段按自身字段排、分组段按自身字段排（名称取目录名、
+ * 数量取图片张数、时间取该目录的 mtime）。组内图片保持原有相对顺序。
  */
-fun buildGridBlocks(entries: List<GridEntry>): List<GridBlock> {
+fun buildGridBlocks(
+    entries: List<GridEntry>,
+    spec: SortSpec = SortSpec(SortField.Name, SortOrder.Asc),
+): List<GridBlock> {
     if (entries.isEmpty()) return emptyList()
 
-    val blocks = ArrayList<GridBlock>()
     val folderBlocks = ArrayList<GridBlock.FolderBlock>()
-    var currentOwner: String? = null
-    var currentPictures = ArrayList<GridEntry.Picture>()
+    val groupBlocks = ArrayList<GridBlock.GroupBlock>()
     val loosePictures = ArrayList<GridEntry.Picture>()
+
+    var currentOwner: String? = null
+    var currentMtime: Long = 0L
+    var currentPictures = ArrayList<GridEntry.Picture>()
 
     fun flushGroup() {
         val owner = currentOwner
         if (owner != null && currentPictures.isNotEmpty()) {
-            blocks.add(GridBlock.GroupBlock(owner, currentPictures))
+            groupBlocks.add(GridBlock.GroupBlock(owner, currentMtime, currentPictures))
         }
         currentPictures = ArrayList()
     }
@@ -51,7 +60,6 @@ fun buildGridBlocks(entries: List<GridEntry>): List<GridBlock> {
             is GridEntry.Picture -> {
                 val owner = entry.ownerDir
                 if (owner == null) {
-                    // 直放图先攒着，最后统一接在末尾
                     flushGroup()
                     currentOwner = null
                     loosePictures.add(entry)
@@ -59,6 +67,7 @@ fun buildGridBlocks(entries: List<GridEntry>): List<GridBlock> {
                     if (owner != currentOwner) {
                         flushGroup()
                         currentOwner = owner
+                        currentMtime = entry.ownerMtime
                     }
                     currentPictures.add(entry)
                 }
@@ -67,8 +76,75 @@ fun buildGridBlocks(entries: List<GridEntry>): List<GridBlock> {
     }
     flushGroup()
 
-    // 文件夹段恒在前
-    blocks.addAll(0, folderBlocks)
-    if (loosePictures.isNotEmpty()) blocks.add(GridBlock.LooseBlock(loosePictures))
-    return blocks
+    // 两段各自排序；段 1 恒在段 2 之前
+    val sortedFolders = folderBlocks.sortedWith(compareFolders(spec))
+    val sortedGroups = groupBlocks.sortedWith(compareGroups(spec))
+
+    val result = ArrayList<GridBlock>(sortedFolders.size + sortedGroups.size + 1)
+    result.addAll(sortedFolders)
+    result.addAll(sortedGroups)
+    if (loosePictures.isNotEmpty()) result.add(GridBlock.LooseBlock(loosePictures))
+    return result
+}
+
+/**
+ * 文件夹段比较器：缺值恒排末尾（不随方向翻转）、主键相等时按名称升序。
+ * 与 `Sorting.kt` 的规则保持一致，避免两套排序语义。
+ */
+private fun compareFolders(spec: SortSpec): Comparator<GridBlock.FolderBlock> {
+    val nameCmp = createNameComparator()
+    return Comparator { a, b ->
+        val fa = a.folder
+        val fb = b.folder
+        val missingA = isMissingFolder(fa, spec.field)
+        val missingB = isMissingFolder(fb, spec.field)
+        if (missingA || missingB) {
+            if (missingA && missingB) return@Comparator nameCmp.compare(fa.name, fb.name)
+            return@Comparator if (missingA) 1 else -1
+        }
+        val base = when (spec.field) {
+            SortField.Name -> nameCmp.compare(fa.name, fb.name)
+            SortField.Count -> fa.count.compareTo(fb.count)
+            SortField.Time -> fa.mtime.compareTo(fb.mtime)
+        }
+        val directed = if (spec.order == SortOrder.Asc) base else -base
+        if (directed != 0) return@Comparator directed
+        nameCmp.compare(fa.name, fb.name)
+    }
+}
+
+private fun isMissingFolder(folder: GridEntry.Folder, field: SortField): Boolean = when (field) {
+    SortField.Name -> folder.name.isEmpty()
+    SortField.Count -> folder.count < 0
+    SortField.Time -> folder.mtime <= 0L
+}
+
+/**
+ * 分组段比较器：名称取目录名、数量取图片张数、时间取目录 mtime。
+ * 缺值规则同上；主键相等时按目录名升序。
+ */
+private fun compareGroups(spec: SortSpec): Comparator<GridBlock.GroupBlock> {
+    val nameCmp = createNameComparator()
+    return Comparator { a, b ->
+        val missingA = isMissingGroup(a, spec.field)
+        val missingB = isMissingGroup(b, spec.field)
+        if (missingA || missingB) {
+            if (missingA && missingB) return@Comparator nameCmp.compare(a.ownerDir, b.ownerDir)
+            return@Comparator if (missingA) 1 else -1
+        }
+        val base = when (spec.field) {
+            SortField.Name -> nameCmp.compare(a.ownerDir, b.ownerDir)
+            SortField.Count -> a.pictures.size.compareTo(b.pictures.size)
+            SortField.Time -> a.mtime.compareTo(b.mtime)
+        }
+        val directed = if (spec.order == SortOrder.Asc) base else -base
+        if (directed != 0) return@Comparator directed
+        nameCmp.compare(a.ownerDir, b.ownerDir)
+    }
+}
+
+private fun isMissingGroup(group: GridBlock.GroupBlock, field: SortField): Boolean = when (field) {
+    SortField.Name -> group.ownerDir.isEmpty()
+    SortField.Count -> group.pictures.isEmpty()
+    SortField.Time -> group.mtime <= 0L
 }

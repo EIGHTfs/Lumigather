@@ -1,6 +1,6 @@
 // 分组头：叶子目录分组上方的那一条（白底圆角胶囊，与排序按钮同族）。
 //
-// 样式全部在本文件里 —— 业务代码只传"标题 + 张数"，不参与任何视觉决策。
+// 样式全部在本文件里 —— 业务代码只传"标题 / 张数 / 修改时间"，不参与任何视觉决策。
 
 package ui.components
 
@@ -17,16 +17,22 @@ import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
+import com.eightfs.lumigather.data.folderTimeText
 import theme.AppTheme
 
 @Composable
 fun GroupHeader(
     title: String,
     pictureCount: Int,
+    mtime: Long = 0L,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
+
+    // 未知时间（<=0）不显示日期段，避免出现 1970 之类的假值
+    val timeText = folderTimeText(mtime)
+    val metaText = if (timeText.isEmpty()) "$pictureCount 张" else "$pictureCount 张 · $timeText"
 
     Row(
         modifier = modifier
@@ -34,9 +40,15 @@ fun GroupHeader(
             // 胶囊形状与排序按钮同一套圆角令牌，混排时属于同一视觉族
             .clip(RoundedCornerShape(metrics.radiusPill))
             .background(colors.surface)
-            .padding(horizontal = metrics.spacingMd, vertical = metrics.spacingXs),
+            .padding(horizontal = metrics.spacingMd, vertical = metrics.spacingSm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 与文件夹卡片同一个图标字形，让"这是目录"的语义连贯
+        Text(
+            text = "📁",
+            fontSize = metrics.fontCaption,
+        )
+        Spacer(Modifier.width(metrics.spacingSm))
         Text(
             text = title,
             color = colors.textPrimary,
@@ -48,9 +60,10 @@ fun GroupHeader(
         )
         Spacer(Modifier.width(metrics.spacingSm))
         Text(
-            text = "$pictureCount 张",
+            text = metaText,
             color = colors.textFaint,
             fontSize = metrics.fontMicro,
+            maxLines = 1,
         )
     }
 }

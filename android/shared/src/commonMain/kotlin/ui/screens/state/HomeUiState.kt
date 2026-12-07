@@ -137,7 +137,12 @@ sealed interface GridEntry {
      *   （目录直图是绝对路径、收藏图是「目录/文件名」、压缩包内图又是包内条目），
      *   靠字符串解析分组会在换一种来源时静默分错。
      */
-    data class Picture(val item: ImageItem, val ownerDir: String? = null) : GridEntry
+    data class Picture(
+        val item: ImageItem,
+        val ownerDir: String? = null,
+        // 叶子目录的修改时间：分组头显示与"按时间排序"都要用（0 表示未知）
+        val ownerMtime: Long = 0L,
+    ) : GridEntry
 
     /** 一个还有子目录的文件夹（count < 0 表示张数未知，界面显示「目录」）。 */
     data class Folder(

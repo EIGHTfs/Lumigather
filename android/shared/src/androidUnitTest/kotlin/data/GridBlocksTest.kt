@@ -74,10 +74,18 @@ class GridBlocksTest {
             picture("a2", ownerDir = "leaf-a"),
         )
 
+        // 切块阶段"归属切换即切组"：同一目录出现两次就要产出两个组，不能被合并成一组的 2 张。
+        // （排序会把同名组排到一起，所以不能再用"输出顺序"来断言，改用组的数量与每组张数。）
+        val groups = buildGridBlocks(entries).filterIsInstance<GridBlock.GroupBlock>()
         assertEquals(
-            listOf("G:leaf-a(1)", "G:leaf-b(1)", "G:leaf-a(1)"),
-            buildGridBlocks(entries).describe(),
-            "归属切换即切组，即使后来又回到同一目录",
+            2,
+            groups.count { it.ownerDir == "leaf-a" },
+            "归属切换即切组：leaf-a 应产出两个组，即使后来又回到同一目录",
+        )
+        assertEquals(
+            listOf(1, 1),
+            groups.filter { it.ownerDir == "leaf-a" }.map { it.pictures.size },
+            "两个 leaf-a 组各只有 1 张，不能合并成一组 2 张",
         )
     }
 
