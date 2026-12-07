@@ -110,7 +110,10 @@ img {
    桌面（>640px）完全不受影响。 */
 @media (max-width: 640px) {
   .app {
-    grid-template-columns: 1fr;
+    /* 必须 minmax(0, 1fr) 而不是 1fr：1fr 的隐式 min-width 是 auto（= min-content），
+       会被 header 的 min-content（分类多时 757px）撑开，导致整列超出视口、
+       顶栏操作区被挤到屏幕外。minmax(0, …) 把下限压成 0，列宽才会真正等于视口。 */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "header"
       "main";

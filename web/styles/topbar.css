@@ -72,9 +72,12 @@
 @media (max-width: 640px) {
   /* 顶栏行改 auto：header 才能被两行内容撑高，--header-h 由 main.js 的 ResizeObserver 回写实际高度 */
   .app { grid-template-rows: auto 1fr; }
-  .header { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+  .header { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; min-width: 0; }
   .header-actions { order: 2; gap: 8px; margin-left: auto; }
-  .nav-scroll { order: 3; flex: 0 0 100%; margin-left: 0; }
+  /* flex 0 1 100%：占满整行但**允许收缩**。原来写的 0 0 100%（shrink 0）在分类多时
+     会被内容宽度突破（实测 11 个分类 chip 撑到 733px），把 header 顶到 757px、
+     操作区被挤到 x=582 完全移出视口。max-width 兜底同样不能省。 */
+  .nav-scroll { order: 3; flex: 0 1 100%; max-width: 100%; margin-left: 0; }
   /* 搜索框收成图标按钮：聚焦（点图标会 focus 输入框）才展开成完整输入框 */
   .search-box {
     width: 32px; padding: 0; justify-content: center; gap: 0;
