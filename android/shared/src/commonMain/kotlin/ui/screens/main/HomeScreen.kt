@@ -372,7 +372,8 @@ private fun ImageGrid(
                 is GridEntry.Folder -> FolderCard(
                     name = entry.name,
                     count = entry.count,
-                    onClick = { onEnterFolder(entry.name) },
+                    mtime = entry.mtime,
+                onClick = { onEnterFolder(entry.name) },
                 )
             }
         }

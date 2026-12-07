@@ -14,6 +14,7 @@ import com.eightfs.lumigather.data.SortField
 import com.eightfs.lumigather.data.SortOrder
 import com.eightfs.lumigather.data.SortSpec
 import com.eightfs.lumigather.data.compareNames
+import com.eightfs.lumigather.data.folderTimeText
 import com.eightfs.lumigather.data.nextSortSpec
 import com.eightfs.lumigather.data.sortFolders
 import ui.screens.state.GridEntry
@@ -87,6 +88,40 @@ class SortingTest {
         assertEquals(
             listOf("new", "mid", "old"),
             sortFolders(items, SortSpec(SortField.Time, SortOrder.Desc)).map { it.name },
+        )
+    }
+
+    @Test
+    fun timeOrderMatchesTheTextUsersActuallySee() {
+        // 「肉眼核对时间排序」的机器化版本：
+        // 卡片显示的是 `yyyy-MM-dd HH:mm`，这个格式是**字典序友好**的（年月日时分的字符串序 == 时间序），
+        // 所以"卡片上的文本是否单调"可以直接用字符串比较来判断，不需要真的看屏幕。
+        val older = folder("older", mtime = 1_700_000_000_000L)   // 2023-11-15
+        val middle = folder("middle", mtime = 1_758_000_000_000L) // 2025-09-15
+        val newer = folder("newer", mtime = 1_790_000_000_000L)   // 2026-09-22
+
+        val descending = sortFolders(listOf(older, middle, newer), SortSpec(SortField.Time, SortOrder.Desc))
+        val descendingTexts = descending.map { folderTimeText(it.mtime) }
+
+        assertEquals(
+            listOf("newer", "middle", "older"),
+            descending.map { it.name },
+            "时间降序 = 新的在前",
+        )
+        assertEquals(
+            descendingTexts.sortedDescending(),
+            descendingTexts,
+            "用户看到的文本必须随时间单调递减：$descendingTexts",
+        )
+
+        val ascending = sortFolders(listOf(older, middle, newer), SortSpec(SortField.Time, SortOrder.Asc))
+        val ascendingTexts = ascending.map { folderTimeText(it.mtime) }
+
+        assertEquals(listOf("older", "middle", "newer"), ascending.map { it.name }, "时间升序 = 旧的在前")
+        assertEquals(
+            ascendingTexts.sorted(),
+            ascendingTexts,
+            "升序时文本必须单调递增：$ascendingTexts",
         )
     }
 

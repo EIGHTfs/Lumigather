@@ -25,6 +25,8 @@ import com.tencent.kuikly.compose.foundation.layout.Row
 import com.tencent.kuikly.compose.foundation.layout.Spacer
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
+import com.tencent.kuikly.compose.foundation.layout.width
+import com.eightfs.lumigather.data.folderTimeText
 import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.lazy.LazyRow
 import com.tencent.kuikly.compose.foundation.lazy.rememberLazyListState
@@ -38,11 +40,23 @@ import ui.components.AppPillButton
 import ui.components.PillSize
 import ui.components.PillVariant
 
-/** 文件夹卡片。count < 0 表示后端未统计（不是空目录），显示「目录」。 */
+/**
+ * 文件夹卡片（三行：图标+名称 / 数量 / 时间）。
+ *
+ * count < 0 表示后端未统计（不是空目录），显示「目录」。
+ * mtime <= 0 表示没拿到时间 → **时间行整行不渲染**（不显示 1970-01-01 这种假值）。
+ */
 @Composable
-fun FolderCard(name: String, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun FolderCard(
+    name: String,
+    count: Int,
+    mtime: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
+    val timeText = folderTimeText(mtime)
 
     AppCard(
         // 宽度必须显式撑满：调用方通常不传 modifier，不写 fillMaxWidth 会塌成内容宽（比图片窄一截）。
@@ -50,24 +64,44 @@ fun FolderCard(name: String, count: Int, onClick: () -> Unit, modifier: Modifier
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
         padding = metrics.spacingSm,
     ) {
-        Text(text = GLYPH_FOLDER, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+        // 第一行：图标与名称同行（图标原来独占一行，白占一格高度）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = GLYPH_FOLDER, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+            Spacer(Modifier.width(metrics.spacingXs))
+            Text(
+                text = name,
+                color = colors.textPrimary,
+                fontSize = metrics.fontCaption,
+                // 必须单行：折行会把「图标+名称」这一行撑成两行，图标就不在视觉中线上了。
+                // 配 weight(1f) 才会被省略号截断 —— 只写 maxLines 而没有 weight，
+                // 长名称会把卡片撑破（Text 在 Row 里拿不到剩余宽度就不是"溢出"而是"挤爆"）。
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        // 第二行：数量。原来是 weight(1f) 把张数推到底部（正方形卡片时代），
+        // 高度改成内容自然后没有剩余空间可分配，weight 会塌成 0 → 用固定间距。
         Spacer(Modifier.height(metrics.spacingXs))
-        Text(
-            text = name,
-            color = colors.textPrimary,
-            fontSize = metrics.fontCaption,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // 原来是 weight(1f)：靠"把张数推到底部"来填满正方形。高度改成内容自然后，
-        // 没有剩余空间可分配，weight 会塌成 0（甚至触发约束异常）→ 换成固定间距，
-        // 让"张数"自然跟在名字下面。
-        Spacer(Modifier.height(metrics.spacingSm))
         Text(
             text = if (count >= 0) "$count 张" else UNKNOWN_COUNT_TEXT,
             color = colors.textFaint,
             fontSize = metrics.fontMicro,
         )
+
+        // 第三行：时间。未知时间不渲染整行，也不留空行占位。
+        if (timeText.isNotEmpty()) {
+            Spacer(Modifier.height(metrics.spacingXs))
+            Text(
+                text = timeText,
+                color = colors.textFaint,
+                fontSize = metrics.fontMicro,
+            )
+        }
     }
 }
 
