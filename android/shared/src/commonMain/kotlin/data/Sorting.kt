@@ -181,20 +181,3 @@ fun arrangeEntries(
 
     return sortedFolders + orderedPictures
 }
-
-/**
- * 在**混合条目列表**里只重排文件夹占据的槽位，其它条目（图片）原位不动。
- *
- * 这个函数只保留给"不需要图片跟随所属目录"的场景（当前无调用方）。
- * 网格请用 [arrangeEntries]：它显式维护"文件夹段在前、图片段在后"。
- */
-fun sortFoldersInPlace(entries: List<GridEntry>, spec: SortSpec): List<GridEntry> {
-    val folders = entries.filterIsInstance<GridEntry.Folder>()
-    if (folders.size <= 1) return entries
-
-    val sorted = sortFolders(folders, spec)
-    var nextIndex = 0
-    return entries.map { entry ->
-        if (entry is GridEntry.Folder) sorted[nextIndex++] else entry
-    }
-}
