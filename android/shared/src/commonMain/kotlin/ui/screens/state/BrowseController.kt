@@ -41,22 +41,6 @@ class BrowseController(
     private val pathStack: MutableList<String> = mutableListOf()
 
     /**
-     * 页面级请求的序号。发起时自增并记住自己的值，响应回来先比对 —— 被后来的请求取代就**什么都不写**。
-     *
-     * 没有它会怎样：A 层的请求慢（比如旧目录在慢盘上），用户已经切到 B 层并先拿到 B 的数据，
-     * 随后 A 的响应才回来，**无条件覆盖**成 A 的条目 —— 界面显示面包屑是 B、内容是 A。
-     * 这就是"加载中途切分类/文件夹，出来的是之前加载的"。
-     *
-     * 并发假设（**不要想当然**）：所有读写都发生在发起请求的那个协程上下文里 ——
-     * 入口是 Compose 的 `LaunchedEffect` 与用户事件回调（主线程），仓库层内部即便切到 IO，
-     * `withContext` 返回后仍回到原来的 dispatcher，所以这里的自增与比对不会跨线程。
-     * 因此用普通 `Int` 就够，不需要原子类型。
-     * **若将来有人在 IO dispatcher 上直接调这些方法（或改成并行发起），必须换成原子计数器** ——
-     * 那时自增本身就会丢更新。
-     */
-    private var pageGeneration: Int = 0
-
-    /**
      * 记忆存储延迟解析：它要 Android Context，而状态机的构造时机可能早于上下文安装
      * （单测环境也根本没有 Context）。拿不到就当"这台机器没有记忆"，导航照常。
      */
@@ -113,25 +97,6 @@ class BrowseController(
     suspend fun loadCategory(categoryName: String) {
         // 切分类先清栈：否则会带着上一个分类的层级
         pathStack.clear()
-
-        // 面包屑**立即**换成新分类的根，并在同一次写入里清空内容。
-        //
-        // 为什么切分类可以不等请求、而"进文件夹 / 返回上级"必须等：新分类的根路径是**确定**的，
-        // 不依赖服务端返回；而且分类 chip 已经高亮了，路径还写着旧分类就是界面自相矛盾。
-        // 相反，进/退目录的目标路径是"内容的一部分"，失败时不该显示一个不存在的路径
-        // （见 loadCurrentDir 里"面包屑与内容一起写"的注释），那边继续等成功才变。
-        //
-        // **必须同时清 dirEntries**：只改面包屑会让界面变成「面包屑是新分类、列表还是旧分类」——
-        // 那是另一种错配，比原来的更糟。
-        channel.mutate {
-            it.copy(
-                breadcrumbs = listOf(categoryName),
-                canGoUp = false,
-                dirEntries = emptyList(),
-                isLoadingPage = true,
-            )
-        }
-
         val restored = restorePathFromMemory(categoryName)
         loadCurrentDir(categoryName)
         if (!restored) return
@@ -251,24 +216,14 @@ class BrowseController(
         if (current.isLoadingMore || current.isLoadingPage || !current.hasMore) return
         val categoryName = current.currentCategoryName ?: return
 
-        // 与 loadCurrentDir 共用同一个序号：分页响应回来时若用户已经换了层，
-        // 这一页属于旧目录，追加进新列表就是"新目录里冒出旧目录的图"
-        val myGeneration = ++pageGeneration
         channel.mutate { it.copy(isLoadingMore = true) }
         when (val result = activeRepository.loadPageForCategory(
             categoryName = categoryName,
             offset = current.loadedCount,
             limit = DEFAULT_PAGE_SIZE,
         )) {
-            is ApiResult.Ok -> {
-                if (myGeneration != pageGeneration) return
-                applyPage(result.value, append = true)
-            }
-
-            is ApiResult.Err -> {
-                if (myGeneration != pageGeneration) return
-                channel.mutate { it.copy(isLoadingMore = false, pageError = result.error) }
-            }
+            is ApiResult.Ok -> applyPage(result.value, append = true)
+            is ApiResult.Err -> channel.mutate { it.copy(isLoadingMore = false, pageError = result.error) }
         }
     }
 
@@ -344,8 +299,6 @@ class BrowseController(
      */
     private suspend fun loadCurrentDir(categoryName: String) {
         val activeRepository = repositoryProvider() ?: return
-        // 发起时占一个序号；响应回来先比对，被后来的请求取代就什么都不写（见 pageGeneration 的注释）
-        val myGeneration = ++pageGeneration
         val rootPath = channel.state.categories.firstOrNull { it.name == categoryName }?.rootPath.orEmpty()
         val relativePath = currentRelativePath()
 
@@ -360,17 +313,10 @@ class BrowseController(
                 hasMore = false,
             )
         }
-        // 面包屑**不在这里更新**。提前改它、内容却还没到，界面就必然停在
-        // 「路径已经是新目录、内容还是旧目录」这个错配态；万一旧响应又覆盖一次，就卡住不恢复。
-        // 所以只在下面"响应被接受"的那次 mutate 里，与内容一起写 —— 两者永远同源。
-        val crumbs = listOf(categoryName) + pathStack
-        val canGoUp = pathStack.isNotEmpty()
+        publishBreadcrumbs(categoryName)
 
         when (val result = activeRepository.loadDir(rootPath, relativePath)) {
             is ApiResult.Ok -> {
-                // 被更新的请求取代：这次响应对应的目录已经不在屏幕上了。
-                // 连 persistPathToMemory 也不能做 —— 那会把"上次浏览位置"记成用户已经离开的目录。
-                if (myGeneration != pageGeneration) return
                 val entries = mapDirToEntries(result.value)
                 // 换层后若原来放大的那张已不在本层（或换了目录），必须清空：
                 // 否则会留下一张"看不见的图"仍在放大集合里，界面表现为下次进目录莫名放大
@@ -381,9 +327,6 @@ class BrowseController(
                 channel.mutate {
                     it.copy(
                         dirEntries = entries,
-                        // 面包屑与内容在同一次 mutate 里写：不留下"路径换了内容没换"的中间态
-                        breadcrumbs = crumbs,
-                        canGoUp = canGoUp,
                         expandedEntryKey = if (stillPresent) expandedKey else null,
                         isLoadingPage = false,
                         // dir 接口不分页：本层一次给全，所以不存在"还有更多"
@@ -397,12 +340,8 @@ class BrowseController(
                 persistPathToMemory(rootPath)
             }
 
-            is ApiResult.Err -> {
-                // 旧请求的错误同样要丢：否则它会把新目录的加载状态改成"失败"，
-                // 而屏幕上显示的内容其实是新目录
-                if (myGeneration != pageGeneration) return
-                // 失败时不改面包屑：界面上的路径仍与"当前内容"配套
-                channel.mutate { it.copy(isLoadingPage = false, pageError = result.error) }
+            is ApiResult.Err -> channel.mutate {
+                it.copy(isLoadingPage = false, pageError = result.error)
             }
         }
     }
@@ -437,6 +376,11 @@ class BrowseController(
     }
 
     // 面包屑 = 分类名 + 栈里每一层；能否上级 = 栈非空
+    private fun publishBreadcrumbs(categoryName: String) {
+        val crumbs = listOf(categoryName) + pathStack
+        channel.mutate { it.copy(breadcrumbs = crumbs, canGoUp = pathStack.isNotEmpty()) }
+    }
+
     private fun applyPage(page: PagedImages, append: Boolean) {
         channel.mutate { current ->
             val merged = if (append) current.images + page.images else page.images
@@ -499,7 +443,6 @@ internal fun mapDirToEntries(page: DirPage): List<GridEntry> {
             )
 
             subdir.leafImages.isNotEmpty() -> subdir.leafImages.forEach { image ->
-                // 摊平出来的图记住它的归属目录：排序时图片要跟着所属目录的位置走
                 entries.add(GridEntry.Picture(image, ownerDir = subdir.name))
             }
             // else：无子目录且无图 → 真空目录，不产出
