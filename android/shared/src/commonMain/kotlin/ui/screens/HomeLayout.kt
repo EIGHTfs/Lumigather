@@ -40,6 +40,20 @@ object HomeLayout {
     // 单一 minSize 无法同时满足「360dp→2 列、600dp→3 列、800dp→3 列」这三条 —— 数学上互相矛盾。
     // 所以自己算再 clamp 上限。
 
+    // ── 文字自动滚动（长名称循环滚动）──
+    //
+    // 速度取 20–30 dp/s 的中值：再慢读起来像卡住，再快眼睛跟不上中文。
+    const val AUTO_SCROLL_SPEED_DP_PER_SECOND: Float = 24f
+
+    // 滚到末尾后停留约 1 秒再跳回开头：留出"读完末尾几个字"的时间，又不至于让人等。
+    const val AUTO_SCROLL_STAY_MS: Long = 1000L
+
+    // 每帧步长基于 60fps：16ms 一帧时 24dp/s ≈ 0.384dp/帧，视觉上是连续滑动而不是跳格。
+    const val AUTO_SCROLL_FRAME_MS: Long = 16L
+
+    // 用户手动滑动后让路一小段时间，避免手指还没离开就自动继续
+    const val AUTO_SCROLL_USER_PAUSE_MS: Long = 600L
+
     /** 单卡目标宽度。200dp × 2 = 400dp（360dp 手机向下取整得 2 列）；200dp × 3 = 600dp 起得 3 列。 */
     const val TARGET_CELL_WIDTH_DP: Float = 200f
 
