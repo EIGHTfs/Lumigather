@@ -5,20 +5,100 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>排序栏组件 · 预览</title>
 <style>
-  /* 仅本预览页的底色，组件自身的样式全在 sort-bar.js 的 shadow root 里 */
+  /* 本页只负责演示外壳；组件自身的样式全在 sort-bar.js 的 shadow root 里 */
   body {
-    margin: 0; min-height: 100vh;
+    margin: 0; min-height: 100vh; padding: 32px 24px;
     background: #0e0e12; color: #e4e4ef;
     font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
+  .demo { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .demo h1 { font-size: 15px; font-weight: 500; color: #6e6e8a; margin: 0; }
+  .demo .sort-bar { display: flex; align-items: center; gap: 8px; padding: 8px 4px; margin-bottom: 14px; }
+  .demo ul { list-style: none; margin: 0; padding: 0; border: 1px solid #2a2a38; border-radius: 12px; overflow: hidden; }
+  .demo li { display: flex; justify-content: space-between; padding: 10px 14px; font-size: 13px; border-bottom: 1px solid #2a2a38; }
+  .demo li:last-child { border-bottom: none; }
+  .demo li span:last-child { color: #6e6e8a; font-variant-numeric: tabular-nums; }
+  .demo .hint { font-size: 12px; color: #6e6e8a; line-height: 1.7; }
 </style>
 </head>
 <body>
 
-<!-- 预览页的全部内容就这一行：
-     引入组件脚本 + data-demo（组件检测到该属性后自动插入演示区）。
-     真实项目接入时不要加 data-demo，自己写 <sort-bar …> 标签即可。 -->
-<script src="./sort-bar.js" data-demo></script>
+<div class="demo">
+  <h1>排序栏组件 · 预览（使用方示例）</h1>
+
+  <!-- 这就是真实项目的接入方式：引入脚本注册组件，然后直接写标签 -->
+  <div class="sort-bar">
+    <sort-bar label="排序" label-name="名称" label-count="数量" label-time="时间"
+              field="name" order="asc" count="4" count-label="个文件夹"></sort-bar>
+  </div>
+
+  <ul id="demoList"></ul>
+
+  <p class="hint">
+    组件只派发 <code>sort-change</code>（composed: true），不取数据、不改自己的属性。<br />
+    下面这段排序逻辑属于「使用方」——主应用走 <code>web/src/sort/index.js</code> 适配层，
+    这里用一份等价的最简实现演示。
+  </p>
+</div>
+
+<script src="./sort-bar.js"></script>
+
+<script> // dsh-skip-sensitive
+(function () {
+  "use strict";
+
+  // ── 以下全部属于「使用方」示例：演示数据 + 排序 + 渲染。组件本身不含这些 ──
+  var DEMO_DATA = [
+    { name: "共鸣者", count: 23161, mtime: 1733e9 },
+    { name: "UI", count: 1265, mtime: 1734e9 },
+    { name: "(gamebanana)", count: 1271, mtime: 1732e9 },
+    { name: "NPC", count: 45, mtime: 1735e9 },
+  ];
+
+  // 字段名与数据属性不同名（对外 time，数据里是 mtime），必须走映射取值，
+  // 直接用 row[field] 会取到 undefined，排序静默失效。
+  var ACCESSOR = {
+    name: function (row) { return row.name; },
+    count: function (row) { return row.count; },
+    time: function (row) { return row.mtime; },
+  };
+
+  var collator = new Intl.Collator("zh-CN");
+  var listEl = document.getElementById("demoList");
+
+  function renderRows(rows) {
+    listEl.innerHTML = rows.map(function (row) {
+      return "<li><span>" + row.name + "</span><span>" + row.count + " 张</span></li>";
+    }).join("");
+  }
+
+  function sortRows(spec) {
+    var direction = spec.order === "desc" ? -1 : 1;
+    var read = ACCESSOR[spec.field] || ACCESSOR.name;
+    // 文本字段用 collator（中文拼音序），数值字段必须数值相减 ——
+    // 把数字也交给 collator 会按字符串字典序排（"1265" < "45"），看起来像乱序。
+    var isTextField = spec.field === "name";
+    return DEMO_DATA.slice().sort(function (a, b) {
+      var left = read(a);
+      var right = read(b);
+      var delta = isTextField
+        ? collator.compare(String(left), String(right))
+        : Number(left) - Number(right);
+      delta = direction * delta;
+      return delta !== 0 ? delta : collator.compare(a.name, b.name);
+    });
+  }
+
+  var bar = document.querySelector("sort-bar");
+  bar.addEventListener("sort-change", function (event) {
+    bar.setAttribute("field", event.detail.field);
+    bar.setAttribute("order", event.detail.order);
+    renderRows(sortRows(event.detail));
+  });
+
+  renderRows(sortRows({ field: "name", order: "asc" }));
+})();
+</script>
 
 </body>
 </html>
