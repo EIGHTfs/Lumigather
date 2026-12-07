@@ -248,7 +248,7 @@ gallery.appendChild(grid);
     gallery.style.display = "";
 
     // 排序栏（作用于文件夹：卡片 + 叶子平铺分组）
-    // 组件是单文件 Web Component（./sort-bar.html）：只显示状态 + 派发 sort-change，
+    // 组件是单文件 Web Component（./sort-bar.js）：只显示状态 + 派发 sort-change，
     // 不改数据、不取数据。这里把 state 灌进属性、把事件写回 state 后重渲染。
     // 外层保留 .sort-bar 容器：收藏页与游客页也用同一个类，保证三处布局一致
     // （padding / margin-bottom 由 .sort-bar 提供，组件 :host 不再重复设置）。

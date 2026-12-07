@@ -42,7 +42,7 @@
   display: flex; align-items: center; gap: 8px;
   margin-bottom: 14px; padding: 8px 4px;
 }
-/* 排序按钮样式已移入单文件组件 web/sort-bar.html（Shadow DOM 内自带）；
+/* 排序按钮样式已移入单文件组件 web/sort-bar.js（Shadow DOM 内自带）；
    这里只保留收藏页/游客页仍在用的 .sort-bar 容器与 .sort-count 计数。 */
 .sort-count { margin-left: auto; font-size: 12px; color: var(--muted); }
 

@@ -228,8 +228,10 @@
         });
     }
     injectWebComponent('/auto-update-settings.html', 'au-tpl');
-    injectWebComponent('/sort-bar.html', 'sb-tpl');
   </script>
+  <!-- 排序栏组件是标准 Custom Element，单文件 .js，直接引入即可；
+       不经过上面的 fetch 注入（那条路径只服务于仍是单文件 .html 的旧组件）。 -->
+  <script src="./sort-bar.js"></script>
   <script src="./app.js?v=48"></script>
 </body>
 </html>

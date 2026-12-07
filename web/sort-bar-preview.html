@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>排序栏组件 · 预览</title>
+<style>
+  /* 仅本预览页的底色，组件自身的样式全在 sort-bar.js 的 shadow root 里 */
+  body {
+    margin: 0; min-height: 100vh;
+    background: #0e0e12; color: #e4e4ef;
+    font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+</style>
+</head>
+<body>
+
+<!-- 预览页的全部内容就这一行：
+     引入组件脚本 + data-demo（组件检测到该属性后自动插入演示区）。
+     真实项目接入时不要加 data-demo，自己写 <sort-bar …> 标签即可。 -->
+<script src="./sort-bar.js" data-demo></script>
+
+</body>
+</html>
