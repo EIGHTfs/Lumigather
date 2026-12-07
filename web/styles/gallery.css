@@ -46,6 +46,21 @@
    这里只保留收藏页/游客页仍在用的 .sort-bar 容器与 .sort-count 计数。 */
 .sort-count { margin-left: auto; font-size: 12px; color: var(--muted); }
 
+/* ─── 排序栏窄屏（≤640px）：换行交给宿主决定 ───
+   组件里零 @media（Shadow DOM 的 @media 按视口算、不按容器算，组件嵌在抽屉里会误判），
+   所以在宿主这一层改：令牌 --sb-wrap 控制是否换行，::part(count) 把数量换到第二行并左对齐。
+   为什么数量用 ::part 而不是令牌：`flex: 1 0 100%` 是复合值，拆成多个令牌太碎；
+   ::part 是组件对外公开的样式接口，语义更直接。
+   放在 gallery.css 而不是 topbar.css：排序栏是 gallery 视图的组件（.sort-bar 容器也定义在本文件）。 */
+@media (max-width: 640px) {
+  sort-bar { --sb-wrap: wrap; }
+  sort-bar::part(count) {
+    flex: 1 0 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
 /* ─── Folder cards (browser view) ─── */
 .folder-wrap {
   display: grid;

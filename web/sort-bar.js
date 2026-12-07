@@ -37,11 +37,16 @@ SORT_BAR_TEMPLATE.innerHTML = `
     --sb-font-sm: var(--font-sm, 12px);
     --sb-icon: var(--icon-size-sm, 15px);
     --sb-transition: var(--transition, .2s);
+    /* 整体是否换行**由宿主决定**：桌面保持 nowrap，窄屏宿主改成 wrap。
+       组件自己不做屏幕尺寸判断 —— Shadow DOM 里的媒体查询是按「视口」算、不是按「容器」算，
+       组件嵌在侧栏/抽屉里（容器 372、视口 1440）时根本不会命中，判断权必须交给最了解上下文的那一层。
+       所以本文件里一条媒体查询都没有（验收 grep 去掉空格后应为 0）。 */
+    --sb-wrap: nowrap;
 
     /* 只负责内部布局：外层 padding / margin-bottom 由宿主容器的 .sort-bar 提供，
        避免与容器样式叠加。flex:1 让组件占满外层 flex 容器的剩余宽度，
        否则内部 .count 的 margin-left:auto 只能在组件自身范围内生效，右侧计数不会贴右。 */
-    display: flex; align-items: center; gap: var(--sb-space-2);
+    display: flex; flex-wrap: var(--sb-wrap); align-items: center; gap: var(--sb-space-2);
     flex: 1; min-width: 0;
     font-family: inherit;
   }
@@ -53,6 +58,7 @@ SORT_BAR_TEMPLATE.innerHTML = `
   .group { display: inline-flex; gap: var(--sb-space-1); }
 
   .btn {
+    white-space: nowrap;   /* 按钮文字不内折：组件自身品质，不是响应式判断 */
     display: inline-flex; align-items: center; gap: var(--sb-space-1);
     padding: var(--sb-space-1) var(--sb-space-3);
     background: var(--sb-card); color: var(--sb-text);
@@ -84,7 +90,7 @@ SORT_BAR_TEMPLATE.innerHTML = `
 </svg>
 
 <span class="label" part="label"></span>
-<div class="group">
+<div class="group" part="group">
   <button class="btn" type="button" data-field="name"></button>
   <button class="btn" type="button" data-field="count"></button>
   <button class="btn" type="button" data-field="time"></button>
