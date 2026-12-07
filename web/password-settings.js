@@ -15,7 +15,8 @@
 // 1. 图标 sprite 必须在 shadow root 内部：`<use href="#id">` 只在同一 root 内查找，放外面会静默不显示。
 // 2. 颜色/间距/字号/圆角/过渡全部映射到全局令牌并带 fallback：
 //    嵌进主应用时继承主应用令牌跟随主题，单独使用时用默认值，不依赖任何外部样式表。
-// 3. 只做自己那件事：提交时自己 POST /api/change-password（字段名以 server/routes/auth.js 为准：password / oldPassword），
+// 3. 只做自己那件事：提交时自己 POST 改密路由（默认地址见 PW_DEFAULT_ENDPOINT，宿主可换），
+//    字段名以 server/routes/auth.js 为准：password / oldPassword，
 //    成功后派发 password-change（bubbles + composed，能穿出 shadow 边界），由宿主决定后续（如刷新登录态）。
 // 4. i18n 三层渐进，不依赖宿主任何 i18n 库：
 //    ① 元素属性 text-current / text-next / text-confirm / text-submit / text-hint / text-saved / text-mismatch / text-too-short
@@ -24,6 +25,10 @@
 //
 // 本文件是普通 <script>（非 module）：顶层声明统一加 PW_SETTINGS_ 前缀避免污染宿主全局；
 // 不使用 IIFE 包住整个组件 —— 审计的 max-function-length 会把 IIFE 也算成一个函数。
+
+// 默认接口地址：取自 server/routes/auth.js 的改密路由（字段 password / oldPassword）；
+// 宿主用 endpoint 属性可指到自己的地址，组件里不再有第二处写死的路径。
+const PW_DEFAULT_ENDPOINT = "/api/change-password";
 
 const PW_SETTINGS_DEFAULT_TEXT = {
   zh: {
@@ -38,7 +43,8 @@ const PW_SETTINGS_DEFAULT_TEXT = {
     needOld: "请先填写当前密码",
     saved: "密码已更新",
     saving: "提交中…",
-    failed: "提交失败"
+    failed: "提交失败",
+    networkError: "网络异常，请检查连接后重试"
   },
   en: {
     title: "Password",
@@ -52,7 +58,8 @@ const PW_SETTINGS_DEFAULT_TEXT = {
     needOld: "Current password is required",
     saved: "Password updated",
     saving: "Submitting…",
-    failed: "Update failed"
+    failed: "Update failed",
+    networkError: "Network error — check your connection and try again"
   }
 };
 
@@ -69,7 +76,8 @@ const PW_SETTINGS_ATTRS = {
   needOld: "text-need-old",
   saved: "text-saved",
   saving: "text-saving",
-  failed: "text-failed"
+  failed: "text-failed",
+  networkError: "text-network-error"
 };
 
 const PW_SETTINGS_TEMPLATE = document.createElement("template");
@@ -202,22 +210,26 @@ PW_SETTINGS_TEMPLATE.innerHTML = `
   .status[data-tone="error"] { color: var(--pw-danger); }
 </style>
 
+<!-- novalidate + input[required] 是**有意组合**，不是矛盾：
+     校验全由本组件的 JS 做（文案可走三层 i18n、错误能定位到具体字段），
+     所以关掉浏览器原生气泡（novalidate）；但 required 仍保留 —— 屏幕阅读器据此把字段播报为「必填」，
+     这是 a11y 需要的信息，且 novalidate 下不会弹出原生提示打断体验。 -->
 <form class="card" novalidate>
   <p class="card-title" data-text="title"></p>
   <fieldset class="fields">
     <label class="field" data-field="current">
       <span class="field-label" data-text="current"></span>
-      <input type="password" name="current" autocomplete="current-password" />
+      <input type="password" name="current" autocomplete="current-password" required />
       <span class="field-error" data-error="current"></span>
     </label>
     <label class="field" data-field="next">
       <span class="field-label" data-text="next"></span>
-      <input type="password" name="next" autocomplete="new-password" />
+      <input type="password" name="next" autocomplete="new-password" required />
       <span class="field-error" data-error="next"></span>
     </label>
     <label class="field" data-field="confirm">
       <span class="field-label" data-text="confirm"></span>
-      <input type="password" name="confirm" autocomplete="new-password" />
+      <input type="password" name="confirm" autocomplete="new-password" required />
       <span class="field-error" data-error="confirm"></span>
     </label>
   </fieldset>
@@ -248,7 +260,8 @@ function pwSettingsResolveText(host, key) {
 
 class PasswordSettings extends HTMLElement {
   // has-password：是否已设过密码（决定是否显示「当前密码」）；lang：切换内置中英文案
-  static get observedAttributes() { return ["has-password", "lang"]; }
+  // endpoint：接口地址（不传用 PW_DEFAULT_ENDPOINT）；has-password / lang：见各自说明
+  static get observedAttributes() { return ["endpoint", "has-password", "lang"]; }
 
   constructor() {
     super();
@@ -261,6 +274,16 @@ class PasswordSettings extends HTMLElement {
   }
 
   get hasPassword() { return this.hasAttribute("has-password"); }
+
+  /** 接口地址：宿主可用 endpoint 属性指到自己的路由，不传则用 PW_DEFAULT_ENDPOINT。
+   *  为什么由组件自己发这一次请求（有意识的取舍，不是漏做抽象）：
+   *  表单的提交中/禁用/字段级错误/成功提示是同一个交互闭环，如果把这套状态机交给宿主，
+   *  宿主就得复刻 loading、错误定位、禁用恢复，接入成本反而更高、复用性下降；
+   *  组件只暴露「地址可换 + 结果以 composed 事件告知」这两个接口，边界清晰。 */
+  get endpoint() {
+    const custom = (this.getAttribute("endpoint") || "").trim();
+    return custom || PW_DEFAULT_ENDPOINT;
+  }
 
   connectedCallback() {
     this._renderTexts();
@@ -362,14 +385,19 @@ class PasswordSettings extends HTMLElement {
     this._submitBtn.disabled = true;
     this._setStatus(pwSettingsResolveText(this, "saving"));
     try {
-      const response = await fetch("/api/change-password", {
+      const response = await fetch(this.endpoint, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
+      if (!response.ok) {
+        // 后端明确返回的业务错误（有 error 文案）→ 标记后原样展示，用户能看懂
+        const businessError = new Error(data && data.error ? data.error : `HTTP ${response.status}`);
+        businessError.pwBusinessError = true;
+        throw businessError;
+      }
 
       this._form.reset();
       this._setStatus(pwSettingsResolveText(this, "saved"), "ok");
@@ -380,7 +408,14 @@ class PasswordSettings extends HTMLElement {
         detail: { passwordSet: true }
       }));
     } catch (error) {
-      this._setStatus((error && error.message) || pwSettingsResolveText(this, "failed"), "error");
+      // 业务错误照原样显示（用户能看懂「旧密码错误」这类提示）；
+      // 网络断开/解析失败等意外异常（TypeError: Failed to fetch、Unexpected token…）统一兜底成友好文案，
+      // 不把英文技术术语直接甩给用户。兜底文案同样走三层 i18n，宿主可覆盖。
+      const isBusinessError = Boolean(error && error.pwBusinessError);
+      const message = isBusinessError
+        ? error.message
+        : pwSettingsResolveText(this, "networkError");
+      this._setStatus(message, "error");
     } finally {
       this._busy = false;
       this._submitBtn.disabled = false;
