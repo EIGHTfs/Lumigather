@@ -15,6 +15,10 @@
 .logo-icon { font-size: 20px; color: var(--accent); }
 .logo-text { font-weight: 700; font-size: 18px; letter-spacing: .5px; }
 
+/* 操作区（搜索/上传/语言/登录/设置）在 DOM 里位于 .nav-scroll 之前，桌面端靠 order 排回右侧；
+   gap 保持 24px、搜索框自身 margin-left:12px 也保留，保证桌面几何与改造前逐像素一致。 */
+.header-actions { display: flex; align-items: center; gap: 24px; flex-shrink: 0; order: 2; }
+
 .sidebar-toggle {
   background: none; border: none; color: var(--muted);
   font-size: 16px; cursor: pointer; padding: 6px 10px;
@@ -24,6 +28,7 @@
 
 .nav-scroll {
   /* 分类栏：外层 div 包裹、动态宽度，分类过多时可横向滑动 */
+  order: 1;   /* 桌面端视觉顺序：logo → 分类 → 操作区（DOM 顺序相反，见 .header-actions） */
   flex: 1; min-width: 0; margin-left: 16px;
   overflow-x: auto; overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
@@ -58,17 +63,30 @@
   color: var(--text); font-size: 13px; width: 100%;
 }
 
-/* ─── 窄屏断点（补设计，不是回退改造） ───
-   判据：`.header` 从首版起就是 `gap: 24px; padding: 0 24px`，**从来没有宽度断点**，
-   375px 下固定开销（padding 48 + gap 24×6 + 额外 margin 36 ≈ 228px）把 7 个元素挤到只剩 147px，
-   溢出 109px（SVG 图标 16→18px 只贡献了 6px，不是根因，故不改图标尺寸）。
-   所以这里做的是**补宽断点**：窄屏收紧间距/内边距/搜索框宽度，元素一个都不删、桌面样式一行不动。
-   实测（375px）：溢出 109 → 0；每个可见按钮 right ≤ 375。 */
+/* ─── 窄屏断点：顶栏改两行（补设计，不是回退改造） ───
+   判据：`.header` 从首版起就是 `gap:24px; padding:0 24px`，从来没有宽度断点；
+   375px 下固定开销约 228px，7 个元素挤到只剩 147px（溢出 109px），分类栏 clientWidth 只剩 31px（等于不可用）。
+   SVG 图标 16→18px 只贡献 6px，不是根因，故不动图标尺寸。
+   布局：第一行 ☰ + logo + 操作区（搜索收成图标，点开/聚焦展开），第二行分类 chips 整行。
+   换行顺序靠 DOM 顺序（.nav-scroll 在 .header-actions 之后）+ order 控制，桌面端一行不受影响。 */
 @media (max-width: 640px) {
-  .header { gap: 8px; padding: 0 12px; }
-  .nav-scroll { margin-left: 0; }
-  .search-box { width: 72px; margin-left: 0; }
-  .search-box:focus-within { width: 110px; }
+  /* 顶栏行改 auto：header 才能被两行内容撑高，--header-h 由 main.js 的 ResizeObserver 回写实际高度 */
+  .app { grid-template-rows: auto 1fr; }
+  .header { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+  .header-actions { order: 2; gap: 8px; margin-left: auto; }
+  .nav-scroll { order: 3; flex: 0 0 100%; margin-left: 0; }
+  /* 搜索框收成图标按钮：聚焦（点图标会 focus 输入框）才展开成完整输入框 */
+  .search-box {
+    width: 32px; padding: 0; justify-content: center; gap: 0;
+    margin-left: 0; background: none; border-color: transparent;
+  }
+  .search-box .search-icon { cursor: pointer; }
+  .search-box input { width: 0; padding: 0; opacity: 0; }
+  .search-box:focus-within {
+    width: 148px; padding: 6px 10px; gap: 8px;
+    background: var(--card); border-color: var(--accent);
+  }
+  .search-box:focus-within input { width: 100%; padding: initial; opacity: 1; }
   .lang-btn { margin-left: 0; padding: 5px 8px; }
   .settings-btn { padding: 6px; }
 }

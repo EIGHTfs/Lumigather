@@ -52,20 +52,25 @@
         <span class="logo-icon" id="logoIcon"><svg class="icon icon--fill" aria-hidden="true" focusable="false"><use href="#i-diamond"></use></svg></span>
         <span class="logo-text"><!-- @brand:displayTitle --></span>
       </div>
+      <!-- 操作区：搜索/上传/语言/登录/设置先分组，窄屏换成两行时才有可控的换行单元 -->
+      <div class="header-actions">
+        <div class="search-box">
+          <span class="search-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg></span>
+          <input type="text" id="search" data-i18n-ph="search" placeholder="Search…" />
+        </div>
+        <button class="upload-btn" id="uploadBtn" data-i18n-title="upload" title="Upload"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg></button>
+        <input type="file" id="fileInput" multiple accept="image/*" style="display:none"/>
+        <button class="lang-btn" id="langBtn" title="Switch language">中/EN</button>
+        <button class="settings-btn" id="loginBtn" data-i18n-title="login" title="Login" style="display:none"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg></button>
+        <button class="settings-btn" id="settingsBtn" data-i18n-title="settings" title="Settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg></button>
+      </div>
+      <!-- 分类导航放在操作区**之后**：DOM 顺序决定换行顺序，窄屏时整行落到第二行；
+           桌面端用 order 把它排回"logo 右侧、操作区之前"的原视觉顺序 -->
       <div class="nav-scroll">
         <nav class="nav" id="nav">
           <button class="nav-btn active" data-filter="all" data-i18n="all">全部 All</button>
         </nav>
       </div>
-      <div class="search-box">
-        <span class="search-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg></span>
-        <input type="text" id="search" data-i18n-ph="search" placeholder="Search…" />
-      </div>
-      <button class="upload-btn" id="uploadBtn" data-i18n-title="upload" title="Upload"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg></button>
-      <input type="file" id="fileInput" multiple accept="image/*" style="display:none"/>
-      <button class="lang-btn" id="langBtn" title="Switch language">中/EN</button>
-      <button class="settings-btn" id="loginBtn" data-i18n-title="login" title="Login" style="display:none"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg></button>
-      <button class="settings-btn" id="settingsBtn" data-i18n-title="settings" title="Settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg></button>
     </header>
 
     <!-- Sidebar -->

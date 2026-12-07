@@ -39,9 +39,32 @@ import { DEFAULT_ORDER } from "./sort/index.js";
 
   /* ─── 登录态：实现见 auth.js ─── */
 
+  /* ─── 顶栏布局：高度回写 + 窄屏搜索展开 ─── */
+  // 顶栏高度写进 --header-h：窄屏是两行，高度不再是 60px，而 .app 的 grid 行、
+  // .sidebar 的 top、.settings-panel 的 top/height 三处都在消费它 ⇒ 用 ResizeObserver
+  // 量真实 offsetHeight 回写，不写死估算值（顶栏行在窄屏改成 auto，所以不会反过来影响自身高度）。
+  function bindHeaderLayout() {
+    const header = document.querySelector(".header");
+    if (!header) return;
+    const applyHeaderHeight = () => {
+      const height = header.offsetHeight;
+      if (height > 0) document.documentElement.style.setProperty("--header-h", height + "px");
+    };
+    applyHeaderHeight();
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(applyHeaderHeight).observe(header);
+    else window.addEventListener("resize", applyHeaderHeight);
+
+    // 窄屏搜索收成图标：点图标把焦点给输入框，:focus-within 负责展开
+    const searchIcon = header.querySelector(".search-box .search-icon");
+    if (searchIcon && dom.searchInput) {
+      searchIcon.addEventListener("click", () => dom.searchInput.focus());
+    }
+  }
+
   /* ─── Init: load config ─── */
   async function init() {
     loadCollapsed();
+    bindHeaderLayout();
     await refreshAuth();
     try {
       const data = await window.API.apiGet("/lumigather");

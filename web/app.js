@@ -1548,8 +1548,24 @@
       uploadBtn,
       fileInput
     } = dom;
+    function bindHeaderLayout() {
+      const header = document.querySelector(".header");
+      if (!header) return;
+      const applyHeaderHeight = () => {
+        const height = header.offsetHeight;
+        if (height > 0) document.documentElement.style.setProperty("--header-h", height + "px");
+      };
+      applyHeaderHeight();
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(applyHeaderHeight).observe(header);
+      else window.addEventListener("resize", applyHeaderHeight);
+      const searchIcon = header.querySelector(".search-box .search-icon");
+      if (searchIcon && dom.searchInput) {
+        searchIcon.addEventListener("click", () => dom.searchInput.focus());
+      }
+    }
     async function init() {
       loadCollapsed();
+      bindHeaderLayout();
       await refreshAuth();
       try {
         const data = await window.API.apiGet("/lumigather");
