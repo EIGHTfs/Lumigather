@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>视口探针</title>
+<style>
+  body { margin: 0; padding: 24px 16px; background: #0e0e12; color: #e4e4ef;
+         font-family: system-ui, -apple-system, "PingFang SC", sans-serif; line-height: 1.9; }
+  h1 { font-size: 15px; color: #6e6e8a; font-weight: 500; margin: 0 0 16px; }
+  .row { display: flex; justify-content: space-between; padding: 10px 0;
+         border-bottom: 1px solid #2a2a38; font-size: 16px; }
+  .row:last-child { border-bottom: none; }
+  .k { color: #6e6e8a; }
+  .v { font-weight: 600; font-variant-numeric: tabular-nums; color: #b794ff; }
+  .verdict { margin-top: 20px; padding: 14px; border-radius: 10px;
+             background: #1e1e28; border: 1px solid #2a2a38; font-size: 17px; text-align: center; }
+  .verdict.below { border-color: #34d399; color: #34d399; }
+  .verdict.above { border-color: #f87171; color: #f87171; }
+</style>
+</head>
+<body>
+<h1>视口探针（只读，不改任何设置）</h1>
+<p style="font-size:13px;color:#6e6e8a;margin:0 0 18px;line-height:1.8">
+  排查响应式布局时用：确认当前设备的 CSS 宽度与 DPR，判断它命中哪个断点。<br />
+  「CSS 宽度」是媒体查询真正比较的值（物理像素要除以 DPR）；底部大字直接给出结论。
+</p>
+<div id="rows"></div>
+<div class="verdict" id="verdict"></div>
+
+<script> // dsh-skip-sensitive
+  // 断点阈值：与 topbar.css 里的 @media (max-width: 640px) 保持一致
+  var MOBILE_BREAKPOINT_PX = 640;
+
+  var rows = [
+    ["CSS 宽度 (innerWidth)", window.innerWidth + "px"],
+    ["CSS 高度 (innerHeight)", window.innerHeight + "px"],
+    ["设备像素比 (DPR)", String(window.devicePixelRatio)],
+    ["物理宽度", Math.round(window.innerWidth * window.devicePixelRatio) + "px"],
+    ["命中窄屏断点?", window.matchMedia("(max-width: " + MOBILE_BREAKPOINT_PX + "px)").matches ? "是" : "否"],
+  ];
+
+  var box = document.getElementById("rows");
+  rows.forEach(function (pair) {
+    var row = document.createElement("div");
+    row.className = "row";
+    var k = document.createElement("span");
+    k.className = "k";
+    k.textContent = pair[0];
+    var v = document.createElement("span");
+    v.className = "v";
+    v.textContent = pair[1];
+    row.appendChild(k);
+    row.appendChild(v);
+    box.appendChild(row);
+  });
+
+  var isNarrow = window.innerWidth <= MOBILE_BREAKPOINT_PX;
+  var verdict = document.getElementById("verdict");
+  verdict.className = "verdict " + (isNarrow ? "below" : "above");
+  verdict.textContent = window.innerWidth + "px " + (isNarrow ? "≤" : ">") + " " + MOBILE_BREAKPOINT_PX + "px → "
+    + (isNarrow ? "走窄屏布局（两行顶栏 + 全屏抽屉）" : "走桌面布局");
+</script>
+</body>
+</html>
