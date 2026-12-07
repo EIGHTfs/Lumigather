@@ -7,6 +7,7 @@ package data
 
 import com.eightfs.lumigather.data.autoScrollStepDp
 import com.eightfs.lumigather.data.hasReachedScrollEnd
+import com.eightfs.lumigather.data.isLayoutMeasured
 import com.eightfs.lumigather.data.overflowsContainer
 import com.eightfs.lumigather.data.shouldPauseAutoScroll
 import kotlin.test.Test
@@ -43,6 +44,15 @@ class AutoScrollMetricsTest {
         assertTrue(hasReachedScrollEnd(scrolledDp = 100f, overflowDp = 100f))
         assertFalse(hasReachedScrollEnd(scrolledDp = 99f, overflowDp = 100f))
         assertTrue(hasReachedScrollEnd(scrolledDp = 99.6f, overflowDp = 100f), "末尾 0.4dp 内即算到头（不追 0.4dp）")
+    }
+
+    @Test
+    fun layoutReadinessIsDistinguishedFromScrolledToEnd() {
+        // 首帧 layoutInfo 是初始值（totalItemsCount = 0），此时 canScrollForward 也是 false ——
+        // 必须能区分"还没测量"与"真到底"，否则开局会空转一个停留周期。
+        assertFalse(isLayoutMeasured(0), "totalItemsCount = 0 → 布局未完成，不能当成到末尾")
+        assertTrue(isLayoutMeasured(1), "本组件的 LazyRow 恒为 1 个条目，测量完成后就是 1")
+        assertTrue(isLayoutMeasured(5))
     }
 
     @Test

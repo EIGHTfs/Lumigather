@@ -17,6 +17,7 @@ package ui.components
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.eightfs.lumigather.data.autoScrollStepDp
+import com.eightfs.lumigather.data.isLayoutMeasured
 import com.eightfs.lumigather.data.shouldPauseAutoScroll
 import com.tencent.kuikly.compose.foundation.gestures.scrollBy
 import com.tencent.kuikly.compose.foundation.layout.padding
@@ -69,7 +70,14 @@ fun AutoScrollText(
                 scrollState.scrollBy(stepDp)
                 delay(HomeLayout.AUTO_SCROLL_FRAME_MS)
             } else {
-                // 走到末尾（或本来就不溢出）：停一会儿再跳回开头
+                // 首帧还没测量完时 `canScrollForward` 也是 false，与"真的滚到底"无法区分 ——
+                // 不区分就会在开局空转一个 STAY 周期（真机表现：进页面后第一秒不滚）。
+                // totalItemsCount == 0 表示布局尚未完成 → 让出一帧再看，不消耗停留时间。
+                if (!isLayoutMeasured(scrollState.layoutInfo.totalItemsCount)) {
+                    delay(HomeLayout.AUTO_SCROLL_FRAME_MS)
+                    continue
+                }
+                // 布局已完成且不能向前滚 = 真的到末尾（或本来就不溢出）：停一会儿再跳回开头
                 delay(HomeLayout.AUTO_SCROLL_STAY_MS)
                 scrollState.scrollToItem(0)
                 delay(HomeLayout.AUTO_SCROLL_FRAME_MS)

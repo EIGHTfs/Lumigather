@@ -31,3 +31,17 @@ fun hasReachedScrollEnd(scrolledDp: Float, overflowDp: Float, toleranceDp: Float
  */
 fun shouldPauseAutoScroll(isUserScrolling: Boolean, hasContent: Boolean, enabled: Boolean): Boolean =
     !enabled || !hasContent || isUserScrolling
+
+/**
+ * 懒加载列表是否已经完成首次测量。
+ *
+ * `LazyListState.layoutInfo` 在首帧用的是初始值（`LazyListState.kt` 里的 `totalItemsCount = 0`），
+ * 那时 `canScrollForward` 同样是 `false` —— **和"真的滚到底"无法区分**。
+ * 分不清的后果：进页面先空转一个 STAY 周期（真机表现是"第一秒不滚"）。
+ *
+ * 判据用 `totalItemsCount == 0` 而不是别的信号：
+ *   - 它只在"还没有任何条目参与布局"时为 0，一旦测量完成就 ≥ 条目数（本组件恒为 1）
+ *   - `canScrollForward` 两种情形都是 false，不能用
+ *   - 这正是 `LazyListState` 自己判断索引越界时用的同一个量
+ */
+fun isLayoutMeasured(totalItemsCount: Int): Boolean = totalItemsCount > 0
