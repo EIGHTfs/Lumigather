@@ -24,7 +24,7 @@ private const val SAMPLE_BASE_URL = "http://server.test"
 private const val SAMPLE_ROOT_PATH = "/root/honkai"
 
 // 样本分类名：站点配置 fixture 与断言共用一份，改的时候只改这里
-private const val SAMPLE_CATEGORY_NAME = "崩坏3"
+private const val SAMPLE_CATEGORY_NAME = "示例分类"
 
 // 假的传输层：把"发出去的请求"和"要回的响应"都变成可断言的变量。
 // 有了它，ApiClient 的四种失败分支都能在毫秒级覆盖，不必真去构造 500 或坏 JSON。
@@ -57,9 +57,9 @@ class UrlBuilderTest {
 
     @Test
     fun percentEncodeEncodesSpaceAndUtf8Path() {
-        // 这条路径就是实测里 原神 分类的 root 末段：空格 + en dash(–) + 中文。
-        val encoded = UrlBuilder.percentEncode("Genshin Impact – 原神")
-        assertEquals("Genshin%20Impact%20%E2%80%93%20%E5%8E%9F%E7%A5%9E", encoded)
+        // 要验的是「空格 + en dash(–) + 中文」这三种字符的编码，具体叫什么名字无关紧要
+        val encoded = UrlBuilder.percentEncode("Example Dir – 示例目录")
+        assertEquals("Example%20Dir%20%E2%80%93%20%E7%A4%BA%E4%BE%8B%E7%9B%AE%E5%BD%95", encoded)
     }
 
     @Test
