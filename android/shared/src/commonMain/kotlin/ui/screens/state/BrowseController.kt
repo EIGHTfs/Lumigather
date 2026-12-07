@@ -113,6 +113,25 @@ class BrowseController(
     suspend fun loadCategory(categoryName: String) {
         // 切分类先清栈：否则会带着上一个分类的层级
         pathStack.clear()
+
+        // 面包屑**立即**换成新分类的根，并在同一次写入里清空内容。
+        //
+        // 为什么切分类可以不等请求、而"进文件夹 / 返回上级"必须等：新分类的根路径是**确定**的，
+        // 不依赖服务端返回；而且分类 chip 已经高亮了，路径还写着旧分类就是界面自相矛盾。
+        // 相反，进/退目录的目标路径是"内容的一部分"，失败时不该显示一个不存在的路径
+        // （见 loadCurrentDir 里"面包屑与内容一起写"的注释），那边继续等成功才变。
+        //
+        // **必须同时清 dirEntries**：只改面包屑会让界面变成「面包屑是新分类、列表还是旧分类」——
+        // 那是另一种错配，比原来的更糟。
+        channel.mutate {
+            it.copy(
+                breadcrumbs = listOf(categoryName),
+                canGoUp = false,
+                dirEntries = emptyList(),
+                isLoadingPage = true,
+            )
+        }
+
         val restored = restorePathFromMemory(categoryName)
         loadCurrentDir(categoryName)
         if (!restored) return
