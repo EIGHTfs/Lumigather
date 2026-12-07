@@ -20,6 +20,8 @@ export const dom = {
   empty: document.getElementById("empty"),
   collapseBtn: document.getElementById("sidebarToggle"),
   app: document.querySelector(".app"),
+  sidebar: document.querySelector(".sidebar"),
+  drawerBackdrop: document.getElementById("drawerBackdrop"),
   searchInput: document.getElementById("search"),
   langBtn: document.getElementById("langBtn"),
 

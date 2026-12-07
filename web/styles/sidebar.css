@@ -52,3 +52,20 @@
 .dir-item .dir-icon { color: var(--accent2); opacity: .85; }
 .dir-item:hover .dir-icon,
 .dir-item.active .dir-icon { color: var(--accent); opacity: 1; }
+
+/* ─── 窄屏（≤640px）：侧栏改覆盖式全屏抽屉 ───
+   与桌面「折叠成窄条」是两套语义：桌面切 `.app.collapsed`，窄屏切 `.sidebar.open`（见 main.js）。
+   这里把侧栏移出文档流，配合 base.css 的单列网格，主内容就不会再被它挤压。 */
+@media (max-width: 640px) {
+  .sidebar {
+    position: fixed;
+    top: var(--header-h);           /* T69 的 ResizeObserver 会把顶栏实际高度写进该变量 */
+    left: 0; right: 0; bottom: 0;
+    width: 100%;
+    z-index: 30;                    /* 高于遮罩(25)、低于设置面板(200) */
+    transform: translateX(-100%);
+    transition: transform var(--transition-slow);
+    border-right: none;
+  }
+  .sidebar.open { transform: translateX(0); }
+}

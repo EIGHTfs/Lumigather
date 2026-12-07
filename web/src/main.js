@@ -709,10 +709,23 @@ gallery.appendChild(grid);
     else lbPrev();
   }, { passive: false });
 
+  /* ─── 侧栏 ☰：桌面折叠窄条 / 窄屏抽屉（两套语义不混，见 sidebar.css 的窄屏断点） ─── */
+  const narrowScreen = window.matchMedia("(max-width: 640px)");
+  function closeDrawers() {
+    if (dom.sidebar) dom.sidebar.classList.remove("open");
+    dom.settingsPanel.classList.remove("open");
+  }
   collapseBtn.addEventListener("click", () => {
+    if (narrowScreen.matches) {
+      // 窄屏：侧栏是覆盖式抽屉，切 .open；不动 .app.collapsed（那是桌面折叠语义）
+      if (dom.sidebar) dom.sidebar.classList.toggle("open");
+      return;
+    }
     app.classList.toggle("collapsed");
     collapseBtn.innerHTML = icon("caret", { rotate: app.classList.contains("collapsed") ? "right" : "left" });
   });
+  if (dom.drawerBackdrop) dom.drawerBackdrop.addEventListener("click", closeDrawers);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawers(); });
 
   /* ─── Settings ─── */
   // “展开折叠都是点设置按钮，单独搞个关闭按钮”→ ⚙ 切换 open，✕ 只关不切换

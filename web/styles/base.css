@@ -102,3 +102,19 @@ img {
 .card, .lb-img { -webkit-user-drag: none; }
 .card img { -webkit-user-drag: none; user-select: none; -webkit-touch-callout: none; }
 */
+
+/* ─── 窄屏（≤640px）：主布局改单列 ───
+   判据：`.app` 原本是 `grid-template-columns: var(--sidebar-w) 1fr`，侧栏常驻 240px，
+   375px 下主内容只剩 135px。窄屏把侧栏移出网格（改覆盖式抽屉，见 sidebar.css），
+   这一列也必须一起取消 —— 否则「侧栏即使 position:fixed 了，那一列仍占着位置」，`.main` 依旧被挤压。
+   桌面（>640px）完全不受影响。 */
+@media (max-width: 640px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "header"
+      "main";
+  }
+  /* 桌面折叠态（.collapsed）在窄屏没有意义（侧栏已脱离文档流），别让它把单列改回两列 */
+  .app.collapsed { grid-template-columns: 1fr; }
+}

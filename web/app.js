@@ -91,6 +91,8 @@
     empty: document.getElementById("empty"),
     collapseBtn: document.getElementById("sidebarToggle"),
     app: document.querySelector(".app"),
+    sidebar: document.querySelector(".sidebar"),
+    drawerBackdrop: document.getElementById("drawerBackdrop"),
     searchInput: document.getElementById("search"),
     langBtn: document.getElementById("langBtn"),
     settingsPanel: document.getElementById("settingsPanel"),
@@ -2141,9 +2143,22 @@
       if (e.deltaY > 0 || e.deltaX > 0) lbNext();
       else lbPrev();
     }, { passive: false });
+    const narrowScreen = window.matchMedia("(max-width: 640px)");
+    function closeDrawers() {
+      if (dom.sidebar) dom.sidebar.classList.remove("open");
+      dom.settingsPanel.classList.remove("open");
+    }
     collapseBtn.addEventListener("click", () => {
+      if (narrowScreen.matches) {
+        if (dom.sidebar) dom.sidebar.classList.toggle("open");
+        return;
+      }
       app.classList.toggle("collapsed");
       collapseBtn.innerHTML = icon("caret", { rotate: app.classList.contains("collapsed") ? "right" : "left" });
+    });
+    if (dom.drawerBackdrop) dom.drawerBackdrop.addEventListener("click", closeDrawers);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeDrawers();
     });
     settingsBtn.addEventListener("click", () => {
       if (state.passwordSet && !state.authed) {
