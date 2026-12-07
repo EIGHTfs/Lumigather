@@ -5,13 +5,13 @@
   position: fixed; inset: 0; z-index: 100;
   background: rgba(4,4,10,.92); backdrop-filter: blur(20px);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  opacity: 0; pointer-events: none; transition: opacity .3s;
+  opacity: 0; pointer-events: none; transition: opacity var(--transition-slow);
   overflow: hidden;  /* 前后图超出部分隐藏，只露出边缘 */
 }
 .lightbox.open { opacity: 1; pointer-events: all; }
 .lb-carousel {
   display: flex; align-items: center; gap: 40px;
-  transition: transform .3s ease;
+  transition: transform var(--transition-slow) ease;
   will-change: transform;
   pointer-events: none;
 }
@@ -32,7 +32,7 @@
   color: #fff; cursor: pointer; border-radius: 50%;
   width: 40px; height: 40px; font-size: 20px;
   display: flex; align-items: center; justify-content: center;
-  transition: .2s; backdrop-filter: blur(6px);
+  transition: var(--transition); backdrop-filter: blur(6px);
 }
 .lb-close:hover, .lb-prev:hover, .lb-next:hover { background: var(--accent); }
 .lb-close { top: 20px; right: 20px; }
@@ -50,7 +50,7 @@
 .settings-btn {
   background: none; border: none; color: var(--muted);
   font-size: 22px; cursor: pointer; padding: 8px;
-  border-radius: 8px; transition: .2s;
+  border-radius: 8px; transition: var(--transition);
 }
 .settings-btn:hover { color: var(--text); background: var(--card); }
 
@@ -58,7 +58,7 @@
 .lang-btn {
   background: none; border: 1px solid var(--border); color: var(--text);
   font-size: 13px; font-weight: 600; cursor: pointer;
-  padding: 5px 12px; border-radius: 8px; transition: .2s;
+  padding: 5px 12px; border-radius: 8px; transition: var(--transition);
   margin-left: 8px; white-space: nowrap;
 }
 .lang-btn:hover { border-color: var(--accent); background: rgba(124,92,252,.08); }
@@ -68,7 +68,7 @@
   position: absolute; top: 16px; left: 76px;
   background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25);
   color: #fff; font-size: 20px; width: 42px; height: 42px;
-  border-radius: 50%; cursor: pointer; z-index: 110; transition: .2s;
+  border-radius: 50%; cursor: pointer; z-index: 110; transition: var(--transition);
 }
 .lb-download:hover { background: rgba(124,92,252,.8); border-color: var(--accent); }
 /* lightbox 收藏按钮 */
@@ -76,6 +76,6 @@
   position: absolute; top: 16px; left: 126px;
   background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25);
   color: #fff; font-size: 20px; width: 42px; height: 42px;
-  border-radius: 50%; cursor: pointer; z-index: 110; transition: .2s;
+  border-radius: 50%; cursor: pointer; z-index: 110; transition: var(--transition);
 }
 .lb-fav:hover { background: rgba(230,57,70,.8); border-color: #e63946; }

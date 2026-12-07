@@ -36,7 +36,7 @@ SORT_BAR_TEMPLATE.innerHTML = `
     --sb-space-3: var(--space-3, 12px);
     --sb-font-sm: var(--font-sm, 12px);
     --sb-icon: var(--icon-size-sm, 15px);
-    --sb-transition: var(--transition, .2s ease);
+    --sb-transition: var(--transition, .2s);
 
     /* 只负责内部布局：外层 padding / margin-bottom 由宿主容器的 .sort-bar 提供，
        避免与容器样式叠加。flex:1 让组件占满外层 flex 容器的剩余宽度，

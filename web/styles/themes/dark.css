@@ -18,8 +18,14 @@
   --space-4:  16px;
   --font-sm:  12px;
   --font-base: 13px;
-  /* 统一过渡时长：交互态（hover/激活/展开）一律引用它，避免各处硬编码 .2s / .15s */
-  --transition: .2s ease;
+  /* 统一过渡时长：交互态一律引用令牌，避免各处硬编码。
+     分档是因为原代码里本来就有 5 种节奏（.15/.2/.25/.3/.4），
+     强行归并成一个值会改变面板滑入、图片展开等动画的手感。 */
+  --transition-fast: .15s;
+  --transition: .2s;
+  --transition-mid: .25s;
+  --transition-slow: .3s;
+  --transition-slower: .4s;
   --sidebar-w: 240px;
   --header-h:  60px;
 }

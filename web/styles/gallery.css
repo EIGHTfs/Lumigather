@@ -58,7 +58,7 @@
   gap: 6px; padding: 16px 14px;
   background: var(--card);
   border: 1px solid var(--border); border-radius: 12px;
-  cursor: pointer; transition: .2s; user-select: none;
+  cursor: pointer; transition: var(--transition); user-select: none;
   min-height: 120px;
 }
 .folder-card:hover { border-color: var(--accent); background: rgba(124,92,252,.08); transform: translateY(-2px); }
@@ -139,7 +139,7 @@
   padding: 10px 14px;
   cursor: pointer;
   user-select: none;
-  transition: background .2s;
+  transition: background var(--transition);
 }
 .zip-group-head:hover { background: rgba(124,92,252,.08); }
 .zip-toggle { color: var(--muted); width: 14px; text-align: center; }
@@ -162,20 +162,20 @@
   cursor: pointer;
   background: var(--card);
   height: var(--card-h, 380px);
-  transition: transform .25s, box-shadow .25s;
+  transition: transform var(--transition-mid), box-shadow var(--transition-mid);
 }
 .card:hover { transform: translateY(-4px); box-shadow: 0 12px 32px rgba(0,0,0,.5); }
 .card img {
   position: absolute; inset: 0; margin: auto;
   max-width: 100%; max-height: 100%;
   width: auto; height: auto;      /* 只限高，宽度等比，不拉伸不变形 */
-  transition: transform .4s;
+  transition: transform var(--transition-slower);
 }
 .card:hover img { transform: scale(1.05); }
 .card-overlay {
   position: absolute; inset: 0;
   background: linear-gradient(to top, rgba(0,0,0,.7) 0%, transparent 50%);
-  opacity: 0; transition: opacity .25s;
+  opacity: 0; transition: opacity var(--transition-mid);
   display: flex; flex-direction: column; justify-content: flex-end;
   padding: 14px;
 }
@@ -187,7 +187,7 @@
   background: rgba(0,0,0,.5); backdrop-filter: blur(6px);
   padding: 3px 9px; border-radius: 20px;
   font-size: 10px; color: #fff;
-  opacity: 0; transition: opacity .2s;
+  opacity: 0; transition: opacity var(--transition);
 }
 .card:hover .card-tag { opacity: 1; }
 /* 卡片收藏角标 */

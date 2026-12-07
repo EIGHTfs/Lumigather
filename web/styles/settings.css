@@ -7,7 +7,7 @@
   height: calc(100vh - var(--header-h));
   height: calc(100svh - var(--header-h));
   background: var(--surface); border-left: 1px solid var(--border);
-  z-index: 200; transition: right .3s ease; display: flex; flex-direction: column;
+  z-index: 200; transition: right var(--transition-slow) ease; display: flex; flex-direction: column;
   box-shadow: -8px 0 32px rgba(0,0,0,.4);
 }
 .settings-panel.open { right: 0; }
@@ -40,7 +40,7 @@
 .add-btn {
   background: var(--accent); border: none; color: #fff;
   padding: 5px 12px; border-radius: 6px; font-size: 12px;
-  cursor: pointer; transition: .2s;
+  cursor: pointer; transition: var(--transition);
 }
 .add-btn:hover { background: var(--accent2); }
 
@@ -48,7 +48,7 @@
 .settings-section input[type="password"] {
   width: 100%; background: var(--card); border: 1px solid var(--border);
   color: var(--text); padding: 10px 14px; border-radius: 8px;
-  font-size: 14px; outline: none; transition: .2s;
+  font-size: 14px; outline: none; transition: var(--transition);
   box-sizing: border-box;
 }
 .settings-section input[type="text"]:focus,
@@ -62,7 +62,7 @@
   position: fixed; inset: 0; z-index: 300;
   background: rgba(4,4,10,.7); backdrop-filter: blur(10px);
   display: flex; align-items: center; justify-content: center;
-  opacity: 0; pointer-events: none; transition: opacity .25s;
+  opacity: 0; pointer-events: none; transition: opacity var(--transition-mid);
 }
 .login-modal.open { opacity: 1; pointer-events: all; }
 .login-box {
@@ -79,14 +79,14 @@
 .login-box input[type="password"] {
   width: calc(100% - 36px); margin: 10px 18px; padding: 11px 14px;
   background: var(--card); border: 1px solid var(--border); color: var(--text);
-  border-radius: 8px; font-size: 14px; outline: none; transition: .2s;
+  border-radius: 8px; font-size: 14px; outline: none; transition: var(--transition);
 }
 .login-box input[type="password"]:focus { border-color: var(--accent); }
 .login-error { font-size: 12px; color: #f87171; padding: 0 18px 4px; }
 .login-submit {
   display: block; width: calc(100% - 36px); margin: 12px 18px 18px;
   padding: 11px; background: var(--accent); color: #fff; border: none;
-  border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: .2s;
+  border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: var(--transition);
 }
 .login-submit:hover { background: var(--accent2); }
 .login-modal .lb-close { top: 16px; right: 16px; }
@@ -96,12 +96,12 @@
 .category-item {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 12px; background: var(--card); border-radius: 8px;
-  margin-bottom: 8px; transition: .2s;
+  margin-bottom: 8px; transition: var(--transition);
 }
 .category-item:hover { background: var(--border); }
 .category-swatch { width: 28px; height: 28px; border-radius: 6px; flex-shrink: 0; }
 .category-item input { flex: 1; background: none; border: none; color: var(--text); font-size: 13px; outline: none; }
-.category-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; transition: .2s; }
+.category-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; transition: var(--transition); }
 .category-del:hover { color: #ff6b6b; }
 .category-add-inline {
   display: flex; align-items: center; gap: 8px;
@@ -154,7 +154,7 @@
 }
 .db-list .db-item {
   padding: 6px 8px; cursor: pointer; font-size: 13px;
-  border-radius: 4px; transition: .15s;
+  border-radius: 4px; transition: var(--transition-fast);
 }
 .db-list .db-item:hover { background: var(--border); }
 .db-actions {

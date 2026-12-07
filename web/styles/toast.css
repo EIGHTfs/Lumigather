@@ -6,7 +6,7 @@
   background: var(--surface); border: 1px solid var(--border);
   color: var(--text); padding: 11px 20px; border-radius: 10px;
   font-size: 13px; z-index: 300; opacity: 0; pointer-events: none;
-  transition: .3s; box-shadow: 0 12px 32px rgba(0,0,0,.5);
+  transition: var(--transition-slow); box-shadow: 0 12px 32px rgba(0,0,0,.5);
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast.success { border-color: #34d399; }

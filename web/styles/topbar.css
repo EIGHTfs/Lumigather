@@ -18,7 +18,7 @@
 .sidebar-toggle {
   background: none; border: none; color: var(--muted);
   font-size: 16px; cursor: pointer; padding: 6px 10px;
-  border-radius: 8px; transition: .2s; flex-shrink: 0;
+  border-radius: 8px; transition: var(--transition); flex-shrink: 0;
 }
 .sidebar-toggle:hover { color: var(--text); background: var(--card); }
 
@@ -39,7 +39,7 @@
 .nav-btn {
   background: transparent; border: none; color: var(--muted);
   padding: 6px 14px; border-radius: 8px; cursor: pointer;
-  font-size: 13px; transition: .2s; flex-shrink: 0;
+  font-size: 13px; transition: var(--transition); flex-shrink: 0;
 }
 .nav-btn:hover { color: var(--text); background: var(--card); }
 .nav-btn.active { color: #fff; background: var(--accent); }
@@ -49,7 +49,7 @@
   background: var(--card); border: 1px solid var(--border);
   border-radius: 8px; padding: 6px 12px; margin-left: 12px;
   /* 搜索输入框：宽度收窄为一半 */
-  width: 100px; transition: .2s; flex-shrink: 0;
+  width: 100px; transition: var(--transition); flex-shrink: 0;
 }
 .search-box:focus-within { border-color: var(--accent); width: 130px; }
 .search-icon { color: var(--muted); font-size: 16px; }

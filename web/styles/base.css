@@ -61,7 +61,7 @@ html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; backg
      布局在滚动过程中恒定；不支持的浏览器回落到 vh。 */
   height: 100vh;
   height: 100svh;
-  transition: grid-template-columns .3s;
+  transition: grid-template-columns var(--transition-slow);
 }
 .app.collapsed { grid-template-columns: 0 1fr; }
 
@@ -78,7 +78,7 @@ html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; backg
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
-.crumb { color: var(--muted); cursor: pointer; transition: .15s; }
+.crumb { color: var(--muted); cursor: pointer; transition: var(--transition-fast); }
 .crumb:hover { color: var(--accent); }
 .crumb.active { color: var(--text); font-weight: 600; cursor: default; }
 .crumb-sep { color: var(--muted); }
@@ -87,7 +87,7 @@ html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; backg
   border: 1px solid var(--border); border-radius: 6px;
   background: var(--surface); color: var(--text);
   font-size: 16px; line-height: 1; padding: 4px 10px;
-  cursor: pointer; transition: .15s; flex-shrink: 0;
+  cursor: pointer; transition: var(--transition-fast); flex-shrink: 0;
 }
 .nav-arrow:hover:not(.disabled) { background: var(--accent); color: #fff; border-color: var(--accent); }
 .nav-arrow.disabled { opacity: .3; cursor: default; }

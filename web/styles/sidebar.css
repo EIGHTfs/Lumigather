@@ -7,7 +7,7 @@
   border-right: 1px solid var(--border);
   display: flex; flex-direction: column;
   overflow: hidden;
-  transition: .3s;
+  transition: var(--transition-slow);
 }
 .sidebar-header {
   display: flex; align-items: center; justify-content: space-between;
@@ -17,7 +17,7 @@
 }
 .collapse-btn {
   background: none; border: none; color: var(--muted); cursor: pointer;
-  font-size: 12px; transition: .2s;
+  font-size: 12px; transition: var(--transition);
 }
 .collapse-btn:hover { color: var(--text); }
 
@@ -28,7 +28,7 @@
 .dir-item {
   display: flex; align-items: center; gap: 8px;
   padding: 7px 16px; cursor: pointer; font-size: 13px;
-  color: var(--muted); transition: .15s; user-select: none;
+  color: var(--muted); transition: var(--transition-fast); user-select: none;
 }
 .dir-item:hover { color: var(--text); background: rgba(124,92,252,.08); }
 .dir-item.active { color: var(--accent); background: rgba(124,92,252,.12); }

@@ -4,7 +4,7 @@
 .upload-btn {
   background: var(--card); border: 1px solid var(--border); color: var(--text);
   font-size: 18px; padding: 6px 10px; border-radius: 8px; cursor: pointer;
-  line-height: 1; transition: .2s; flex-shrink: 0;
+  line-height: 1; transition: var(--transition); flex-shrink: 0;
 }
 .upload-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 
