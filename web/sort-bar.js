@@ -36,6 +36,7 @@ SORT_BAR_TEMPLATE.innerHTML = `
     --sb-space-3: var(--space-3, 12px);
     --sb-font-sm: var(--font-sm, 12px);
     --sb-icon: var(--icon-size-sm, 15px);
+    --sb-transition: var(--transition, .2s ease);
 
     /* 只负责内部布局：外层 padding / margin-bottom 由宿主容器的 .sort-bar 提供，
        避免与容器样式叠加。flex:1 让组件占满外层 flex 容器的剩余宽度，
@@ -57,7 +58,7 @@ SORT_BAR_TEMPLATE.innerHTML = `
     background: var(--sb-card); color: var(--sb-text);
     border: 1px solid var(--sb-border); border-radius: var(--sb-radius);
     font-size: var(--sb-font-sm); font-family: inherit; cursor: pointer;
-    transition: border-color .2s, background .2s, color .2s;
+    transition: border-color var(--sb-transition), background var(--sb-transition), color var(--sb-transition);
   }
   .btn:hover { border-color: var(--sb-accent); }
   .btn.active { background: var(--sb-accent); border-color: var(--sb-accent); color: #fff; }
@@ -69,7 +70,7 @@ SORT_BAR_TEMPLATE.innerHTML = `
     fill: none; stroke: currentColor; stroke-width: 2.5;
     stroke-linecap: round; stroke-linejoin: round;
     pointer-events: none; opacity: 0;
-    transition: transform .2s, opacity .2s;
+    transition: transform var(--sb-transition), opacity var(--sb-transition);
   }
   .btn.active .icon { opacity: 1; }
   .btn.active[data-order="desc"] .icon { transform: rotate(180deg); }

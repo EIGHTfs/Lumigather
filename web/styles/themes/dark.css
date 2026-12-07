@@ -18,6 +18,8 @@
   --space-4:  16px;
   --font-sm:  12px;
   --font-base: 13px;
+  /* 统一过渡时长：交互态（hover/激活/展开）一律引用它，避免各处硬编码 .2s / .15s */
+  --transition: .2s ease;
   --sidebar-w: 240px;
   --header-h:  60px;
 }
