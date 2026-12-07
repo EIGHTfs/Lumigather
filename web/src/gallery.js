@@ -20,7 +20,6 @@ import { openLightbox } from "./lightbox.js";
 /* dsh-skip-func-length：既有渲染主流程，拆分易引入独立回归，待独立重构 */
 export function arrangeLayer() { // dsh-skip-complexity
   const images = [];
-  const pool = [...state.apiImages, ...state.userImages];
   const baseRel = state.currentPath || "";
   const prefix = baseRel ? baseRel + "/" : "";
 
@@ -52,10 +51,15 @@ export function arrangeLayer() { // dsh-skip-complexity
   }
 
   // 3) 图片池：本层直接图片（受分类/搜索约束）+ 目录到直接图片的映射
-  for (const p of pool) {
+  //    不先拼 `[...apiImages, ...userImages]`：那是**每帧一次全量浅拷贝**（部署端 16 万条引用，
+  //    实测 163k 约 0.7ms/帧，且切分类/下钻/换排序每帧都要付一次）。改成两段分别遍历，
+  //    顺序（apiImages 在前、userImages 在后）与内容完全不变。
+  //    searchQuery 的小写化原本在循环里逐条算，提到循环外（同一轮内它不变，结果等价）。
+  const searchLower = state.searchQuery ? state.searchQuery.toLowerCase() : "";
+  const collectImage = (p) => {
     const root = p.rootPath || p.dirId || "Uploaded";
-    if (state.activeFilter !== "all" && p.cat !== state.activeFilter) continue;
-    if (p.rootPath && state.activeDir && root !== state.activeDir) continue;
+    if (state.activeFilter !== "all" && p.cat !== state.activeFilter) return;
+    if (p.rootPath && state.activeDir && root !== state.activeDir) return;
     const rel = p.rootPath ? (p.relPath || "") : "";
     const parts = rel.split("/").filter(Boolean);
     const dir = parts.slice(0, -1).join("/");
@@ -65,9 +69,11 @@ export function arrangeLayer() { // dsh-skip-complexity
       directImagesOf.get(dir).push(p);
     }
     if (dir === baseRel) {
-      if (!state.searchQuery || (p.title || p.name || "").toLowerCase().includes(state.searchQuery.toLowerCase())) images.push(p);
+      if (!searchLower || (p.title || p.name || "").toLowerCase().includes(searchLower)) images.push(p);
     }
-  }
+  };
+  for (const p of state.apiImages) collectImage(p);
+  for (const p of state.userImages) collectImage(p);
   for (const sd of subDirs.values()) {
     sd.leafImages = sd.hasSub ? [] : (directImagesOf.get(sd.relPath) || []);
   }

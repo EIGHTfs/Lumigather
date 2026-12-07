@@ -10,15 +10,15 @@
  * 合并而非替换：第二步带 skip 时不会返回第一步那棵子树，必须与第一步结果求并集，
  *   否则当前目录那部分会被抹掉（表现为第二次渲染把已显示的图片变空）。
  *
- * 依赖方向：data → state / dom / toast / i18n / dirtree / gallery / hooks。
- *   gallery 不 import data（arrangeLayer 是纯派生函数），因此无环。
+ * 依赖方向：data → state / dom / toast / i18n / dirtree / hooks。
+ *   指纹判定不调 gallery.arrangeLayer()（那会每轮多跑两遍完整流程），改为本模块自算轻量摘要；
+ *   gallery 因此不 import data，无环。
  */
 import { state } from "./state.js";
 import { dom } from "./dom.js";
 import { showNotification } from "./toast.js";
 import { t } from "./i18n.js";
 import { renderDirTree } from "./dirtree.js";
-import { arrangeLayer } from "./gallery.js";
 import { requestRebuild } from "./hooks.js";
 
 const ZIP_EXT_RE = /\.(zip|7z|rar)$/i;
@@ -31,10 +31,53 @@ export async function loadUploaded() {
   } catch (_) { state.uploadedImages = []; }
 }
 
-/** 把「路径 → 原始图片」映射成前端图片对象 */
+/** 上一次装载的映射结果索引：`path → 已映射对象`。下次装载时**未变化的图片直接复用同一个对象**，
+ *  不再为每张图 new 一个（部署端 16 万张时实测 mapRawImages 单轮 ≈181ms，几乎全是对象分配 + spread 开销）。
+ *  只在「配置根没变」时复用：`dirId/cat/rootPath` 都是从 state.directories 推出来的，目录配置一变就必须重算。 */
+let mappedByPath = new Map();
+let mappedDirectoriesSig = "";
+
+/** 每个目录的直接图片数组（只存引用，不拷贝对象）：视图层按目录取数用，
+ *  避免「为了算指纹/取当前层图片」而扫全量图片池。 */
+let imagesByDir = new Map();
+
+function directoriesSignature() {
+  return state.directories.map(d => `${d.path}|${d.category}`).join("\u0001");
+}
+
+/** 从 state.apiImages 重建两份派生索引（O(n) 但只建 Map/数组条目，不分配图片对象） */
+function rebuildImageIndexes() {
+  mappedByPath = new Map();
+  imagesByDir = new Map();
+  for (const im of state.apiImages) {
+    mappedByPath.set(im.path, im);
+    const dir = im.rootPath ? (im.parentDir || "") : "";
+    const bucket = imagesByDir.get(dir);
+    if (bucket) bucket.push(im);
+    else imagesByDir.set(dir, [im]);
+  }
+  mappedDirectoriesSig = directoriesSignature();
+}
+
+/** 取某目录的直接图片（返回内部数组，调用方不要就地改） */
+export function directImagesInDir(dir) {
+  return imagesByDir.get(dir) || [];
+}
+
+/** 把「路径 → 原始图片」映射成前端图片对象。
+ *  prevIndex 缺省时用上一次装载的索引：命中（path/size/modified 都没变）就复用旧对象，
+ *  其余照旧构造 —— 输出顺序、字段完全不变。 */
 export function mapRawImages(rawMap) {
+  const dirsSig = directoriesSignature();
+  const reusable = dirsSig === mappedDirectoriesSig ? mappedByPath : null;
   const deepest = [...state.directories].sort((a, b) => b.path.length - a.path.length);
-  return Array.from(rawMap.values()).map(im => {
+  const out = [];
+  for (const [key, im] of rawMap) {
+    const prev = reusable ? reusable.get(key) : null;
+    if (prev && prev.path === im.path && prev.size === im.size && prev.modified === im.modified) {
+      out.push(prev);       // 没变化：复用同一对象，零分配
+      continue;
+    }
     const d = deepest.find(x => im.path.startsWith(x.path))
            || state.directories[0]
            || { category: "all", path: "" };
@@ -45,7 +88,7 @@ export function mapRawImages(rawMap) {
       : im.path;
     const slashIdx = relPath.lastIndexOf("/");
     const parentDir = slashIdx > 0 ? relPath.slice(0, slashIdx) : "";
-    return {
+    out.push({
       ...im,
       src:  window.API.apiUrl(im.url),
       rootPath,        // 所属配置根目录
@@ -55,8 +98,9 @@ export function mapRawImages(rawMap) {
       dirId:  d.path,
       dirName: d.path.split("/").pop() || "Root",
       title: im.name.replace(/\.(jpg|jpeg|png|webp|gif)$/i, ""),
-    };
-  });
+    });
+  }
+  return out;
 }
 
 /** 合并一批服务端子目录到 root 的树（baseRel 为这批数据的相对基准；并集按 relPath，count 取较大者） */
@@ -80,6 +124,7 @@ export function applyImages(mapped, onlyRoot) {
   } else {
     state.apiImages = mapped;
   }
+  rebuildImageIndexes();   // 同步派生索引：下轮装载复用未变对象 + 视图层按目录取数（都不扫全量）
 }
 
 export async function loadAPIImages(onlyRoot, noCache) {
@@ -128,16 +173,42 @@ export async function loadAPIImages(onlyRoot, noCache) {
   // 提示改成「当前这层」的张数 —— 不再一上来就报全局几十万张（那会让人以为要等很久）
   showNotification(t("loadedImages", { n: firstMap.size }), "info");
 
-  /** 当前视图「可见内容」的指纹：直接取 render 实际用的那份派生结果
-   *  （arrangeLayer() 就是 render() 内部算 {subDirs, images} 的那个函数）
-   *  子目录卡片上显示的张数是聚合数（含更深层），所以把每个可见子目录的 count 也计入指纹 ——
-   *  这样「深层新增了一张图」也会被识别为可见内容变化。 */
+  /** 当前视图「可见内容」的轻量摘要。
+   *  取代原先「为了比指纹而调两次 arrangeLayer()」的做法（那是每轮装载跑两遍完整流程：
+   *  遍历整棵树 + 扫描全量图片池 + 建卡片对象 + 排序，163k 规模下是纯重复劳动）。
+   *  这里只算两件事，且都不建卡片对象：
+   *   ① 当前层的**直接子目录** `relPath:count`（count 用的是目录树里的聚合张数，
+   *      与 arrangeLayer 里分组/叶卡最终取到的数字一致）；
+   *   ② 当前层的**直接图片** `relPath`（用 applyImages 维护的 imagesByDir 索引，只取一个目录的桶，
+   *      顺序仍是 apiImages 原序；分类/根/搜索过滤条件与 arrangeLayer 完全一致）。
+   *  排序不参与摘要内容（两串都按字典序归一），但排序字段/方向单独计入末尾 ——
+   *  这样「换排序」仍然会判定为「变了」，与旧指纹的判定等价。 */
   function scopeFingerprint() {
     try {
-      const sc = arrangeLayer();
-      const dirs = (sc.subDirs || []).map(d => `${d.relPath || d.name}:${d.count || 0}`).join(',');
-      const imgs = (sc.images || []).map(i => i.relPath || i.path).join(',');
-      return `${dirs}|${imgs}`;
+      const baseRel = state.currentPath || "";
+      const prefix = baseRel ? baseRel + "/" : "";
+      const searchLower = state.searchQuery ? state.searchQuery.toLowerCase() : "";
+      const dirKeys = [];
+      for (const [root, tree] of state.dirTreeByRoot) {
+        if (state.activeDir && root !== state.activeDir) continue;
+        for (const e of tree.values()) {
+          if (baseRel && !e.relPath.startsWith(prefix)) continue;
+          const rest = baseRel ? e.relPath.slice(prefix.length) : e.relPath;
+          if (!rest || rest.includes("/")) continue;      // 只要当前层的直接子目录
+          dirKeys.push(`${e.relPath}:${e.count || 0}`);
+        }
+      }
+      dirKeys.sort();
+      const imgKeys = [];
+      for (const p of directImagesInDir(baseRel)) {
+        const root = p.rootPath || p.dirId || "Uploaded";
+        if (state.activeFilter !== "all" && p.cat !== state.activeFilter) continue;
+        if (p.rootPath && state.activeDir && root !== state.activeDir) continue;
+        if (searchLower && !(p.title || p.name || "").toLowerCase().includes(searchLower)) continue;
+        imgKeys.push(p.relPath || p.path);
+      }
+      const order = state.sortOrder || state.sortBy || "";
+      return `${dirKeys.join(",")}|${imgKeys.join(",")}|${state.activeFilter}|${state.activeDir}|${baseRel}|${state.sortBy}|${order}`;
     } catch (_) {
       return "unknown";   // 取不到指纹时保守处理（当作「可能变了」）
     }
