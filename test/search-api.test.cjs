@@ -130,3 +130,76 @@ test('响应头：ndjson 类型 + 计数头齐全；每行可被 JSON.parse', ()
   assert.equal(res.headers['X-Search-Matched'], res.headers['X-Search-Returned']);
   lines(res.body).forEach((line) => assert.doesNotThrow(() => JSON.parse(line)));
 });
+
+// ── T92：同一目录在索引里有多行（历史追加）→ 接口按「仓库|k」去重 ──
+
+const DUP_DIR = '/vol/原神/雷电将军/Mods';
+
+function dupLine(k, dirMtime, fileName) {
+  return JSON.stringify({
+    k,
+    dir: DUP_DIR,
+    dirMtime,
+    items: [{ t: 'f', img: { rel: fileName, size: '1 KB', modified: 'm', width: 1, height: 2 } }],
+  });
+}
+
+test('同一 k 两行（dirMtime 不同）→ 只返回 1 行，保留 dirMtime 更大的', () => {
+  const index = '{"version":2,"category":"alpha"}\n' + dupLine('alpha|雷电', 100, 'old.png') + '\n' + dupLine('alpha|雷电', 200, 'new.png') + '\n';
+  const res = callApi({ q: '雷电' }, { categories: ['alpha'], readIndexText: () => index });
+  const out = lines(res.body).map((l) => JSON.parse(l));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].dirMtime, 200);
+  assert.equal(out[0].items[0].img.rel, 'new.png');
+  assert.equal(res.headers['X-Search-Matched'], '1');
+});
+
+test('同一 k 两行（dirMtime 相同）→ 只返回 1 行', () => {
+  const index = '{"version":2,"category":"alpha"}\n' + dupLine('alpha|雷电', 200, 'a.png') + '\n' + dupLine('alpha|雷电', 200, 'a.png') + '\n';
+  const res = callApi({ q: '雷电' }, { categories: ['alpha'], readIndexText: () => index });
+  assert.equal(lines(res.body).length, 1);
+  assert.equal(res.headers['X-Search-Matched'], '1');
+});
+
+test('不同分类下相同 k → 都保留（去重键含仓库）', () => {
+  // 用 header 驱动分类归属（两个仓库各自的 header 声明自己的 category），k 故意相同
+  const alphaIndex = '{"version":2,"category":"alpha"}\n' + dupLine('same|k', 100, 'a.png') + '\n';
+  const betaIndex = '{"version":2,"category":"beta"}\n' + dupLine('same|k', 100, 'a.png') + '\n';
+  const res = callApi({ q: '雷电' }, {
+    categories: ['alpha', 'beta'],
+    readIndexText: (c) => (c === 'alpha' ? alphaIndex : betaIndex),
+  });
+  assert.equal(lines(res.body).length, 2, '两个仓库各自保留一行');
+  assert.equal(res.headers['X-Search-Matched'], '2');
+});
+
+test('X-Search-Matched = 去重后总数（重复行不计数）', () => {
+  const index = '{"version":2,"category":"alpha"}\n'
+    + dupLine('alpha|雷电', 100, 'a.png') + '\n'
+    + dupLine('alpha|雷电', 300, 'a.png') + '\n'
+    + dupLine('alpha|雷电2', 100, 'b.png') + '\n'
+    + dupLine('alpha|雷电2', 200, 'b.png') + '\n'
+    + dupLine('alpha|雷电3', 100, 'c.png') + '\n';
+  const res = callApi({ q: '雷电' }, { categories: ['alpha'], readIndexText: () => index });
+  assert.equal(res.headers['X-Search-Matched'], '3', '5 行原始数据去重后 3 个目录');
+  assert.equal(res.headers['X-Search-Returned'], '3');
+});
+
+test('limit 作用在去重后的行数上', () => {
+  const index = '{"version":2,"category":"alpha"}\n'
+    + dupLine('alpha|雷电1', 100, 'a.png') + '\n' + dupLine('alpha|雷电1', 200, 'a.png') + '\n'
+    + dupLine('alpha|雷电2', 100, 'b.png') + '\n'
+    + dupLine('alpha|雷电3', 100, 'c.png') + '\n';
+  const res = callApi({ q: '雷电', limit: '2' }, { categories: ['alpha'], readIndexText: () => index });
+  assert.equal(lines(res.body).length, 2);
+  assert.equal(res.headers['X-Search-Matched'], '3');
+  assert.equal(res.headers['X-Search-Returned'], '2');
+});
+
+test('header 行不返回（前端按 dir 前缀反推仓库）', () => {
+  const index = '{"version":2,"category":"alpha","updatedAt":"2026-12-05T00:00:00.000Z"}\n' + dupLine('alpha|雷电', 100, 'a.png') + '\n';
+  const res = callApi({ q: 'a' }, { categories: ['alpha'], readIndexText: () => index });
+  const out = lines(res.body).map((l) => JSON.parse(l));
+  assert.equal(out.length, 1);
+  assert.ok(out.every((rec) => rec.k), '返回的每一行都必须是目录条目（带 k）');
+});

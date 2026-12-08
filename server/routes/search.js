@@ -27,10 +27,31 @@ function parseRoots(raw) {
   return names;
 }
 
+/** 全部配置目录（去重后的仓库名从这里派生，保证与前端 resolveCategory 同一套前缀规则） */
+function loadDirectories() {
+  const cfg = loadConfig();
+  return (cfg.directories || []).filter((d) => d && d.path && d.category);
+}
+
 /** 全部仓库名：来自配置的 directories（不硬编码分类名），按配置顺序去重 */
 function allCategories() {
-  const cfg = loadConfig();
-  return [...new Set((cfg.directories || []).map((d) => d.category).filter(Boolean))];
+  return [...new Set(loadDirectories().map((d) => d.category))];
+}
+
+/**
+ * 命中的目录条目 → 按「仓库|k」去重后的行（同一目录多行只留 dirMtime 最大的）。
+ * 归属由**检索时的来源仓库**决定（每个仓库单独检索），不依赖 header 行 —— header 只在命中自身时出现。
+ * @param {Array<{category: string, record: object}>} hits
+ */
+function dedupeHits(hits) {
+  const kept = new Map();
+  for (const hit of hits) {
+    const key = `${hit.category}|${hit.record.k}`;
+    const mtime = hit.record.dirMtime || 0;
+    const prev = kept.get(key);
+    if (!prev || mtime >= prev.mtime) kept.set(key, { mtime, line: JSON.stringify(hit.record) });
+  }
+  return [...kept.values()].map((hit) => hit.line);
 }
 
 function defaultReadIndexText(category) {
@@ -51,11 +72,12 @@ function parseLimit(raw) {
 /**
  * @param {object} query 查询参数（已解析）
  * @param {object} res 原生响应对象
- * @param {object} [deps] 仅测试注入：{ categories: string[], readIndexText: (category) => string }
+ * @param {object} [deps] 仅测试注入：{ categories, directories, readIndexText }
  */
 function apiSearch(query, res, deps) {
   const readIndexText = (deps && deps.readIndexText) || defaultReadIndexText;
-  const knownCategories = (deps && deps.categories) || allCategories();
+  const directories = (deps && deps.directories) || loadDirectories();
+  const knownCategories = (deps && deps.categories) || [...new Set(directories.map((d) => d.category))];
   const keyword = String((query && query.q) || "").trim();
   const requestedRoots = parseRoots(query && query.roots);
   const limit = parseLimit(query && query.limit);
@@ -71,21 +93,34 @@ function apiSearch(query, res, deps) {
     ? knownCategories.filter((name) => requestedRoots.includes(name))
     : knownCategories;
 
-  const chunks = [];
+  // 每个仓库单独检索：归属由来源仓库决定（不依赖 header），再按「仓库|k」去重，最后截断。
+  const hits = [];
   for (const category of targets) {
+    let text;
     try {
-      chunks.push(readIndexText(category));
+      text = readIndexText(category);
     } catch (_) {
-      // 该仓库还没扫描过（无 index.jsonl）：跳过，不影响其它仓库
+      continue;   // 该仓库还没扫描过（无 index.jsonl）：跳过，不影响其它仓库
+    }
+    const found = SearchFilter.search(text, keyword) || "";
+    for (const line of found.split("\n")) {
+      if (!line.trim()) continue;
+      let record;
+      try {
+        record = JSON.parse(line);
+      } catch (_) {
+        continue;
+      }
+      if (!record || typeof record !== "object" || !record.k) continue;   // header 行不回传
+      hits.push({ category, record });
     }
   }
 
-  const matchedText = SearchFilter.search(chunks.join("\n"), keyword) || "";
-  const matchedLines = matchedText.split("\n").filter((line) => line.trim());
-  const returnedLines = limit > 0 ? matchedLines.slice(0, limit) : matchedLines;
+  const uniqueLines = dedupeHits(hits);
+  const returnedLines = limit > 0 ? uniqueLines.slice(0, limit) : uniqueLines;
 
   const headers = {
-    "X-Search-Matched": String(matchedLines.length),
+    "X-Search-Matched": String(uniqueLines.length),
     "X-Search-Returned": String(returnedLines.length),
   };
   if (unknownRoots.length) headers["X-Search-Unknown-Roots"] = unknownRoots.join(",");
