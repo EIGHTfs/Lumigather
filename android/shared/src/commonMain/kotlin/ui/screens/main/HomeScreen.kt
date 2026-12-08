@@ -31,6 +31,8 @@ import com.tencent.kuikly.compose.foundation.layout.aspectRatio
 import com.eightfs.lumigather.data.SortSpec
 import ui.components.GroupHeader
 import ui.components.SortBar
+import com.eightfs.lumigather.data.SearchHit
+import com.eightfs.lumigather.data.displayName
 import com.eightfs.lumigather.data.GridBlock
 import com.eightfs.lumigather.data.buildGridBlocks
 import com.eightfs.lumigather.data.MergeMode
@@ -76,6 +78,8 @@ fun HomeScreen(
     onSortChange: (SortSpec) -> Unit,
     // 长按文件夹 → 右侧栏显示文件夹信息
     onFolderLongClick: (GridEntry.Folder) -> Unit,
+    // 点搜索命中 → 跳到那个目录
+    onOpenSearchHit: (SearchHit) -> Unit,
     modifier: Modifier = Modifier,
     // 侧栏拖动由 AppRoot 构造后传进来，挂到网格区（避免抢顶部 chip 条的横向滚动）
     gridGestureModifier: Modifier = Modifier,
@@ -153,6 +157,7 @@ fun HomeScreen(
                 onToggleFavorite = onToggleFavorite,
                 onSortChange = onSortChange,
                 onFolderLongClick = onFolderLongClick,
+                onOpenSearchHit = onOpenSearchHit,
             )
         }
 
@@ -284,6 +289,7 @@ private fun HomeContent(
     onToggleFavorite: (ImageItem) -> Unit,
     onSortChange: (SortSpec) -> Unit,
     onFolderLongClick: (GridEntry.Folder) -> Unit,
+    onOpenSearchHit: (SearchHit) -> Unit,
 ) {
     val categoryError = state.categoryError
     val pageError = state.pageError
@@ -332,6 +338,12 @@ private fun HomeContent(
             modifier = Modifier.fillMaxSize(),
             title = state.gridEmptyTitle,
             hint = state.gridEmptyHint,
+        )
+
+        // 搜索视图：复用文件夹卡（目录名 + 张数 + 修改时间），不参与排序栏
+        state.filter == ContentFilter.Search -> SearchResultGrid(
+            state = state,
+            onOpenHit = onOpenSearchHit,
         )
 
         else -> ImageGrid(
@@ -571,3 +583,47 @@ private fun buildStatusLine(state: HomeUiState): String {
 private const val DEFAULT_TITLE = "拾光集"
 
 // 未放大的条目占 1 格；放大时跨满整行（列数按可用宽度自适应，见 HomeLayout.columnsForWidth）
+
+/**
+ * 搜索结果网格。
+ *
+ * 复用文件夹卡（目录名 + 张数 + 修改时间）：搜索命中的就是"目录"，与浏览时的文件夹是同一类东西。
+ * 不显示排序栏 —— 搜索结果是后端按相关度给的顺序，客户端不重排。
+ */
+@Composable
+private fun SearchResultGrid(state: HomeUiState, onOpenHit: (SearchHit) -> Unit) {
+    val hits = state.searchResult.orEmpty()
+    val metrics = AppTheme.metrics
+
+    when {
+        state.isSearching -> AppEmpty(
+            modifier = Modifier.fillMaxSize(),
+            title = "正在搜索…",
+            hint = "稍等一下",
+        )
+
+        hits.isEmpty() -> AppEmpty(
+            modifier = Modifier.fillMaxSize(),
+            title = "没有匹配的目录",
+            hint = state.searchError ?: "换个关键词试试",
+        )
+
+        else -> LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(HomeLayout.MIN_GRID_COLUMNS),
+            modifier = Modifier.fillMaxSize(),
+            verticalItemSpacing = metrics.spacingXs,
+            horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
+            contentPadding = PaddingValues(metrics.spacingLg),
+        ) {
+            items(hits.size) { index ->
+                val hit = hits[index]
+                FolderCard(
+                    name = hit.displayName(),
+                    count = hit.imageCount,
+                    mtime = hit.dirMtime,
+                    onClick = { onOpenHit(hit) },
+                )
+            }
+        }
+    }
+}

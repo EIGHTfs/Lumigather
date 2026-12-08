@@ -103,6 +103,9 @@ class LumigatherRepository(private val api: ApiClient) {
     //
     // 注意子目录的 leafImages 同样要物化：那是「无子目录的层次里直接摊开的图」，
     // 它们会原样变成网格里的 Picture 条目，漏掉这一支就等于这些图全部显示为空白。
+    /** 内容搜索：返回 ndjson 原文，解析由调用方按当前分类表做。 */
+    suspend fun searchRaw(keyword: String): ApiResult<String> = api.searchRaw(keyword)
+
     suspend fun loadDir(root: String, path: String): ApiResult<DirPage> =
         when (val result = api.fetchDir(root, path)) {
             is ApiResult.Ok -> ApiResult.Ok(withAbsoluteUrls(result.value))

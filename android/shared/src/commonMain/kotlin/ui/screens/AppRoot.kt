@@ -340,6 +340,8 @@ private fun MainContentLayer(
             onSortChange = stateHolder::setSortSpec,
             // 长按文件夹 → 右侧栏切到文件夹信息面板
             onFolderLongClick = stateHolder::openFolder,
+            // 点搜索命中 → 跳到那个目录（挂起：要加载目标层）
+            onOpenSearchHit = { hit -> scope.launch { stateHolder.openSearchHit(hit) } },
         )
     }
 }
@@ -362,6 +364,7 @@ private fun BoxScope.SidebarLayers(
             // 长按分类 → 编辑显示名/颜色（未登录时状态层会先弹登录，不开表单）
             onEditCategory = stateHolder::openCategoryEdit,
             onQueryChange = stateHolder::updateSearchQuery,
+            onSubmitSearch = { scope.launch { stateHolder.submitSearch(state.searchQuery) } },
             onClose = stateHolder::closeSidebars,
             modifier = Modifier
                 .align(Alignment.CenterStart)

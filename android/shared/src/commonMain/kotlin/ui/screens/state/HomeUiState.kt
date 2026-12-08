@@ -20,6 +20,8 @@ import com.eightfs.lumigather.data.AppUpdatePlatform
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.DirMemoryStore
+import com.eightfs.lumigather.data.relativePath
+import com.eightfs.lumigather.data.SearchHit
 import com.eightfs.lumigather.data.SortField
 import com.eightfs.lumigather.data.SortOrder
 import com.eightfs.lumigather.data.SortSpec
@@ -113,6 +115,8 @@ sealed interface ContentFilter {
     data class Category(val name: String) : ContentFilter
     data object Favorites : ContentFilter
     data object Guest : ContentFilter
+    /** 内容搜索视图（回车触发；与左侧栏的输入过滤是两件事）。 */
+    data object Search : ContentFilter
 }
 
 /**
@@ -204,6 +208,10 @@ data class HomeUiState(
     // 侧栏据此判断该渲染图片面板还是文件夹面板。
     val selectedFolder: GridEntry.Folder? = null,
     val searchQuery: String = "",
+    // 搜索命中的目录。null = 还没搜过（不显示「搜索」入口）；空列表 = 搜过但没结果（显示空态）。
+    val searchResult: List<SearchHit>? = null,
+    val isSearching: Boolean = false,
+    val searchError: String? = null,
     // ---- 服务器地址设置 ----
     // 是否停在设置界面。未配置地址时它为 true，这是冷启动的第一屏。
     val settingsOpen: Boolean = false,
@@ -318,6 +326,7 @@ data class HomeUiState(
 
             ContentFilter.Favorites -> "收藏 · ${favoriteImages.size}"
             ContentFilter.Guest -> "游客 · ${guestImages.size}"
+            ContentFilter.Search -> "搜索 · ${searchResult?.size ?: 0} 个目录"
         }
 
     // ---- 三视图的唯一出口：页面只读这几个派生值，不再自己判断 view ----
@@ -364,6 +373,8 @@ data class HomeUiState(
                     }
             }
             ContentFilter.Guest -> guestImages.map { image -> GridEntry.Picture(image) }
+            // 搜索视图不走网格条目：它渲染的是"命中的目录"列表，由 SearchResultGrid 负责
+            ContentFilter.Search -> emptyList()
         }
 
     val gridLoading: Boolean
@@ -371,6 +382,7 @@ data class HomeUiState(
             is ContentFilter.Category -> isLoadingPage
             ContentFilter.Favorites -> favoritesLoading
             ContentFilter.Guest -> guestLoading
+            ContentFilter.Search -> isSearching
         }
 
     // 空态文案：三套数据"为什么没有"的原因不同，用同一句会让人以为收藏坏了
@@ -379,6 +391,7 @@ data class HomeUiState(
             is ContentFilter.Category -> "这个分类还没有图片"
             ContentFilter.Favorites -> "还没有收藏的图片"
             ContentFilter.Guest -> "还没有游客上传的图片"
+            ContentFilter.Search -> "没有匹配的目录"
         }
 
     val gridEmptyHint: String
@@ -386,6 +399,7 @@ data class HomeUiState(
             is ContentFilter.Category -> "试试左上角换一个分类"
             ContentFilter.Favorites -> "在图片详情里点「收藏」，就会出现在这里"
             ContentFilter.Guest -> "游客上传区目前是空的"
+            ContentFilter.Search -> searchError ?: "换个关键词试试"
         }
 
     // 这张图当前是否处于放大态（UI 只读它，不自己比对 key）
@@ -564,6 +578,11 @@ class HomeStateHolder(
         onValidationIssues = onValidationIssues,
     )
 
+    private val searchController = SearchController(
+        channel = this,
+        repositoryProvider = { repository },
+    )
+
     // 压缩包子状态机：扫描压缩包、打开包内图片、合成序列帧 GIF（全部走服务端）
     private val archive = ArchiveController(
         channel = this,
@@ -734,6 +753,8 @@ class HomeStateHolder(
             is ContentFilter.Category -> loadCategoryContent(target.name)
             ContentFilter.Favorites -> favorite.loadFavorites()
             ContentFilter.Guest -> favorite.loadGuestUploads()
+            // 搜索视图的内容由 searchResult 决定，切过去不需要再发请求
+            ContentFilter.Search -> Unit
         }
     }
 
@@ -942,6 +963,25 @@ class HomeStateHolder(
     /** 长按文件夹：打开右侧栏并切到文件夹面板（同时清掉图片选择，保证两者互斥）。 */
     fun openFolder(folder: GridEntry.Folder) {
         sidebar.openFolder(folder)
+    }
+
+    /** 回车搜索：与输入框的分类名过滤互不影响。 */
+    suspend fun submitSearch(keyword: String) {
+        searchController.submit(keyword)
+    }
+
+    fun clearSearch() {
+        searchController.clear()
+    }
+
+    /**
+     * 点一条搜索命中：切到它所属分类，并直接落到那个目录。
+     *
+     * 不走按层缓存 —— 这条路径是"跳转"，缓存键由分类+相对路径决定，写进去没有意义。
+     */
+    suspend fun openSearchHit(hit: SearchHit) {
+        if (hit.category.isEmpty()) return
+        browse.openCategoryPath(hit.category, hit.relativePath(state.categories))
     }
 
     /** 点排序按钮：字段/方向都由 UI 算好传上来（SortBar 是纯消费者），这里只落状态。 */

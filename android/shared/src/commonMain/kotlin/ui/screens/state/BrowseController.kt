@@ -108,6 +108,18 @@ class BrowseController(
      * 浏览子状态机只负责"把某个分类的图拉回来"。这样就不存在"改了分类却忘了改视图"的可能 ——
      * 那不是靠这里补一句 `filter = ...` 解决的，而是靠"不允许第二个地方写它"。
      */
+    /**
+     * 直接打开"分类 + 相对路径"这一层（搜索命中跳转用）。
+     *
+     * 与 [loadCategory] 的区别：它把相对路径拆成层级压栈，所以面包屑与"返回上级"都能正常工作。
+     */
+    suspend fun openCategoryPath(categoryName: String, relativePath: String) {
+        pathStack.clear()
+        relativePath.split('/').filter { it.isNotEmpty() }.forEach { pathStack.add(it) }
+        channel.mutate { it.copy(filter = ContentFilter.Category(categoryName)) }
+        loadCurrentDir(categoryName)
+    }
+
     suspend fun loadCategory(categoryName: String) {
         // 切分类先清栈：否则会带着上一个分类的层级
         pathStack.clear()

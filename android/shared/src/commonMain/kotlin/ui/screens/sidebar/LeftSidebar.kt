@@ -23,6 +23,9 @@ import com.tencent.kuikly.compose.foundation.layout.width
 import com.tencent.kuikly.compose.foundation.lazy.LazyColumn
 import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
 import com.tencent.kuikly.compose.foundation.text.BasicTextField
+import com.tencent.kuikly.compose.ui.text.input.ImeAction
+import com.tencent.kuikly.compose.foundation.text.KeyboardOptions
+import com.tencent.kuikly.compose.foundation.text.KeyboardActions
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
@@ -51,6 +54,8 @@ fun LeftSidebar(
     // 长按分类 → 打开编辑表单（显示名 + 颜色）
     onEditCategory: (String) -> Unit,
     onQueryChange: (String) -> Unit,
+    // 回车搜索（与输入过滤是两件事，各自一个回调）
+    onSubmitSearch: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -78,7 +83,7 @@ fun LeftSidebar(
             siteTitle = state.serverTitle.ifBlank { FALLBACK_SITE_TITLE },
             onClose = onClose,
         )
-        SearchField(query = state.searchQuery, onQueryChange = onQueryChange)
+        SearchField(query = state.searchQuery, onQueryChange = onQueryChange, onSubmit = onSubmitSearch)
         // 两个虚拟视图放在分类分区之上：它们是"另一套数据源"，不是某个分类，位置也要在视觉上先于分类
         VirtualViewRows(state = state, onSelectFilter = onSelectFilter)
         SectionTitle(
@@ -153,7 +158,7 @@ private fun SectionTitle(text: String) {
  * 而不是走 decorationBox，是为了少依赖一个参数复杂的行为（占位只是视觉，不影响输入）。
  */
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSubmit: () -> Unit) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
@@ -182,6 +187,9 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
                 singleLine = true,
                 textStyle = TextStyle(color = colors.textPrimary, fontSize = metrics.fontSubtitle),
                 cursorBrush = SolidColor(colors.primary),
+                // 回车/搜索键才触发后端搜索；输入过程中只走 onQueryChange（过滤分类名），两件事独立
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }),
             )
         }
     }
@@ -302,8 +310,23 @@ private fun VirtualViewRows(state: HomeUiState, onSelectFilter: (ContentFilter) 
             selected = state.filter == ContentFilter.Guest,
             onClick = { onSelectFilter(ContentFilter.Guest) },
         )
+        // 只有搜过才出现：null（没搜过）与空列表（搜过没结果）语义不同，
+        // 前者不该在左栏凭空多一个入口
+        val searchResult = state.searchResult
+        if (searchResult != null) {
+            VirtualViewRow(
+                glyph = GLYPH_SEARCH,
+                title = "搜索",
+                count = searchResult.size,
+                selected = state.filter == ContentFilter.Search,
+                onClick = { onSelectFilter(ContentFilter.Search) },
+            )
+        }
     }
 }
+
+// 搜索入口的字形：放大镜用非 emoji 的几何符号，避免彩色 emoji 在不同 ROM 上不一致
+private const val GLYPH_SEARCH = "⌕"
 
 // 一行虚拟视图：字形 + 名称 + 数量胶囊。与分类行同构，只是没有色标。
 @Composable

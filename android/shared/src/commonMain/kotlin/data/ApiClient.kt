@@ -31,12 +31,14 @@ private const val ENDPOINT_UPLOADED = "/uploaded"
 private const val ENDPOINT_DIR = "/dir"
 private const val ENDPOINT_ZIP_SCAN = "/zip/scan"
 private const val ENDPOINT_ZIP_IMG = "/zip/img"
+private const val ENDPOINT_SEARCH = "/search"
 
 
 // 压缩包参数名。注意这批接口**参数名不统一**（服务端实现就是这样）：
 // zip/scan 用 dir，zip/img 用 path + file；写错后端只会回 400，不会报"参数名错了"。
 private const val QUERY_DIR = "dir"
 private const val QUERY_PATH = "path"
+private const val QUERY_Q = "q"
 private const val QUERY_FILE = "file"
 
 // 收藏写操作的请求体字段名（与后端 readJsonBody 后取的键逐字一致）
@@ -394,6 +396,28 @@ class ApiClient(
             return ApiResult.Err(ApiError.Network(describeFailure(failure), failure))
         }
         return interpret(raw) { body -> parse(JSONObject(body)) }
+    }
+
+    // 纯文本响应通道（搜索返回 ndjson：一行一个 JSON，不能整体当 JSONObject 解析）
+    private suspend fun getText(endpoint: String, query: Map<String, String>): ApiResult<String> {
+        if (!isConfigured) return ApiResult.Err(ApiError.InvalidConfig("baseUrl 为空"))
+
+        val url = baseUrl + API_PREFIX + endpoint
+        val raw = try {
+            transport.get(url, query, requestTimeoutMs)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            return ApiResult.Err(ApiError.Network(describeFailure(failure), failure))
+        }
+        return interpret(raw) { body -> body }
+    }
+
+    /** 内容搜索：后端返回 ndjson，这里只负责取回原文，解析交给 [parseSearchNdjson]。 */
+    suspend fun searchRaw(keyword: String): ApiResult<String> {
+        val trimmed = keyword.trim()
+        if (trimmed.isEmpty()) return ApiResult.Ok("")
+        return getText(ENDPOINT_SEARCH, mapOf(QUERY_Q to trimmed))
     }
 
     // 数组响应通道（favorites / uploaded 都是裸数组，不是 {items:[...]} 包装）
