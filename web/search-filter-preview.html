@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>search-filter · 使用方示例</title>
+<style>
+  :root {
+    --bg: #eef1f7; --card: #fff; --text: #14161f; --dim: #6b7280; --faint: #9aa1ad;
+    --accent: #4a63e7; --line: #e3e7ef; --ok: #2fbf71; --warn: #e5a13a;
+    --r: 14px; --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px 16px 60px; background: var(--bg); color: var(--text);
+    font: 15px/1.55 -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  }
+  .page-head { max-width: 860px; margin: 0 auto 18px; }
+  .page-head h1 { margin: 0 0 6px; font-size: 20px; }
+  .page-head p { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.7; }
+  .page-head code { font-family: var(--mono); font-size: 12px; background: #dde3f0; padding: 1px 5px; border-radius: 4px; }
+
+  .card {
+    max-width: 860px; margin: 0 auto 16px; background: var(--card);
+    border-radius: var(--r); padding: 16px 18px;
+    box-shadow: 0 1px 3px rgba(20,22,31,.07);
+  }
+  .card h2 { margin: 0 0 4px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .idx {
+    display: inline-grid; place-items: center; width: 20px; height: 20px;
+    border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px;
+  }
+  .card .desc { margin: 0 0 12px; color: var(--dim); font-size: 13px; }
+
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .row label { color: var(--dim); font-size: 13px; }
+  input[type="text"] {
+    flex: 1; min-width: 160px; padding: 8px 12px; font-size: 14px;
+    border: 1px solid var(--line); border-radius: 9px; background: #fafbfe; color: var(--text);
+  }
+  input[type="text"]:focus { outline: none; border-color: var(--accent); background: #fff; }
+  button {
+    padding: 8px 16px; font-size: 14px; border: 0; border-radius: 9px;
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  button.ghost { background: #eef1f7; color: var(--text); }
+
+  .io { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 680px) { .io { grid-template-columns: 1fr; } }
+  .io > div { min-width: 0; }
+  .io h3 { margin: 0 0 5px; font-size: 12px; color: var(--faint); font-weight: 500; }
+  pre {
+    margin: 0; padding: 10px 12px; background: #f6f8fc; border: 1px solid var(--line);
+    border-radius: 9px; font-family: var(--mono); font-size: 11.5px; line-height: 1.6;
+    max-height: 190px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+  }
+  .stat { margin-top: 10px; font-size: 13px; color: var(--dim); }
+  .stat b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .stat .ok { color: var(--ok); }
+  .stat .warn { color: var(--warn); }
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>search-filter · 使用方示例</h1>
+  <p>
+    组件本体只做一件事：<code>(数据, 关键词) → 同结构的匹配数据</code>。
+    搜索范围由调用方先筛好再传进来 —— 组件不知道也不关心业务语义。<br>
+    本页的演示数据与调用逻辑都在页面里，组件文件本身零演示数据。
+  </p>
+</div>
+
+<!-- ① JSONL 文本：最贴近真实场景（索引文件就是 JSONL） -->
+<div class="card">
+  <h2><span class="idx">1</span>JSONL 文本</h2>
+  <p class="desc">每行一个 JSON。命中的行<b>原样保留</b>（不重新序列化，格式与精度不变）。</p>
+  <div class="row">
+    <label>关键词</label>
+    <input type="text" id="q1" value="webp" placeholder="输入后回车或点搜索">
+    <button data-run="1">搜索</button>
+  </div>
+  <div class="io">
+    <div><h3>输入（JSONL）</h3><pre id="in1"></pre></div>
+    <div><h3>输出（同形态 JSONL）</h3><pre id="out1"></pre></div>
+  </div>
+  <div class="stat" id="stat1"></div>
+</div>
+
+<!-- ② JSON 数组：调用方已解析的情况 -->
+<div class="card">
+  <h2><span class="idx">2</span>JSON 数组</h2>
+  <p class="desc">传已解析的数组，返回过滤后的数组 —— 可以直接拿去渲染，不用再 parse。</p>
+  <div class="row">
+    <label>关键词</label>
+    <input type="text" id="q2" value="胡桃" placeholder="试试中文">
+    <button data-run="2">搜索</button>
+  </div>
+  <div class="io">
+    <div><h3>输入（数组）</h3><pre id="in2"></pre></div>
+    <div><h3>输出（数组）</h3><pre id="out2"></pre></div>
+  </div>
+  <div class="stat" id="stat2"></div>
+</div>
+
+<!-- ③ 空关键词：不过滤 -->
+<div class="card">
+  <h2><span class="idx">3</span>空关键词 = 不过滤</h2>
+  <p class="desc">清空输入框时不应该让列表变空 —— 组件对空关键词直接返回全部。</p>
+  <div class="row">
+    <label>关键词</label>
+    <input type="text" id="q3" value="" placeholder="留空再点搜索">
+    <button data-run="3">搜索</button>
+  </div>
+  <div class="stat" id="stat3"></div>
+</div>
+
+<!-- ④ 性能：回车才搜，所以单次几百毫秒完全可接受 -->
+<div class="card">
+  <h2><span class="idx">4</span>性能（重复搜索会走缓存）</h2>
+  <p class="desc">
+    首次搜索要把每条记录序列化成可搜文本；同一个对象再次搜索会命中 <code>WeakMap</code> 缓存。
+    因为交互是「回车/点按钮才搜」而不是每次输入都搜，首次的几百毫秒是可接受的。
+  </p>
+  <div class="row">
+    <label>关键词</label>
+    <input type="text" id="q4" value="a">
+    <button data-run="4">跑 10 次</button>
+  </div>
+  <div class="stat" id="stat4"></div>
+</div>
+
+<script src="./search-filter.js"></script>
+<script> // dsh-skip-sensitive
+(function () {
+  "use strict";
+
+  // ── 演示数据（只在预览页；组件文件零演示数据）──
+
+  // JSONL：模拟索引文件的行结构（每行一个目录条目）
+  var JSONL_INPUT = [
+    '{"k":"角色/[appetizer]","dir":"/gallery/崩坏3/Mods/.Mods/[appetizer]","items":[{"t":"f","img":{"rel":"Lisosang.webp","size":"185.2 KB"}},{"t":"f","img":{"rel":"Other.png","size":"96.4 KB"}}]}',
+    '{"k":"角色/[channelLYJ]","dir":"/gallery/崩坏3/Mods/.Mods/[channelLYJ]","items":[{"t":"f","img":{"rel":"LYJ-01.webp","size":"126.5 KB"}}]}',
+    '{"k":"角色/胡桃","dir":"/gallery/原神/角色/Hu Tao – 胡桃","items":[{"t":"f","img":{"rel":"hutao_01.png","size":"1.2 MB"}}]}',
+    '{"k":"角色/雷电将军","dir":"/gallery/原神/角色/Raiden Shogun – 雷电将军","items":[{"t":"f","img":{"rel":"raiden_01.png","size":"2.1 MB"}}]}'
+  ].join("\n");
+
+  // 数组：调用方已解析的形态（每项带业务字段）
+  var ARRAY_INPUT = [
+    { name: "Lisosang.webp", dir: "/gallery/崩坏3/Mods/.Mods/[appetizer]", size: "185.2 KB", cat: "崩坏3" },
+    { name: "hutao_01.png", dir: "/gallery/原神/角色/Hu Tao – 胡桃", size: "1.2 MB", cat: "原神" },
+    { name: "raiden_01.png", dir: "/gallery/原神/角色/Raiden Shogun – 雷电将军", size: "2.1 MB", cat: "原神" },
+    { name: "LYJ-01.webp", dir: "/gallery/崩坏3/Mods/.Mods/[channelLYJ]", size: "126.5 KB", cat: "崩坏3" }
+  ];
+
+  // 性能用：造 2000 条，模拟中等规模的已解析数据
+  var PERF_INPUT = [];
+  for (var i = 0; i < 2000; i++) {
+    PERF_INPUT.push({
+      name: "img_" + i + (i % 3 === 0 ? ".webp" : ".png"),
+      dir: "/gallery/分类" + (i % 8) + "/目录" + (i % 50),
+      size: (100 + (i % 900)) + " KB"
+    });
+  }
+
+  var el = function (id) { return document.getElementById(id); };
+  var fmt = function (v) {
+    if (typeof v === "string") return v;
+    return JSON.stringify(v, null, 2);
+  };
+
+  // ① JSONL
+  el("in1").textContent = JSONL_INPUT;
+  function run1() {
+    var q = el("q1").value;
+    var t0 = performance.now();
+    var out = SearchFilter.search(JSONL_INPUT, q);
+    var ms = performance.now() - t0;
+    var n = SearchFilter.count(JSONL_INPUT, q);
+    el("out1").textContent = out || "（无匹配）";
+    el("stat1").innerHTML =
+      "命中 <b>" + n + "</b> 行 / 共 <b>" + JSONL_INPUT.split("\n").length + "</b> 行" +
+      " · 耗时 <b>" + ms.toFixed(2) + " ms</b>" +
+      (q.trim() === "" ? ' · <span class="warn">空关键词：不过滤</span>' : "");
+  }
+
+  // ② 数组
+  el("in2").textContent = fmt(ARRAY_INPUT);
+  function run2() {
+    var q = el("q2").value;
+    var t0 = performance.now();
+    var out = SearchFilter.search(ARRAY_INPUT, q);
+    var ms = performance.now() - t0;
+    el("out2").textContent = out.length ? fmt(out) : "（无匹配）";
+    el("stat2").innerHTML =
+      "命中 <b>" + out.length + "</b> / <b>" + ARRAY_INPUT.length + "</b> 项" +
+      " · 耗时 <b>" + ms.toFixed(2) + " ms</b>";
+  }
+
+  // ③ 空关键词
+  function run3() {
+    var q = el("q3").value;
+    var out = SearchFilter.search(ARRAY_INPUT, q);
+    var isBlank = q.trim() === "";
+    el("stat3").innerHTML =
+      "输入 <b>" + (isBlank ? "（空）" : '"' + q + '"') + "</b> → 返回 <b>" + out.length + "</b> 项" +
+      (isBlank
+        ? ' · <span class="ok">✓ 返回全部（不过滤）</span>'
+        : ' · <span class="warn">已按关键词过滤</span>');
+  }
+
+  // ④ 性能
+  function run4() {
+    var q = el("q4").value;
+    var t0 = performance.now();
+    SearchFilter.search(PERF_INPUT, q);           // 首次：需要序列化
+    var first = performance.now() - t0;
+
+    var t1 = performance.now();
+    var last;
+    for (var k = 0; k < 10; k++) last = SearchFilter.search(PERF_INPUT, q);
+    var avg = (performance.now() - t1) / 10;
+
+    el("stat4").innerHTML =
+      "数据集 <b>" + PERF_INPUT.length + "</b> 条 · 首次 <b>" + first.toFixed(1) + " ms</b>" +
+      " · 后续 10 次均 <b>" + avg.toFixed(2) + " ms</b>" +
+      ' · <span class="ok">命中 ' + last.length + ' 条</span>';
+  }
+
+  document.querySelectorAll("button[data-run]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var n = btn.getAttribute("data-run");
+      if (n === "1") run1();
+      else if (n === "2") run2();
+      else if (n === "3") run3();
+      else run4();
+    });
+  });
+
+  // 输入框回车 = 点搜索（组件本身不监听键盘，交互由调用方决定）
+  el("q1").addEventListener("keydown", function (e) { if (e.key === "Enter") run1(); });
+  el("q2").addEventListener("keydown", function (e) { if (e.key === "Enter") run2(); });
+  el("q3").addEventListener("keydown", function (e) { if (e.key === "Enter") run3(); });
+  el("q4").addEventListener("keydown", function (e) { if (e.key === "Enter") run4(); });
+
+  run1(); run2(); run3(); run4();
+})();
+</script>
+</body>
+</html>
