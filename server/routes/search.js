@@ -1,6 +1,6 @@
 // ============================================================
 // 拾光集 - 搜索路由
-// 只做四步：搬索引 → 交给 web/search-filter.js → 按 limit 截断 → 原样返回 JSONL。
+// 只做四步：搬索引 → 交给 search-filter.js → 按 limit 截断 → 原样返回 JSONL。
 // 搜索逻辑不在这里实现；搜哪个范围由 roots 表达，结果怎么用由调用方决定。
 //   GET /api/search?q=<关键词>&roots=<仓库1>,<仓库2>&limit=<数量>
 // 每行 = 索引里的目录条目 {k, dir, dirMtime, items}（不扁平化、不拆 items）。
@@ -9,7 +9,7 @@
 
 const fs = require("fs");
 
-const SearchFilter = require("../../web/search-filter.js");
+const SearchFilter = require("../search-filter.js");
 const { jsonlPathFor } = require("../lib/index-store");
 const { loadConfig } = require("../lib/config");
 

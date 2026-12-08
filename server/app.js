@@ -49,7 +49,7 @@ const lumigather = require("./routes/lumigather");
 const ioMonitor = require("./lib/io-monitor");
 const upload = require("./routes/upload");
 const favorites = require("./routes/favorites");
-// 搜索：只搬索引 + 交给 web/search-filter.js，搜索逻辑不在后端实现
+// 搜索：只搬索引 + 交给 search-filter.js，搜索逻辑不在后端实现
 const search = require("./routes/search");
 // 品牌配置：@brand:key 占位符的取值，四级兜底（环境变量 → 项目根 .env → 清单 brand 段 → 内置默认），恒有值
 const { readBrand } = require("./config/brand");

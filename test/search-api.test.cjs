@@ -1,5 +1,5 @@
 'use strict';
-// /api/search：只搬索引 + 交给 web/search-filter.js + 按 limit 截断。
+// /api/search：只搬索引 + 交给 search-filter.js + 按 limit 截断。
 // 七类用例对应验收清单；所有用例都不碰磁盘（readIndexText 注入），也不改真实索引。
 
 const test = require('node:test');
