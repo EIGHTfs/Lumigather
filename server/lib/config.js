@@ -59,11 +59,60 @@ function saveConfig(config) {
   fs.writeFileSync(CONFIG, JSON.stringify(raw, null, 2), "utf8");
 }
 
-// 排除目录（群晖 @eaDir 等系统目录）：config.json 的 excludeDirs，默认 @eaDir
-function getExcludeDirs() {
+// 系统缩略图 / 回收站目录：这些目录里的图片不是原图（群晖 @eaDir 存的是缩略图 jpg），
+// 进索引会让同一张图出现两次（原图 + 缩略图），搜索、浏览、计数全部受影响。
+// 默认清单内置；config.json 的 excludedDirNames（旧字段名 excludeDirs 仍兼容）只做**追加**。
+const DEFAULT_EXCLUDED_DIR_NAMES = [
+  "@eaDir",                    // 群晖缩略图目录
+  "@Recycle", "#recycle",      // 群晖回收站（新旧两版）
+  "@tmp",                      // 群晖临时目录
+  "lost+found",                // Linux 文件系统
+  "$RECYCLE.BIN",              // Windows 回收站
+  ".thumbnails",               // Linux 桌面缩略图
+  "System Volume Information", // Windows 系统卷信息
+];
+// Linux 回收站按 uid 命名（.Trash-1000），只能前缀匹配
+const EXCLUDED_DIR_PREFIXES = [".Trash-"];
+const EXCLUDE_CACHE_MS = 5000;   // 配置读盘缓存：目录遍历是热路径，不能每个目录读一次 config.json
+
+let cachedExcludeSet = null;
+let cachedExcludeAt = 0;
+
+/** 配置里追加的目录名（新字段 excludedDirNames 优先，旧字段 excludeDirs 兼容，两者合并） */
+function configuredExcludedNames() {
   const c = loadConfig();
-  const arr = Array.isArray(c.excludeDirs) ? c.excludeDirs : ["@eaDir"];
-  return new Set(arr.map((n) => String(n).trim()).filter(Boolean));
+  const names = [];
+  for (const key of ["excludedDirNames", "excludeDirs"]) {
+    if (Array.isArray(c[key])) names.push(...c[key]);
+  }
+  return names.map((n) => String(n).trim()).filter(Boolean);
+}
+
+/** 纯函数版：默认清单 + 追加清单 + 前缀规则（测试可直接用，不必碰真实配置） */
+function isExcludedDirNameWith(name, extraNames) {
+  const dirName = String(name == null ? "" : name);
+  if (!dirName) return false;
+  const all = new Set([...DEFAULT_EXCLUDED_DIR_NAMES, ...(extraNames || []).map((n) => String(n).trim()).filter(Boolean)]);
+  if (all.has(dirName)) return true;
+  return EXCLUDED_DIR_PREFIXES.some((prefix) => dirName.startsWith(prefix));
+}
+
+/** 目录名是否属于系统目录（精确匹配默认+追加清单，或命中前缀规则）。大小写敏感：@eaDir 是精确名字。 */
+function isExcludedDirName(name) {
+  const dirName = String(name == null ? "" : name);
+  if (!dirName) return false;
+  const now = Date.now();
+  if (!cachedExcludeSet || now - cachedExcludeAt > EXCLUDE_CACHE_MS) {
+    cachedExcludeSet = getExcludeDirs();
+    cachedExcludeAt = now;
+  }
+  if (cachedExcludeSet.has(dirName)) return true;
+  return EXCLUDED_DIR_PREFIXES.some((prefix) => dirName.startsWith(prefix));
+}
+
+// 排除目录（群晖 @eaDir 等系统目录）：默认清单 + config.json 追加项
+function getExcludeDirs() {
+  return new Set([...DEFAULT_EXCLUDED_DIR_NAMES, ...configuredExcludedNames()]);
 }
 
 // ─── 多根目录支持（2026-10-14）──────────────────────────────
@@ -291,6 +340,9 @@ module.exports = {
   loadConfig,
   saveConfig,
   getExcludeDirs,
+  isExcludedDirName,
+  isExcludedDirNameWith,
+  DEFAULT_EXCLUDED_DIR_NAMES,
   resolveFsRoot,
   resolveFsRoots,
   isWithinAnyRoot,

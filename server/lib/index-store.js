@@ -18,6 +18,7 @@ const path = require("path");
 const { readDimensions, readDimensionsAsync } = require("./image-dimensions");
 const { acquireScanSlot, releaseScanSlot } = require("./scan-queue");
 const { startScan, queuedScan, bumpScan, endScan } = require("./scan-progress");
+const { isExcludedDirName } = require("./config");
 
 // 索引版本。改动条目结构（增删字段）时必须 +1：
 // 老索引里没有新字段，版本不变的话客户端会一直拿到"没有那个字段"的旧数据。
@@ -600,6 +601,7 @@ async function scanDirShallowAsync(dir) {
   }
   for (const entry of entries) {
     if (entry.isDirectory()) {
+      if (isExcludedDirName(entry.name)) continue;   // 系统目录（@eaDir 等）不进索引
       items.push({ t: "d", name: entry.name });
       continue;
     }
@@ -630,6 +632,7 @@ function scanDirShallow(dir) {
   }
   for (const entry of entries) {
     if (entry.isDirectory()) {
+      if (isExcludedDirName(entry.name)) continue;   // 系统目录（@eaDir 等）不进索引
       items.push({ t: "d", name: entry.name }); // 子目录：只记名字，递归时再展开（顺序位保留）
       continue;
     }
@@ -799,7 +802,7 @@ async function walkWithIndex(category, root, opts) {
     const it = frame.items[frame.idx++];
     if (!it) continue;                          // 防御：条目数组里可能有空洞/坏行
     if (it.t === "d") {
-      if (exclude.has(it.name)) continue;       // 与既有实现一致：跳过 @eaDir 等排除项
+      if (exclude.has(it.name) || isExcludedDirName(it.name)) continue;   // 跳过 @eaDir 等系统目录
       const childDir = path.join(frame.dir, it.name);
       if (skipDirs.has(childDir)) continue;     // 已由第一步单独取过的子树：不下钻（不重复遍历、不重复产出）
       stack.push({ dir: childDir, items: null, idx: 0 });

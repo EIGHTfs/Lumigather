@@ -13,7 +13,7 @@ const path = require("path");
 const { jsonRes, streamFile, formatSize } = require("../lib/util");
 const { readDimensions } = require("../lib/image-dimensions");
 const { readDimensionsCached } = require("../lib/image-dimensions-cache");
-const { queryRoot, resolveFsRoot, resolveFsRoots, isWithinAnyRoot, browseRoot, getExcludeDirs, loadConfig } = require("../lib/config");
+const { queryRoot, resolveFsRoot, resolveFsRoots, isWithinAnyRoot, browseRoot, getExcludeDirs, isExcludedDirName, loadConfig } = require("../lib/config");
 
 // 图片响应缓存时长（秒）——走配置 mediaCacheMaxAge（不硬编码）。
 // 只在首次请求时读一次配置并缓存住，避免每张图片都读配置文件（保持零新增 IO）。
@@ -57,7 +57,7 @@ function apiDirectories(query, res, opts) {
     const exclude = getExcludeDirs();
     const items = fs
       .readdirSync(root, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && !exclude.has(d.name))
+      .filter((d) => d.isDirectory() && !exclude.has(d.name) && !isExcludedDirName(d.name))
       .map((d) => d.name)
       .sort();
     const parent = path.dirname(root);
@@ -329,7 +329,7 @@ function scanOneLevel(searchPath, relativePath, root) {
   }
   for (const e of entries) {
     const full = path.join(searchPath, e.name);
-    if (e.isDirectory() && exclude.has(e.name)) continue; // 排除 @eaDir 等
+    if (e.isDirectory() && (exclude.has(e.name) || isExcludedDirName(e.name))) continue; // 排除 @eaDir 等系统目录
     if (e.isDirectory()) {
       const rel = relativePath ? relativePath + "/" + e.name : e.name;
       subdirs.push({ name: e.name, relPath: rel, root, sig: statMtime(full) });

@@ -10,7 +10,7 @@ const fs = require("fs");
 const { readDimensions } = require("./image-dimensions");
 const path = require("path");
 
-const { getExcludeDirs } = require("./config");
+const { getExcludeDirs, isExcludedDirName } = require("./config");
 const { formatSize } = require("./util");
 
 // 2026-10-12 IO 归因（Step 2）：扫描路径埋点。
@@ -69,7 +69,7 @@ async function recursiveScanAll(dir, opts) {
         return;
       }
       for (const entry of entries) {
-        if (entry.isDirectory() && exclude.has(entry.name)) continue; // 排除 @eaDir 等
+        if (entry.isDirectory() && (exclude.has(entry.name) || isExcludedDirName(entry.name))) continue; // 排除 @eaDir 等系统目录
         const full = path.join(d, entry.name);
         if (entry.isDirectory()) {
           if (depth < maxDepth) {
