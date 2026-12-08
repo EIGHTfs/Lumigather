@@ -5,6 +5,7 @@
 
 package com.eightfs.lumigather.data
 
+import com.tencent.kuikly.core.nvi.serialization.json.JSONArray
 import com.tencent.kuikly.core.nvi.serialization.json.JSONObject
 
 /** 一条搜索命中：一个目录 + 它的图片张数。 */
@@ -35,6 +36,22 @@ fun resolveCategoryOfDir(dir: String, categories: List<CategoryView>): String {
 }
 
 /**
+ * 统计一行 `items` 里真正的图片数。
+ *
+ * `items` 混排目录与文件：`{"t":"d","name":…}` 是子目录、`{"t":"f","img":{…}}` 才是图片。
+ * 缩略图一类的系统目录同样以目录形式出现，不算图片。
+ */
+internal fun countImageEntries(items: JSONArray?): Int {
+    if (items == null) return 0
+    var imageCount = 0
+    for (index in 0 until items.length()) {
+        val item = items.optJSONObject(index) ?: continue
+        if (item.optString("t", "") == "f") imageCount += 1
+    }
+    return imageCount
+}
+
+/**
  * 解析搜索响应。
  *
  * 单行坏数据直接跳过而不是整体失败：搜索是渐进式体验，一行坏了不该让整次搜索空白。
@@ -49,14 +66,19 @@ fun parseSearchNdjson(ndjson: String, categories: List<CategoryView>): List<Sear
         val json = runCatching { JSONObject(line) }.getOrNull() ?: continue
         val dir = json.optString("dir", "")
         if (dir.isEmpty()) continue
-        hits.add(
+        val items = json.optJSONArray("items")
+        val hit = runCatching {
             SearchHit(
                 category = resolveCategoryOfDir(dir, categories),
                 dir = dir,
-                dirMtime = json.optLong("dirMtime", 0L),
-                imageCount = json.optJSONArray("items")?.length() ?: 0,
-            ),
-        )
+                // 该字段可能缺失：先判存在再取，避免走某些实现的 fallback 分支
+                dirMtime = if (json.has("dirMtime")) json.optLong("dirMtime", 0L) else 0L,
+                // items 是**目录与文件混排**数组（`{"t":"d"}` 目录 / `{"t":"f","img":…}` 文件）。
+                // 直接取数组长度会把子目录也算成图片，卡片上就会显示一个远大于实际张数的数字。
+                imageCount = countImageEntries(items),
+            )
+        }.getOrNull() ?: continue
+        hits.add(hit)
     }
     return hits
 }

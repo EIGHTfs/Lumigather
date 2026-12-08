@@ -44,8 +44,8 @@ class SearchModelsTest {
     @Test
     fun parsesNdjsonLinesIntoHits() {
         val ndjson = """
-            {"k":"a/b","dir":"/root/alpha/a/b","dirMtime":1700000000000,"items":[{"n":1},{"n":2}]}
-            {"k":"c","dir":"/root/alpha/nested/c","dirMtime":1700000001000,"items":[{"n":3}]}
+            {"k":"a/b","dir":"/root/alpha/a/b","dirMtime":1700000000000,"items":[{"t":"f"},{"t":"f"}]}
+            {"k":"c","dir":"/root/alpha/nested/c","dirMtime":1700000001000,"items":[{"t":"f"}]}
         """.trimIndent()
 
         val hits = parseSearchNdjson(ndjson, CATEGORIES)
@@ -59,11 +59,33 @@ class SearchModelsTest {
     }
 
     @Test
+    fun countsOnlyFileEntriesNotSubdirectories() {
+        // 真实形态：一行 items 里既有子目录也有图片，子目录不能算成"张"
+        // ndjson 是「一行一条记录」，整条必须写在同一行
+        val ndjson = """{"dir":"/root/alpha/mixed","items":[{"t":"d","name":"子目录A"},{"t":"d","name":"系统缩略图目录"},{"t":"f","img":{"rel":"a.jpg"}},{"t":"f","img":{"rel":"b.jpg"}}]}"""
+
+        assertEquals(2, parseSearchNdjson(ndjson, CATEGORIES).single().imageCount)
+    }
+
+    @Test
+    fun directoryOnlyHitReportsZeroImages() {
+        // 目录集合型命中：条目全是子目录、一张直放图都没有。
+        // 直接取数组长度会显示成"很多张"，点进去却是空的。
+        val ndjson = """{"dir":"/root/alpha/dirsonly","items":[{"t":"d","name":"A"},{"t":"d","name":"B"},{"t":"d","name":"C"}]}
+{"dir":"/root/alpha/empty","items":[]}"""
+
+        val hits = parseSearchNdjson(ndjson, CATEGORIES)
+
+        assertEquals(0, hits[0].imageCount, "全是子目录时图片数为 0")
+        assertEquals(0, hits[1].imageCount, "空目录也是 0")
+    }
+
+    @Test
     fun brokenLineIsSkippedInsteadOfFailingWholeSearch() {
         val ndjson = """
             {"dir":"/root/alpha/good","items":[]}
             这不是 json
-            {"dir":"/root/alpha/also-good","items":[{"n":1}]}
+            {"dir":"/root/alpha/also-good","items":[{"t":"f"}]}
             {"items":[]}
         """.trimIndent()
 
@@ -82,7 +104,7 @@ class SearchModelsTest {
     @Test
     fun displayNameAndRelativePathAreUsableInCards() {
         val hit = parseSearchNdjson(
-            """{"dir":"/root/alpha/nested/c","items":[{"n":1}]}""",
+            """{"dir":"/root/alpha/nested/c","items":[{"t":"f"}]}""",
             CATEGORIES,
         ).single()
 
