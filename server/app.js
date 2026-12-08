@@ -49,6 +49,8 @@ const lumigather = require("./routes/lumigather");
 const ioMonitor = require("./lib/io-monitor");
 const upload = require("./routes/upload");
 const favorites = require("./routes/favorites");
+// 搜索：只搬索引 + 交给 web/search-filter.js，搜索逻辑不在后端实现
+const search = require("./routes/search");
 // 品牌配置：@brand:key 占位符的取值，四级兜底（环境变量 → 项目根 .env → 清单 brand 段 → 内置默认），恒有值
 const { readBrand } = require("./config/brand");
 
@@ -171,6 +173,11 @@ const favRoutes = createRoute({
   "DELETE /favorites": (req, res) => favorites.apiDeleteFavorite(req, res, ctx),
 });
 
+// 搜索：返回 ndjson 文本（每行一个目录条目），响应头带命中/返回计数
+const searchRoutes = createRoute({
+  "GET /search": (req, res, c) => search.apiSearch(c.query, res),
+});
+
 // ============================================================
 // ③ 启动
 // ============================================================
@@ -204,6 +211,7 @@ createServer({
     // 上传：原生 handler（保留原始流做 multipart，勿改用 createRoute）
     { prefix: "/api", handler: upload.uploadRouter },
     { prefix: "/api", handler: favRoutes },
+    { prefix: "/api", handler: searchRoutes },
     // 自动更新：表内写的是【全路径】/api/auto-update/xxx，故 prefix 为空
     { prefix: "", handler: autoUpdateTable },
   ],
@@ -228,6 +236,8 @@ createServer({
     // 该判定由 routes/upload.js 的 requireAuth 负责，故此处须先放行框架登录门。
     "/api/upload",
     "/api/favorites",
+    // 搜索：只读索引条目，与浏览类同性质（浏览开放语义）
+    "/api/search",
     // 站点配置：主名 + 兼容别名（两条都要登记，漏一条会让对应路径 401）
     "/api/lumigather",
     "/api/gallery",
