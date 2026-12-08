@@ -330,6 +330,13 @@ private fun HomeContent(
             onRetry = onRetry,
         )
 
+        // 搜索视图必须排在这些"内容是否为空"的判断之前：
+        // 它不走 gridEntries（那里面没有搜索结果），否则会被 isContentEmpty 当成空目录拦下来
+        state.filter == ContentFilter.Search -> SearchResultGrid(
+            state = state,
+            onOpenHit = onOpenSearchHit,
+        )
+
         // 三视图共用一个加载态出口：画面一致，数据来源不同
         state.gridLoading -> AppLoading(modifier = Modifier.fillMaxSize())
 
@@ -338,12 +345,6 @@ private fun HomeContent(
             modifier = Modifier.fillMaxSize(),
             title = state.gridEmptyTitle,
             hint = state.gridEmptyHint,
-        )
-
-        // 搜索视图：复用文件夹卡（目录名 + 张数 + 修改时间），不参与排序栏
-        state.filter == ContentFilter.Search -> SearchResultGrid(
-            state = state,
-            onOpenHit = onOpenSearchHit,
         )
 
         else -> ImageGrid(
