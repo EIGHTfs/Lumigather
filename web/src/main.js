@@ -11,6 +11,7 @@ import { applyBrandText, applyTabMeta } from "./brand.js";
 import { loadFavorites, toggleFavorite, updateFavoriteMarks, normalizeFavSrc, getPathFromSrc } from "./favorites.js";
 import { openLightbox, updateLightbox, closeLightbox, lbSlide, lbPrev, lbNext, lbDragStart, lbDragMove, lbDragEnd, isLbDragging } from "./lightbox.js";
 import { renderNavBtns, saveNav, pushNavHistory, navBack, navForward, restoreNav, switchDir, renderBreadcrumb } from "./nav.js";
+import { runSearch, clearSearchResult } from "./search.js";
 import { renderDirTree } from "./dirtree.js";
 import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl, ZIP_EXT_RE } from "./data.js";
 import { arrangeLayer, makeCard } from "./gallery.js";
@@ -25,7 +26,7 @@ import { DEFAULT_ORDER } from "./sort/index.js";
   /* ─── DOM 引用（集中取自 dom.js；此处解构保持函数体内的短名字） ─── */
   const {
     gallery, breadcrumb, dirTree, lightbox, lbImgCur, lbImgPrev, lbImgNext, lbCarousel,
-    lbInfo, empty, collapseBtn, app, langBtn,
+    lbInfo, empty, collapseBtn, app, langBtn, searchBar,
     settingsPanel, settingsBtn, settingsLogoutBtn,
     galleryTitleInput, faviconInput, categoryList, dirList, passwordSettings,
     loginBtn, loginModal, loginClose, loginPassword, loginError, loginSubmit,
@@ -164,7 +165,74 @@ import { DEFAULT_ORDER } from "./sort/index.js";
   }
 
 
+  /* 搜索结果卡片 → 跳到该目录（退出搜索视图；搜索结果本身保留，chips 里可以再切回来） */
+  function openSearchResult(category, absDir) {
+    const depthDesc = (a, b) => b.path.length - a.path.length;
+    const sameCategory = state.directories
+      .filter(d => d.category === category && (absDir === d.path || absDir.startsWith(d.path + "/")))
+      .sort(depthDesc);
+    const anyRoot = state.directories
+      .filter(d => absDir === d.path || absDir.startsWith(d.path + "/"))
+      .sort(depthDesc);
+    const root = sameCategory[0] || anyRoot[0];
+    if (!root) return;
+    state.activeDir = root.path;
+    state.currentPath = absDir === root.path ? "" : absDir.slice(root.path.length + 1);
+    state.activeFilter = "all";
+    saveNav();
+    pushNavHistory();
+    renderDirTree();
+    renderNavBtns();
+    render();
+  }
+
   function render() {  // dsh-skip-func-length dsh-skip-complexity 既有渲染主流程，拆分易引入显示回归，待独立重构
+    // 搜索：临时虚拟分类，结果就是索引里的目录条目 → 按「分类段 + 目录卡片」渲染，复用文件夹卡片样式
+    if (state.activeFilter === "search") {
+      gallery.innerHTML = "";
+      empty.style.display = "none";
+      gallery.style.display = "";
+      const groups = Array.isArray(state.searchResult) ? state.searchResult : [];
+      const totalDirs = groups.reduce((sum, group) => sum + group.entries.length, 0);
+      const bar = document.createElement("div");
+      bar.className = "sort-bar";
+      bar.innerHTML = `<span class="sort-count icon-text">${totalDirs} ${escapeHTML(t("dirsCount") || "个目录")} · ${escapeHTML(state.searchQuery)}</span>`;
+      gallery.appendChild(bar);
+      for (const group of groups) {
+        const catMeta = state.categories.find(c => c.name === group.category);
+        const section = document.createElement("div");
+        section.className = "dir-section";
+        const header = document.createElement("div");
+        header.className = "dir-section-header group";
+        header.innerHTML =
+          `<span class="dir-section-icon">${icon("folder")}</span>` +
+          `<span class="dir-section-name">${escapeHTML(catMeta ? catMeta.label : (group.category || "未分类"))}</span>` +
+          `<span class="dir-section-meta">${group.entries.length} ${escapeHTML(t("dirsCount") || "个目录")}</span>`;
+        section.appendChild(header);
+        const wrap = document.createElement("div");
+        wrap.className = "folder-wrap";
+        for (const entry of group.entries) {
+          const absDir = String(entry.dir || "");
+          const name = absDir.split("/").filter(Boolean).pop() || absDir;
+          const imgCount = (entry.items || []).filter(it => it && it.t === "f").length;
+          const card = document.createElement("div");
+          card.className = "folder-card";
+          card.title = absDir;
+          card.innerHTML =
+            `<span class="folder-icon">${icon("folder")}</span>` +
+            `<span class="folder-name">${escapeHTML(name)}</span>` +
+            `<span class="folder-meta">${imgCount} ${escapeHTML(t("imagesCount"))}</span>`;
+          card.addEventListener("click", () => openSearchResult(group.category, absDir));
+          wrap.appendChild(card);
+        }
+        section.appendChild(wrap);
+        gallery.appendChild(section);
+      }
+      // 搜索视图没有层级：面包屑留空（计数已经在上面的状态条里）
+      breadcrumb.innerHTML = "";
+      return;
+    }
+
     // “增加收藏功能🩷，预设个不可删改的收藏分类，点了收藏的图片都会在里面平铺”
     if (state.activeFilter === "favorites") {
       gallery.innerHTML = "";
@@ -660,6 +728,15 @@ gallery.appendChild(grid);
     const next = state.lang === "en" ? "zh-CN" : "en";
     loadLang(next);
   });
+
+  // 顶栏搜索：组件只派发 search-change（防抖 200ms），这里决定「搜」还是「清空」
+  if (searchBar) {
+    searchBar.addEventListener("search-change", (event) => {
+      const query = event.detail && event.detail.query;
+      if (String(query || "").trim()) runSearch(query);
+      else clearSearchResult();
+    });
+  }
 
   // ─── 屏蔽图片右键菜单（已注释屏蔽逻辑：允许长按/右键保存图片）───
   // document.addEventListener("contextmenu", e => {

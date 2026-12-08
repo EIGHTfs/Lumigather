@@ -26,7 +26,9 @@ export const state = {
   brand: {},                     // 品牌默认值（/api/lumigather → data.brand）：只兜底，绝不覆盖设置页的值
 
   /* ── 当前浏览位置 ── */
-  activeFilter: "all",           // 选中的分类名，或 "all" / "favorites" / "guest"
+  activeFilter: "all",           // 选中的分类名，或 "all" / "favorites" / "guest" / "search"
+  searchQuery: "",               // 当前搜索词（仅搜索视图显示用）
+  searchResult: null,            // null=没搜过；有值=按仓库分段的目录条目 [{category, entries:[{k,dir,dirMtime,items}]}]
   activeDir: null,               // 当前配置根目录 path
   currentPath: "",               // 当前相对路径（相对根目录，""=根）
   sortBy: "name",                // "name" | "count" | "time"

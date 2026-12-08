@@ -17,7 +17,11 @@
     // 品牌默认值（/api/lumigather → data.brand）：只兜底，绝不覆盖设置页的值
     /* ── 当前浏览位置 ── */
     activeFilter: "all",
-    // 选中的分类名，或 "all" / "favorites" / "guest"
+    // 选中的分类名，或 "all" / "favorites" / "guest" / "search"
+    searchQuery: "",
+    // 当前搜索词（仅搜索视图显示用）
+    searchResult: null,
+    // null=没搜过；有值=按仓库分段的目录条目 [{category, entries:[{k,dir,dirMtime,items}]}]
     activeDir: null,
     // 当前配置根目录 path
     currentPath: "",
@@ -92,6 +96,7 @@
     app: document.querySelector(".app"),
     sidebar: document.querySelector(".sidebar"),
     drawerBackdrop: document.getElementById("drawerBackdrop"),
+    searchBar: document.getElementById("searchBar"),
     langBtn: document.getElementById("langBtn"),
     settingsPanel: document.getElementById("settingsPanel"),
     settingsBtn: document.getElementById("settingsBtn"),
@@ -562,9 +567,11 @@
   function renderNavBtns() {
     const nav = document.getElementById("nav");
     nav.innerHTML = `
-    <button class="nav-btn ${state.activeDir === null && state.activeFilter !== "favorites" && state.activeFilter !== "guest" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
+    <button class="nav-btn ${state.activeDir === null && state.activeFilter !== "favorites" && state.activeFilter !== "guest" && state.activeFilter !== "search" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
     <button class="nav-btn ${state.activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${state.activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">${icon("heart", { size: "sm" })} ${escapeHTML(t("favorites") || "收藏")}</button>
     <button class="nav-btn ${state.activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${state.activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">${icon("user", { size: "sm" })} ${escapeHTML(t("guest") || "游客")}</button>
+    ${Array.isArray(state.searchResult) && state.searchResult.length ? `
+    <button class="nav-btn ${state.activeFilter === "search" ? "active" : ""}" data-filter="search">${escapeHTML(t("search") || "搜索")}</button>` : ""}
     ${state.categories.map((c) => {
       const dirs = state.directories.filter((d) => d.category === c.name);
       const isActive = dirs.some((d) => d.path === state.activeDir);
@@ -605,6 +612,10 @@
           renderNavBtns();
           renderDirTree();
           requestRebuild();
+        } else if (filter === "search") {
+          state.activeFilter = "search";
+          renderNavBtns();
+          requestRebuild();
         } else if (filter === "guest") {
           if (state.activeDir) {
             navByDir[state.activeDir] = state.currentPath;
@@ -631,7 +642,7 @@
       localStorage.setItem("galleryNav", JSON.stringify({
         activeDir: state.activeDir,
         navByDir,
-        activeFilter: state.activeFilter
+        activeFilter: state.activeFilter === "search" ? "all" : state.activeFilter
       }));
     } catch (_) {
     }
@@ -752,6 +763,78 @@
     );
     document.getElementById("navBack")?.addEventListener("click", navBack);
     document.getElementById("navForward")?.addEventListener("click", navForward);
+  }
+
+  // web/src/search.js
+  function parseSearchNdjson(text, resolveCategory) {
+    const groups = [];
+    const groupByCategory = /* @__PURE__ */ new Map();
+    let headerCategory = "";
+    const raw = String(text == null ? "" : text);
+    for (const line of raw.split("\n")) {
+      if (!line.trim()) continue;
+      let record;
+      try {
+        record = JSON.parse(line);
+      } catch (_) {
+        continue;
+      }
+      if (!record || typeof record !== "object") continue;
+      if (!record.k) {
+        headerCategory = record.category || "";
+        continue;
+      }
+      const derived = headerCategory || (resolveCategory ? resolveCategory(String(record.dir || "")) : "");
+      let group = groupByCategory.get(derived);
+      if (!group) {
+        group = { category: derived, entries: [] };
+        groupByCategory.set(derived, group);
+        groups.push(group);
+      }
+      group.entries.push(record);
+    }
+    return groups;
+  }
+  function categoryOfDir(absDir) {
+    const hit = state.directories.filter((d) => absDir === d.path || absDir.startsWith(d.path + "/")).sort((a, b) => b.path.length - a.path.length)[0];
+    return hit ? hit.category : "";
+  }
+  function clearSearchResult() {
+    const hadResult = !!state.searchResult;
+    const inSearchView = state.activeFilter === "search";
+    state.searchResult = null;
+    state.searchQuery = "";
+    if (inSearchView) state.activeFilter = "all";
+    if (hadResult || inSearchView) {
+      renderNavBtns();
+      requestRebuild();
+    }
+  }
+  async function runSearch(query) {
+    const keyword = String(query == null ? "" : query).trim();
+    if (!keyword) {
+      clearSearchResult();
+      return;
+    }
+    let response;
+    try {
+      response = await fetch(`/api/search?q=${encodeURIComponent(keyword)}`, { credentials: "same-origin" });
+    } catch (_) {
+      return;
+    }
+    if (!response.ok) return;
+    let text = "";
+    try {
+      text = await response.text();
+    } catch (_) {
+      return;
+    }
+    const groups = parseSearchNdjson(text, categoryOfDir).filter((group) => group.entries.length > 0);
+    state.searchQuery = keyword;
+    state.searchResult = groups;
+    state.activeFilter = "search";
+    renderNavBtns();
+    requestRebuild();
   }
 
   // web/src/data.js
@@ -1536,6 +1619,7 @@
       collapseBtn,
       app,
       langBtn,
+      searchBar,
       settingsPanel,
       settingsBtn,
       settingsLogoutBtn,
@@ -1636,7 +1720,59 @@
       if (hitTightLabel) return hitTightLabel.name;
       return null;
     }
+    function openSearchResult(category, absDir) {
+      const depthDesc = (a, b) => b.path.length - a.path.length;
+      const sameCategory = state.directories.filter((d) => d.category === category && (absDir === d.path || absDir.startsWith(d.path + "/"))).sort(depthDesc);
+      const anyRoot = state.directories.filter((d) => absDir === d.path || absDir.startsWith(d.path + "/")).sort(depthDesc);
+      const root = sameCategory[0] || anyRoot[0];
+      if (!root) return;
+      state.activeDir = root.path;
+      state.currentPath = absDir === root.path ? "" : absDir.slice(root.path.length + 1);
+      state.activeFilter = "all";
+      saveNav();
+      pushNavHistory();
+      renderDirTree();
+      renderNavBtns();
+      render();
+    }
     function render() {
+      if (state.activeFilter === "search") {
+        gallery.innerHTML = "";
+        empty.style.display = "none";
+        gallery.style.display = "";
+        const groups2 = Array.isArray(state.searchResult) ? state.searchResult : [];
+        const totalDirs = groups2.reduce((sum, group) => sum + group.entries.length, 0);
+        const bar = document.createElement("div");
+        bar.className = "sort-bar";
+        bar.innerHTML = `<span class="sort-count icon-text">${totalDirs} ${escapeHTML(t("dirsCount") || "个目录")} · ${escapeHTML(state.searchQuery)}</span>`;
+        gallery.appendChild(bar);
+        for (const group of groups2) {
+          const catMeta = state.categories.find((c) => c.name === group.category);
+          const section = document.createElement("div");
+          section.className = "dir-section";
+          const header = document.createElement("div");
+          header.className = "dir-section-header group";
+          header.innerHTML = `<span class="dir-section-icon">${icon("folder")}</span><span class="dir-section-name">${escapeHTML(catMeta ? catMeta.label : group.category || "未分类")}</span><span class="dir-section-meta">${group.entries.length} ${escapeHTML(t("dirsCount") || "个目录")}</span>`;
+          section.appendChild(header);
+          const wrap = document.createElement("div");
+          wrap.className = "folder-wrap";
+          for (const entry of group.entries) {
+            const absDir = String(entry.dir || "");
+            const name = absDir.split("/").filter(Boolean).pop() || absDir;
+            const imgCount = (entry.items || []).filter((it) => it && it.t === "f").length;
+            const card = document.createElement("div");
+            card.className = "folder-card";
+            card.title = absDir;
+            card.innerHTML = `<span class="folder-icon">${icon("folder")}</span><span class="folder-name">${escapeHTML(name)}</span><span class="folder-meta">${imgCount} ${escapeHTML(t("imagesCount"))}</span>`;
+            card.addEventListener("click", () => openSearchResult(group.category, absDir));
+            wrap.appendChild(card);
+          }
+          section.appendChild(wrap);
+          gallery.appendChild(section);
+        }
+        breadcrumb.innerHTML = "";
+        return;
+      }
       if (state.activeFilter === "favorites") {
         gallery.innerHTML = "";
         empty.style.display = "none";
@@ -2094,6 +2230,13 @@
       const next = state.lang === "en" ? "zh-CN" : "en";
       loadLang(next);
     });
+    if (searchBar) {
+      searchBar.addEventListener("search-change", (event) => {
+        const query = event.detail && event.detail.query;
+        if (String(query || "").trim()) runSearch(query);
+        else clearSearchResult();
+      });
+    }
     document.getElementById("lbDownload").addEventListener("click", async () => {
       const p = state.lbList[Math.min(state.lightboxIdx, state.lbList.length - 1)];
       if (!p || !p.src) return;

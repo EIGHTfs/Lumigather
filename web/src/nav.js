@@ -22,9 +22,11 @@ let navByDir = {};   // rootPath -> currentPath
 export function renderNavBtns() {
   const nav = document.getElementById("nav");
   nav.innerHTML = `
-    <button class="nav-btn ${state.activeDir === null && state.activeFilter !== "favorites" && state.activeFilter !== "guest" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
+    <button class="nav-btn ${state.activeDir === null && state.activeFilter !== "favorites" && state.activeFilter !== "guest" && state.activeFilter !== "search" ? "active" : ""}" data-filter="all">${escapeHTML(t("all"))}</button>
     <button class="nav-btn ${state.activeFilter === "favorites" ? "active" : ""}" data-filter="favorites" style="${state.activeFilter === "favorites" ? "background:#e63946;color:#fff" : "color:#e63946"}">${icon("heart", { size: "sm" })} ${escapeHTML(t("favorites") || "收藏")}</button>
     <button class="nav-btn ${state.activeFilter === "guest" ? "active" : ""}" data-filter="guest" style="${state.activeFilter === "guest" ? "background:#2f9e44;color:#fff" : "color:#2f9e44"}">${icon("user", { size: "sm" })} ${escapeHTML(t("guest") || "游客")}</button>
+    ${Array.isArray(state.searchResult) && state.searchResult.length ? `
+    <button class="nav-btn ${state.activeFilter === "search" ? "active" : ""}" data-filter="search">${escapeHTML(t("search") || "搜索")}</button>` : ""}
     ${state.categories.map(c => {
       // 该分类下第一个目录是否就是当前 state.activeDir
       const dirs = state.directories.filter(d => d.category === c.name);
@@ -60,6 +62,11 @@ export function renderNavBtns() {
         renderNavBtns();
         renderDirTree();
         requestRebuild();
+      } else if (filter === "search") {
+        // 搜索：临时虚拟视图，结果留在 state 里（不持久化），只切换视图
+        state.activeFilter = "search";
+        renderNavBtns();
+        requestRebuild();
       } else if (filter === "guest") {
         // 游客 → 显示本地上传图片（预设分类，不可删改）
         if (state.activeDir) { navByDir[state.activeDir] = state.currentPath; saveNav(); }
@@ -88,7 +95,7 @@ export function saveNav() {
     localStorage.setItem("galleryNav", JSON.stringify({
       activeDir: state.activeDir,
       navByDir: navByDir,
-      activeFilter: state.activeFilter
+      activeFilter: state.activeFilter === "search" ? "all" : state.activeFilter
     }));
   } catch (_) {}
 }

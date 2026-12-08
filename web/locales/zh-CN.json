@@ -15,6 +15,8 @@
   "sortTime": "时间",
   "folderCount": "个文件夹",
   "imagesCount": "张",
+  "search": "搜索",
+  "dirsCount": "个目录",
   "loadingImages": "正在加载图片…",
   "loadedImages": "已加载 {n} 张图片",
   "gifFrames": "GIF {n} 帧",

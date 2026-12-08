@@ -52,8 +52,9 @@
         <span class="logo-icon" id="logoIcon"><svg class="icon icon--fill" aria-hidden="true" focusable="false"><use href="#i-diamond"></use></svg></span>
         <span class="logo-text"><!-- @brand:displayTitle --></span>
       </div>
-      <!-- 操作区：上传/语言/登录/设置先分组，窄屏换成两行时才有可控的换行单元 -->
+      <!-- 操作区：搜索/上传/语言/登录/设置先分组，窄屏换成两行时才有可控的换行单元 -->
       <div class="header-actions">
+        <search-bar id="searchBar" placeholder="搜索…"></search-bar>
         <button class="upload-btn" id="uploadBtn" data-i18n-title="upload" title="Upload"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg></button>
         <input type="file" id="fileInput" multiple accept="image/*" style="display:none"/>
         <button class="lang-btn" id="langBtn" title="Switch language">中/EN</button>
@@ -191,6 +192,7 @@
        不走 fetch 拉 HTML 再注入 DOM（那会绕过原生 Custom Elements 解析），也不套 iframe。 -->
   <script src="./auto-update-settings.js"></script>
   <script src="./sort-bar.js"></script>
+  <script src="./search-bar.js"></script>
   <script src="./password-settings.js"></script>
   <script src="./app.js?v=48"></script>
 </body>

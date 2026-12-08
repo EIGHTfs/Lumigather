@@ -22,6 +22,7 @@ export const dom = {
   app: document.querySelector(".app"),
   sidebar: document.querySelector(".sidebar"),
   drawerBackdrop: document.getElementById("drawerBackdrop"),
+  searchBar: document.getElementById("searchBar"),
   langBtn: document.getElementById("langBtn"),
 
   settingsPanel: document.getElementById("settingsPanel"),

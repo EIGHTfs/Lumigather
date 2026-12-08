@@ -68,3 +68,10 @@
   .lang-btn { margin-left: 0; padding: 5px 8px; }
   .settings-btn { padding: 6px; }
 }
+
+/* 顶栏搜索框宽度由宿主控制（组件自身零响应式）；min-width:0 允许在窄屏继续收缩，
+   否则 input 的默认最小内容宽度会把这一行撑破。 */
+.header-actions search-bar { width: 200px; min-width: 0; flex: 0 1 200px; }
+@media (max-width: 640px) {
+  .header-actions search-bar { width: 92px; flex: 0 1 92px; }
+}
