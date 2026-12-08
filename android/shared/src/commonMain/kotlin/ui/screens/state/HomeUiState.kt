@@ -422,7 +422,12 @@ data class HomeUiState(
      * 分类下只有压缩包时不能显示"这个分类还没有图片" —— 包内图会摊进网格，内容其实就在。
      */
     val isContentEmpty: Boolean
-        get() = gridEntries.isEmpty()
+        get() = when (filter) {
+            // 搜索视图不靠 gridEntries 判空：它渲染的是"命中的目录"列表（由 SearchResultGrid 负责），
+            // gridEntries 对它恒为空。若不显式排除，任何排在 Search 分支之前的空态判断都会把它拦下。
+            ContentFilter.Search -> false
+            else -> gridEntries.isEmpty()
+        }
 
     // 当前这张图是否正在增删（按钮禁用 + 文案改"处理中"）
     val isFavoriteMutating: Boolean
