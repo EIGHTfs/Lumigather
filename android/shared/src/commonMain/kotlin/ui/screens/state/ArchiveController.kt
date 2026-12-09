@@ -109,7 +109,9 @@ class ArchiveController(
                     // 用包名当标题：详情栏与网格里都要能看出"这是哪个包合成出来的动图"
                     name = entry.name,
                     path = entry.path,
-                    relativeUrl = "",
+                    // gifUrl 本身就是相对地址（/api/zip/gif?path=…）：收藏按 src 比对，这里必须填它，
+                    // 留空会导致"收藏不了、已收藏也没有标记"
+                    relativeUrl = gifUrl,
                     sizeText = "",
                     modifiedIso = "",
                     url = ImageRef.File(activeRepository.resolveMediaUrl(gifUrl)),
@@ -124,7 +126,8 @@ class ArchiveController(
                 path = "${entry.path}/${archiveImage.name}",
                 // 所属包名：网格靠它把同一个压缩包的图聚成一个分组
                 category = entry.name,
-                relativeUrl = "",
+                // 与网页端同形的相对地址：收藏按 src 字符串比对，留空就收藏不了也标不出已收藏
+                relativeUrl = activeRepository.zipImageRelativeUrl(entry.path, archiveImage.name),
                 sizeText = "",
                 modifiedIso = "",
                 // 包内图带着「包 + 条目」：判重靠这两个字段，不靠 url（url 是编码后的查询串）

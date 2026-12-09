@@ -64,8 +64,26 @@ class UrlBuilderTest {
 
     @Test
     fun percentEncodeEncodesReservedChars() {
-        // / [ ] ( ) 都属于 reserved 或 gen-delims，必须编码，否则服务端可能截断路径。
-        assertEquals("%2F%5B%5D%28%29", UrlBuilder.percentEncode("/[]()"))
+        // / [ ] 必须编码，否则服务端可能截断路径；( ) 属于 sub-delims，与浏览器 encodeURIComponent
+        // 一样**不编码** —— 客户端构造的地址会作为收藏标识符参与跨端比对，多编码一个字符就会两端认不出。
+        assertEquals("%2F%5B%5D()", UrlBuilder.percentEncode("/[]()"))
+    }
+
+    @Test
+    fun percentEncodeMatchesJavaScriptEncodeURIComponent() {
+        // 期望值由浏览器 encodeURIComponent 实测得出，钉死"两端编码规则一致"这条不变量：
+        // 收藏的 src 就是这个字符串，安卓与网页端必须逐字符相同才能互相认出。
+        assertEquals(
+            "%2Fvolume6%2FGame.Patch%20N%20MOD%2F%5BmiHoYo%5D%2FMods%2FMod%20(1).zip",
+            UrlBuilder.percentEncode("/volume6/Game.Patch N MOD/[miHoYo]/Mods/Mod (1).zip"),
+        )
+        assertEquals(
+            "%2Fgallery%2FMod's%20file.zip",
+            UrlBuilder.percentEncode("/gallery/Mod's file.zip"),
+        )
+        // ! * 同样不编码；% 本身仍必须编码（否则会与已有的百分号序列混淆）
+        assertEquals("!*", UrlBuilder.percentEncode("!*"))
+        assertEquals("%25", UrlBuilder.percentEncode("%"))
     }
 
     @Test

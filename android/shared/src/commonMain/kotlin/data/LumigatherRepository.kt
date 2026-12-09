@@ -119,6 +119,10 @@ class LumigatherRepository(private val api: ApiClient) {
 
     fun zipImageUrl(zipPath: String, entryName: String): String = api.zipImageUrl(zipPath, entryName)
 
+    /** 包内图的相对地址（收藏比对用，与网页端存的 src 同形）。 */
+    fun zipImageRelativeUrl(zipPath: String, entryName: String): String =
+        api.zipImageRelativeUrl(zipPath, entryName)
+
     // 把相对媒体地址拼成绝对地址。收藏条目只有相对 src，而网格/详情栏要的是可直接加载的绝对地址 ——
     // 拼接规则（baseUrl 归一化、子路径前缀、不二次编码）只在 ApiClient 里有一份，这里只是暴露出来。
     fun resolveMediaUrl(relativeOrAbsolute: String): String = api.resolveUrl(relativeOrAbsolute)

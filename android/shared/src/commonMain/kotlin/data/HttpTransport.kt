@@ -30,9 +30,13 @@ private const val NIBBLE_MASK = 0x0F
 // 单字节掩码：encodeToByteArray() 给的是有符号 Byte，按位与 0xFF 还原成 0..255。
 private const val BYTE_MASK = 0xFF
 
-// RFC 3986 里除字母数字外还允许直接出现在 query 的字符。其余一律百分号编码——
-// 多编码几个字符是合法的（服务端解码后一样），漏编码则会直接 400/404。
-private const val UNRESERVED_EXTRA_CHARS = "-._~"
+// 除字母数字外允许直接出现在 query 的字符。其余一律百分号编码。
+//
+// 集合必须与浏览器 `encodeURIComponent` 完全一致（`A-Za-z0-9-_.!~*'()`），不能只取 RFC 3986 的
+// `-._~`：客户端构造出的 URL 会作为**跨端标识符**参与比对（收藏的 src 就是它），而网页端用
+// `encodeURIComponent` —— 少放过 `!*'()` 会让同一张图在两端得到两个不同字符串，收藏互相认不出。
+// 多放过这几个字符在 URL 里是合法的（都是 sub-delims），服务端解码后与编码前完全一样。
+private const val UNRESERVED_EXTRA_CHARS = "-._~!*'()"
 
 private const val QUERY_ENTRY_SEPARATOR = '&'
 private const val QUERY_KEY_VALUE_SEPARATOR = '='

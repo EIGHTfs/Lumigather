@@ -373,6 +373,18 @@ class ApiClient(
         mapOf(QUERY_PATH to zipPath, QUERY_FILE to entryName),
     )
 
+    /**
+     * 同上，但只给相对路径（不含 baseUrl）。
+     *
+     * 收藏是按 src 字符串比对的，而 src 的规范形态是相对路径（网页端会把完整 URL 剥成
+     * pathname+search 再存）。所以压缩包图片要参与收藏，必须能拿到与网页端同形的相对地址，
+     * 否则两端各存一种写法、互相认不出。
+     */
+    fun zipImageRelativeUrl(zipPath: String, entryName: String): String = UrlBuilder.build(
+        API_PREFIX + ENDPOINT_ZIP_IMG,
+        mapOf(QUERY_PATH to zipPath, QUERY_FILE to entryName),
+    )
+
     /** GET /api/uploaded —— 游客可看；同样是裸数组。 */
     suspend fun fetchUploaded(): ApiResult<List<UploadedEntry>> =
         getJsonArray(ENDPOINT_UPLOADED) { array -> array.mapUploadedEntries() }
