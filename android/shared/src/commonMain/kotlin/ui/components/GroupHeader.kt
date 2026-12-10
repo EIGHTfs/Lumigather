@@ -7,7 +7,10 @@
 
 package ui.components
 
+import com.tencent.kuikly.compose.animation.core.animateFloatAsState
+import com.tencent.kuikly.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import com.tencent.kuikly.compose.foundation.Canvas
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.clickable
@@ -27,20 +30,17 @@ import com.tencent.kuikly.compose.ui.text.style.TextOverflow
 import com.eightfs.lumigather.data.folderTimeText
 import theme.AppTheme
 
-// 展开态：V 朝下（两条线从上方两侧汇到底部中点）
-private const val ARROW_EXPANDED_LEFT_X = 0.22f
-private const val ARROW_EXPANDED_RIGHT_X = 0.78f
-private const val ARROW_EXPANDED_TOP_Y = 0.36f
-private const val ARROW_EXPANDED_TIP_X = 0.50f
-private const val ARROW_EXPANDED_TIP_Y = 0.66f
+// 只画一套坐标：尖角朝右的 `>`。展开态靠 rotationZ 转 90° 变成 V 朝下，
+// 这样两态之间是连续旋转而不是瞬间切换。
+private const val ARROW_LEFT_X = 0.36f
+private const val ARROW_TOP_Y = 0.24f
+private const val ARROW_BOTTOM_Y = 0.76f
+private const val ARROW_TIP_X = 0.66f
+private const val ARROW_TIP_Y = 0.50f
 
-// 折叠态：尖角朝右（左侧上下两点汇到右边中点）
-// 本版本没有 `Modifier.rotate`，所以这是**另一套坐标**，不是同一个图形转过去
-private const val ARROW_COLLAPSED_LEFT_X = 0.36f
-private const val ARROW_COLLAPSED_TOP_Y = 0.24f
-private const val ARROW_COLLAPSED_BOTTOM_Y = 0.76f
-private const val ARROW_COLLAPSED_TIP_X = 0.66f
-private const val ARROW_COLLAPSED_TIP_Y = 0.50f
+// 折叠时尖角朝右（0°）；展开时顺时针转 90° → 尖角朝下（V）
+private const val ARROW_ANGLE_COLLAPSED = 0f
+private const val ARROW_ANGLE_EXPANDED = 90f
 
 @Composable
 fun GroupHeader(
@@ -110,39 +110,31 @@ private fun CollapseArrow(collapsed: Boolean) {
     val metrics = AppTheme.metrics
     val strokeWidth = metrics.thicknessRule
 
-    Canvas(modifier = Modifier.size(metrics.sizeInlineIcon)) {
+    // 本版本没有 Modifier.rotate，旋转走 graphicsLayer
+    val targetAngle = if (collapsed) ARROW_ANGLE_COLLAPSED else ARROW_ANGLE_EXPANDED
+    val angle by animateFloatAsState(targetValue = targetAngle, label = "collapseArrow")
+
+    Canvas(
+        modifier = Modifier
+            .size(metrics.sizeInlineIcon)
+            .graphicsLayer { rotationZ = angle },
+    ) {
         val strokePx = strokeWidth.toPx()
         val width = size.width
         val height = size.height
+        val tip = Offset(width * ARROW_TIP_X, height * ARROW_TIP_Y)
 
-        if (collapsed) {
-            val tip = Offset(width * ARROW_COLLAPSED_TIP_X, height * ARROW_COLLAPSED_TIP_Y)
-            drawLine(
-                color = colors.textFaint,
-                start = Offset(width * ARROW_COLLAPSED_LEFT_X, height * ARROW_COLLAPSED_TOP_Y),
-                end = tip,
-                strokeWidth = strokePx,
-            )
-            drawLine(
-                color = colors.textFaint,
-                start = Offset(width * ARROW_COLLAPSED_LEFT_X, height * ARROW_COLLAPSED_BOTTOM_Y),
-                end = tip,
-                strokeWidth = strokePx,
-            )
-        } else {
-            val tip = Offset(width * ARROW_EXPANDED_TIP_X, height * ARROW_EXPANDED_TIP_Y)
-            drawLine(
-                color = colors.textFaint,
-                start = Offset(width * ARROW_EXPANDED_LEFT_X, height * ARROW_EXPANDED_TOP_Y),
-                end = tip,
-                strokeWidth = strokePx,
-            )
-            drawLine(
-                color = colors.textFaint,
-                start = Offset(width * ARROW_EXPANDED_RIGHT_X, height * ARROW_EXPANDED_TOP_Y),
-                end = tip,
-                strokeWidth = strokePx,
-            )
-        }
+        drawLine(
+            color = colors.textFaint,
+            start = Offset(width * ARROW_LEFT_X, height * ARROW_TOP_Y),
+            end = tip,
+            strokeWidth = strokePx,
+        )
+        drawLine(
+            color = colors.textFaint,
+            start = Offset(width * ARROW_LEFT_X, height * ARROW_BOTTOM_Y),
+            end = tip,
+            strokeWidth = strokePx,
+        )
     }
 }

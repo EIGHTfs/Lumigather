@@ -421,6 +421,9 @@ private fun ImageGrid(
         val renderPictures: (List<GridEntry.Picture>) -> Unit = { pictures ->
             items(
                 count = pictures.size,
+                // 折叠/展开时列表会整体位移，必须有稳定 key 动画才认得出"同一张图"；
+                // 没有 key 时 Kuikly 用下标当 key，收起后每张图都被当成新 item。
+                key = { index -> pictures[index].item.url.key },
                 span = { index ->
                     if (state.isExpanded(pictures[index].item.url.key)) {
                         StaggeredGridItemSpan.FullLine
@@ -436,7 +439,8 @@ private fun ImageGrid(
                     name = entry.item.name,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(imageAspectRatio(entry.item.width, entry.item.height)),
+                        .aspectRatio(imageAspectRatio(entry.item.width, entry.item.height))
+                        .animateItem(),
                     sizeText = entry.item.sizeText,
                     highlighted = state.isExpanded(entryKey),
                     onClick = { onTogglePictureExpand(entryKey) },
@@ -468,8 +472,12 @@ private fun ImageGrid(
                 is GridBlock.GroupBlock -> {
                     val collapsed = block.ownerDir in state.collapsedGroups
                     // 分组头占满整行（span），单层瀑布流 + span 即可，不要再套滚动容器
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(
+                        key = "group:${block.ownerDir}",
+                        span = StaggeredGridItemSpan.FullLine,
+                    ) {
                         GroupHeader(
+                            modifier = Modifier.animateItem(),
                             title = block.ownerDir,
                             // 折叠时这一条是组的唯一可见部分，张数与时间必须照常给出
                             pictureCount = block.pictures.size,
