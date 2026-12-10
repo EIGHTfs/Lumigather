@@ -36,6 +36,8 @@ import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
+import com.tencent.kuikly.compose.ui.draw.drawBehind
+import com.tencent.kuikly.compose.ui.geometry.Offset
 import com.tencent.kuikly.compose.ui.layout.ContentScale
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
@@ -75,6 +77,17 @@ fun RightSidebar(
             .fillMaxSize()
             .clip(shape)
             .background(colors.surface)
+            // 与左栏镜像：只在贴着内容的一侧（内侧左缘）描一条发丝线，另一侧贴屏幕边缘不描。
+            .drawBehind {
+                val strokeWidth = metrics.thicknessRule.toPx()
+                val edgeX = strokeWidth / 2f
+                drawLine(
+                    color = colors.rule,
+                    start = Offset(edgeX, 0f),
+                    end = Offset(edgeX, size.height),
+                    strokeWidth = strokeWidth,
+                )
+            }
             .padding(horizontal = metrics.spacingSm, vertical = metrics.spacingMd),
         verticalArrangement = Arrangement.spacedBy(metrics.spacingMd),
     ) {

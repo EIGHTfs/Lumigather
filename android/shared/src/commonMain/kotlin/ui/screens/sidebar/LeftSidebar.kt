@@ -30,6 +30,7 @@ import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
+import com.tencent.kuikly.compose.ui.draw.drawBehind
 import com.tencent.kuikly.compose.ui.geometry.Offset
 import com.tencent.kuikly.compose.ui.graphics.SolidColor
 import com.tencent.kuikly.compose.ui.graphics.drawscope.Stroke
@@ -76,6 +77,18 @@ fun LeftSidebar(
             .fillMaxSize()
             .clip(shape)
             .background(colors.surface)
+            // 只在贴着内容的一侧（内侧右缘）描一条发丝线：面板另一侧贴着屏幕边缘，
+            // 描了会露出来。颜色用 rule（暗色下比 surface 亮一级），靠这条线把浮层与内容分开。
+            .drawBehind {
+                val strokeWidth = metrics.thicknessRule.toPx()
+                val edgeX = size.width - strokeWidth / 2f
+                drawLine(
+                    color = colors.rule,
+                    start = Offset(edgeX, 0f),
+                    end = Offset(edgeX, size.height),
+                    strokeWidth = strokeWidth,
+                )
+            }
             .padding(horizontal = metrics.spacingSm, vertical = metrics.spacingMd),
         verticalArrangement = Arrangement.spacedBy(metrics.spacingMd),
     ) {
