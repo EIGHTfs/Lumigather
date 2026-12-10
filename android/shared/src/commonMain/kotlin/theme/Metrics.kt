@@ -15,14 +15,13 @@ import com.tencent.kuikly.compose.ui.unit.TextUnit
  * @property spacingSm 组件间距
  * @property spacingMd 区块间距（下限）
  * @property spacingLg 区块间距（上限）/ 页面左右留白
- * @property radiusXs 小标签（徽标、色点框）
  * @property radiusSm 小控件（图标按钮内衬、缩略图）
  * @property radiusMd 卡片、列表项选中态
- * @property radiusLg 大卡片、底部浮动栏
+ * @property radiusLg 大容器外缘（左右侧栏、底部浮动栏）——比卡片更大一级，撑起"整块面板"的层级
  * @property radiusSheet 底部弹层的顶角（只圆上面两角）
  * @property radiusPill 胶囊按钮、筛选 chip、圆形按钮
- * @property fontMicro 极小注释（不超过一行的小字）
- * @property fontCaption 辅助说明
+ * @property fontMicro 元信息与字段级提示：张数 / 时间 / 尺寸 / 文件夹数；输入框下方的错误与状态行
+ * @property fontCaption 主体文字与页面级提示：目录名 / 区块标题 / 表单标签 / "排序"等行首标签；空态说明、加载提示
  * @property fontSubtitle 次要文字、列表副标题
  * @property fontBody 正文基准
  * @property fontTitle 列表项标题、区块标题
@@ -44,7 +43,6 @@ data class Metrics(
     val spacingSm: Dp = RawSpacing.sm,
     val spacingMd: Dp = RawSpacing.md,
     val spacingLg: Dp = RawSpacing.lg,
-    val radiusXs: Dp = RawRadius.label,
     val radiusSm: Dp = RawRadius.control,
     val radiusMd: Dp = RawRadius.card,
     val radiusLg: Dp = RawRadius.panel,

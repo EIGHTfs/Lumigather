@@ -92,7 +92,6 @@ internal object RawSpacing {
  * 全圆取 999（而不是 99）：屏幕再高也超不过这个值，效果等价于「高度的一半」，且不用关心控件尺寸。
  */
 internal object RawRadius {
-    val label: Dp = 8.dp
     val control: Dp = 10.dp
     val card: Dp = 16.dp
     val panel: Dp = 20.dp
