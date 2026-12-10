@@ -22,6 +22,7 @@ import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.relativePath
 import com.eightfs.lumigather.data.SearchHit
+import com.eightfs.lumigather.data.toggleCollapsedGroup
 import com.eightfs.lumigather.data.SortField
 import com.eightfs.lumigather.data.SortOrder
 import com.eightfs.lumigather.data.SortSpec
@@ -260,6 +261,9 @@ data class HomeUiState(
     val categoryEditState: CategoryEditUiState = CategoryEditUiState.Idle,
     // 网格排序（纯客户端）。默认名称升序，与网页端一致
     val sortSpec: SortSpec = SortSpec(SortField.Name, SortOrder.Asc),
+    // 已折叠的分组（key = 分组所属目录名）。只在本次运行内有效、不落盘：
+    // 折叠是临时浏览动作，重启后恢复全展开更符合直觉。
+    val collapsedGroups: Set<String> = emptySet(),
     // ---- 收藏 / 游客数据（展示哪一套由 filter 决定，不另设开关）----
     val favoriteImages: List<ImageItem> = emptyList(),
     // 收藏条目的规范化 src 集合：判断"当前这张图收没收藏"用它（O(1)，且不依赖列表顺序）
@@ -987,6 +991,11 @@ class HomeStateHolder(
     suspend fun openSearchHit(hit: SearchHit) {
         if (hit.category.isEmpty()) return
         browse.openCategoryPath(hit.category, hit.relativePath(state.categories))
+    }
+
+    /** 折叠/展开一个分组（叶子目录）。 */
+    fun toggleGroupCollapsed(groupKey: String) {
+        mutate { it.copy(collapsedGroups = toggleCollapsedGroup(it.collapsedGroups, groupKey)) }
     }
 
     /** 点排序按钮：字段/方向都由 UI 算好传上来（SortBar 是纯消费者），这里只落状态。 */

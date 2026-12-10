@@ -80,6 +80,8 @@ fun HomeScreen(
     onFolderLongClick: (GridEntry.Folder) -> Unit,
     // 点搜索命中 → 跳到那个目录
     onOpenSearchHit: (SearchHit) -> Unit,
+    // 折叠/展开一个分组
+    onToggleGroupCollapsed: (String) -> Unit,
     modifier: Modifier = Modifier,
     // 侧栏拖动由 AppRoot 构造后传进来，挂到网格区（避免抢顶部 chip 条的横向滚动）
     gridGestureModifier: Modifier = Modifier,
@@ -158,6 +160,7 @@ fun HomeScreen(
                 onSortChange = onSortChange,
                 onFolderLongClick = onFolderLongClick,
                 onOpenSearchHit = onOpenSearchHit,
+                onToggleGroupCollapsed = onToggleGroupCollapsed,
             )
         }
 
@@ -290,6 +293,7 @@ private fun HomeContent(
     onSortChange: (SortSpec) -> Unit,
     onFolderLongClick: (GridEntry.Folder) -> Unit,
     onOpenSearchHit: (SearchHit) -> Unit,
+    onToggleGroupCollapsed: (String) -> Unit,
 ) {
     val categoryError = state.categoryError
     val pageError = state.pageError
@@ -356,6 +360,7 @@ private fun HomeContent(
             onLoadMore = onLoadMore,
             onEnterFolder = onEnterFolder,
             onFolderLongClick = onFolderLongClick,
+            onToggleGroupCollapsed = onToggleGroupCollapsed,
         )
     }
 }
@@ -372,6 +377,7 @@ private fun ImageGrid(
     onEnterFolder: (String) -> Unit,
     onToggleFavorite: (ImageItem) -> Unit,
     onFolderLongClick: (GridEntry.Folder) -> Unit,
+    onToggleGroupCollapsed: (String) -> Unit,
 ) {
     val metrics = AppTheme.metrics
 
@@ -460,15 +466,20 @@ private fun ImageGrid(
                 }
 
                 is GridBlock.GroupBlock -> {
+                    val collapsed = block.ownerDir in state.collapsedGroups
                     // 分组头占满整行（span），单层瀑布流 + span 即可，不要再套滚动容器
                     item(span = StaggeredGridItemSpan.FullLine) {
                         GroupHeader(
                             title = block.ownerDir,
+                            // 折叠时这一条是组的唯一可见部分，张数与时间必须照常给出
                             pictureCount = block.pictures.size,
                             mtime = block.mtime,
+                            collapsed = collapsed,
+                            onToggle = { onToggleGroupCollapsed(block.ownerDir) },
                         )
                     }
-                    renderPictures(block.pictures)
+                    // 折叠 = 只保留分组头
+                    if (!collapsed) renderPictures(block.pictures)
                 }
 
                 is GridBlock.LooseBlock -> renderPictures(block.pictures)

@@ -342,6 +342,8 @@ private fun MainContentLayer(
             onFolderLongClick = stateHolder::openFolder,
             // 点搜索命中 → 跳到那个目录（挂起：要加载目标层）
             onOpenSearchHit = { hit -> scope.launch { stateHolder.openSearchHit(hit) } },
+            // 折叠/展开分组：纯本地状态，不涉及加载
+            onToggleGroupCollapsed = stateHolder::toggleGroupCollapsed,
         )
     }
 }
