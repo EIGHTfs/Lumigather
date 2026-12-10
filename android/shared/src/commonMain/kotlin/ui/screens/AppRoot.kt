@@ -26,7 +26,9 @@ import com.tencent.kuikly.compose.BackHandler
 import com.tencent.kuikly.compose.ComposeContainer
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.clickable
-import com.tencent.kuikly.compose.foundation.gestures.detectHorizontalDragGestures
+import com.tencent.kuikly.compose.foundation.gestures.awaitEachGesture
+import com.tencent.kuikly.compose.foundation.gestures.awaitFirstDown
+import com.tencent.kuikly.compose.ui.input.pointer.positionChange
 import com.tencent.kuikly.compose.foundation.layout.Box
 import com.tencent.kuikly.compose.foundation.layout.BoxScope
 import com.tencent.kuikly.compose.foundation.layout.fillMaxHeight
@@ -43,6 +45,8 @@ import com.tencent.kuikly.compose.ui.input.pointer.pointerInput
 import com.tencent.kuikly.core.annotations.Page
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
 import theme.AppTheme
 import theme.LumigatherTheme
 import theme.ThemeMode
@@ -522,41 +526,93 @@ private fun Modifier.sidebarDragGesture(
     if (!enabled) return@pointerInput
 
     val sidebarWidthPx = HomeLayout.sidebarWidth.toPx()
-    // 0=还没决定方向 1=拖左栏 2=拖右栏。方向在第一次移动时定下，全程不变。
-    var draggingSide = 0
-    var accumulated = 0f
+    val touchSlop = viewConfiguration.touchSlop
+    val commitDistance = sidebarWidthPx / SIDEBAR_COMMIT_FRACTION
 
-    detectHorizontalDragGestures(
-        onDragStart = {
-            draggingSide = 0
-            accumulated = 0f
-        },
-        onDragEnd = {
-            val commitDistance = sidebarWidthPx / SIDEBAR_COMMIT_FRACTION
-            when {
-                draggingSide == 1 && accumulated > commitDistance -> onCommitLeft()
-                draggingSide == 2 && accumulated < -commitDistance -> onCommitRight()
-                draggingSide != 0 -> onDragFinished()
-                else -> Unit
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var axis = DragAxis.Undecided
+        var draggingSide = 0
+        var totalDx = 0f
+        var totalDy = 0f
+        var accumulated = 0f
+
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+
+            if (!change.pressed) {
+                if (axis == DragAxis.Horizontal && draggingSide != 0) {
+                    when {
+                        draggingSide == 1 && accumulated > commitDistance -> onCommitLeft()
+                        draggingSide == 2 && accumulated < -commitDistance -> onCommitRight()
+                    }
+                }
+                onDragFinished()
+                break
             }
-            onDragFinished()
-            draggingSide = 0
-        },
-        onDragCancel = {
-            onDragFinished()
-            draggingSide = 0
-        },
-        onHorizontalDrag = { _, dragAmount ->
-            accumulated += dragAmount
-            if (draggingSide == 0) {
-                draggingSide = if (dragAmount > 0f) 1 else if (dragAmount < 0f) 2 else 0
+
+            val delta = change.positionChange()
+            totalDx += delta.x
+            totalDy += delta.y
+
+            if (axis == DragAxis.Undecided) {
+                val decided = decideDragAxis(totalDx, totalDy, touchSlop)
+                if (decided == DragAxis.Undecided) continue
+                axis = decided
+                if (axis == DragAxis.Vertical) {
+                    // 上下为主：本次手势**一次都不 consume**，事件全部留给网格滚动。
+                    // 之后哪怕横向位移变大也不再改判 —— 这就是"完全忽略左右向量"。
+                    break
+                }
+                draggingSide = if (totalDx > 0f) 1 else 2
+                accumulated = totalDx
+                change.consume()
+                reportDragProgress(draggingSide, accumulated, sidebarWidthPx, onLeftProgress, onRightProgress)
+            } else {
+                // 已锁定左右：持续 consume，网格收不到任何位移（含上下分量）
+                change.consume()
+                accumulated += delta.x
+                reportDragProgress(draggingSide, accumulated, sidebarWidthPx, onLeftProgress, onRightProgress)
             }
-            // 进度 = 已拖距离 / 栏宽，钳在 0..1 —— 这就是「跟手」。
-            if (draggingSide == 1) {
-                onLeftProgress((accumulated / sidebarWidthPx).coerceIn(0f, 1f))
-            } else if (draggingSide == 2) {
-                onRightProgress((-accumulated / sidebarWidthPx).coerceIn(0f, 1f))
-            }
-        },
-    )
+        }
+    }
 }
+
+/**
+ * 本次手势的主方向。判定一次后全程不变，所以"斜向滑动"不会中途改判。
+ */
+internal enum class DragAxis { Undecided, Horizontal, Vertical }
+
+/**
+ * 按两轴累计位移决定本次手势归谁。
+ *
+ * 两轴取较大者，先够到 touchSlop 的那一轴胜出；**完全相等时判给上下** ——
+ * 浏览图片是主行为，侧栏是辅助操作，不确定时优先保证滚动顺畅。
+ *
+ * 抽成纯函数是因为它只能靠这个方式验证：项目没有 Compose UI 测试环境，
+ * 手势本身跑不起来，但"哪个方向胜出"这条决策必须被钉住。
+ */
+internal fun decideDragAxis(totalDx: Float, totalDy: Float, touchSlop: Float): DragAxis {
+    val horizontal = abs(totalDx)
+    val vertical = abs(totalDy)
+    if (max(horizontal, vertical) < touchSlop) return DragAxis.Undecided
+    return if (horizontal > vertical) DragAxis.Horizontal else DragAxis.Vertical
+}
+
+/** 把已拖距离换算成侧栏展开进度（0..1）并上报。 */
+private fun reportDragProgress(
+    draggingSide: Int,
+    accumulated: Float,
+    sidebarWidthPx: Float,
+    onLeftProgress: (Float?) -> Unit,
+    onRightProgress: (Float?) -> Unit,
+) {
+    if (draggingSide == 1) {
+        onLeftProgress((accumulated / sidebarWidthPx).coerceIn(0f, 1f))
+    } else if (draggingSide == 2) {
+        onRightProgress((-accumulated / sidebarWidthPx).coerceIn(0f, 1f))
+    }
+}
+
+
