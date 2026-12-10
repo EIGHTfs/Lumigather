@@ -124,7 +124,16 @@ fun folderDetailSpec(
             ),
             DetailMetric(value = folderSubFoldersText(folder.hasSub), label = "子文件夹"),
         ),
-        fields = folderInfoRows(folder).map { DetailField(label = it.label, value = it.value) },
+        // 字段区只放"没被挪到别处"的两项：
+        // 张数 → metrics[0]，子文件夹 → metrics[1]，修改时间 → subtitle。
+        // 所以不能直接复用 folderInfoRows（它返回 5 行），否则那三项会同屏出现两次。
+        // 文案常量仍然复用 FolderInfoLabels，不重复定义。
+        fields = buildList {
+            add(DetailField(label = FolderInfoLabels.NAME, value = folder.name))
+            if (folder.path.isNotBlank()) {
+                add(DetailField(label = FolderInfoLabels.PATH, value = folder.path))
+            }
+        },
         subdirs = subdirs,
         preview = null,
         // 文件夹没有底部操作 —— 数据里就没有这一区，不是靠判断去掉

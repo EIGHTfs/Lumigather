@@ -81,12 +81,35 @@ class DetailSpecTest {
         assertEquals("有", spec.metrics[1].value)
         assertEquals("子文件夹", spec.metrics[1].label)
 
-        assertEquals(listOf("名称", "路径", "图片", "子文件夹", "修改时间"), spec.fields.map { it.label })
+        assertEquals(listOf("名称", "路径"), spec.fields.map { it.label }, "字段区只有这两项，其余在 metrics/subtitle")
 
         // 核心：不是"判断出是文件夹所以不画"，而是数据里就没有
         assertNull(spec.actions, "文件夹默认没有底部操作")
         assertNull(spec.preview, "文件夹没有预览区")
         assertNull(spec.subdirs, "未请求子目录时该区不存在")
+    }
+
+    @Test
+    fun folderFieldsDoNotRepeatMetricsOrSubtitle() {
+        // 张数在 metrics[0]、子文件夹在 metrics[1]、时间在 subtitle；
+        // 这三项若还留在 fields 里，B3 一渲染就会同屏出现两次
+        val spec = folderDetailSpec(folder = folder(), categoryName = "分类甲")
+
+        assertEquals(2, spec.fields.size, "字段区恰好 2 项：名称、路径")
+        val labels = spec.fields.map { it.label }
+        assertEquals(listOf("名称", "路径"), labels)
+
+        assertTrue("图片" !in labels, "张数已挪到 metrics，不能重复出现")
+        assertTrue("子文件夹" !in labels, "子文件夹已挪到 metrics，不能重复出现")
+        assertTrue("修改时间" !in labels, "时间已挪到 subtitle，不能重复出现")
+    }
+
+    @Test
+    fun folderWithoutPathShowsOnlyNameField() {
+        // relPath 为空（当前层就是根）时路径行省掉，不留空值
+        val spec = folderDetailSpec(folder = folder(path = ""), categoryName = "分类甲")
+
+        assertEquals(listOf("名称"), spec.fields.map { it.label })
     }
 
     @Test
@@ -141,7 +164,5 @@ class DetailSpecTest {
 
         assertEquals("sub", fields.first { it.label == "名称" }.value)
         assertEquals("alpha/sub", fields.first { it.label == "路径" }.value, "路径用相对路径")
-        assertEquals("含子文件夹共 871 张", fields.first { it.label == "图片" }.value)
-        assertEquals("有", fields.first { it.label == "子文件夹" }.value)
     }
 }
