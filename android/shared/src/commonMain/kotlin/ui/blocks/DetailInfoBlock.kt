@@ -23,11 +23,9 @@ import com.tencent.kuikly.compose.foundation.layout.Row
 import com.tencent.kuikly.compose.foundation.layout.Spacer
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
-import com.tencent.kuikly.compose.foundation.layout.width
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
-import com.tencent.kuikly.compose.ui.text.style.TextAlign
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
@@ -140,42 +138,6 @@ internal fun StatFigure(
     }
 }
 
-/**
- * 一条信息：标签固定靠左、值靠右对齐。
- *
- * 值右对齐而不是紧跟标签：路径长度差异极大（`a.png` vs 深层目录），
- * 右对齐能让所有值形成一条看齐的右边线，扫读时不用每次重新找起点。
- * 路径允许两行 —— 单行截断成 `Honkai Im…` 对"这是哪个目录"毫无帮助。
- */
-@Composable
-internal fun InfoLine(label: String, value: String) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        // 设计稿 .field dt：width + flex 都锁 64px —— label 宽度不能随文字变，否则值起点对不齐
-        Text(
-            text = label,
-            color = colors.textFaint,
-            fontSize = metrics.fontSubtitle,
-            modifier = Modifier.width(DETAIL_FIELD_LABEL_WIDTH),
-        )
-        // 设计稿 .field{gap: var(--sp-xs)} = 8px
-        Spacer(modifier = Modifier.width(metrics.spacingXs))
-        Text(
-            text = value,
-            // 设计稿 .field dd 是 --text-primary，不是次要色
-            color = colors.textPrimary,
-            fontSize = metrics.fontSubtitle,
-            maxLines = VALUE_MAX_LINES,
-            overflow = TextOverflow.Ellipsis,
-            // 设计稿 .field dd 没有 text-align，默认左对齐；之前这里靠右，长值会贴着面板边缘
-            textAlign = TextAlign.Start,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
 // 副标题：分类与修改时间用间隔点连起来，缺哪个就少哪段（都不缺才是一条完整信息）
 internal fun subtitleOf(categoryName: String, modifiedDate: String): String {
     val parts = listOf(categoryName.trim(), modifiedDate.trim()).filter { part -> part.isNotEmpty() }
@@ -219,10 +181,6 @@ private const val EMPTY_VALUE = "—"
 
 private const val SUBTITLE_SEPARATOR = " · "
 private const val TITLE_MAX_LINES = 2
-private const val VALUE_MAX_LINES = 2
 
 // 4 倍发丝线 = 4dp：比 spacingXs(8) 紧一档，专用于"同一组信息内部"的行间距
 internal const val TIGHT_GAP_RULE_MULTIPLIER = 4
-
-// 设计稿 --label-w：字段区标签固定宽（改名/换字号都不该让它漂）
-private val DETAIL_FIELD_LABEL_WIDTH = 64.dp

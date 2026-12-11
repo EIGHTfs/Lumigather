@@ -5,7 +5,7 @@
 // 而是它的 spec 里 `actions` 就是 null。将来加第三种对象（压缩包、目录树……）
 // 也不需要在这个文件里加分支。
 //
-// 渲染值刻意复用 `StatFigure` / `InfoLine` / `subtitleOf`（同一份实现），
+// 渲染值刻意复用 `StatFigure` / `subtitleOf` / `DetailFieldsCard`（同一份实现），
 // 而不是在骨架里重写一遍字号与间距 —— 否则两处很容易漂移。
 
 package ui.blocks
