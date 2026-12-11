@@ -37,6 +37,7 @@ import com.tencent.kuikly.compose.ui.graphics.drawscope.Stroke
 import com.tencent.kuikly.compose.ui.text.TextStyle
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
+import ui.components.HeartIcon
 import ui.components.AppCountBadge
 import ui.components.formatCountThousands
 import ui.blocks.CategoryBlock
@@ -310,7 +311,9 @@ private fun VirtualViewRows(state: HomeUiState, onSelectFilter: (ContentFilter) 
 
     Column(verticalArrangement = Arrangement.spacedBy(metrics.spacingSm)) {
         VirtualViewRow(
-            glyph = GLYPH_FAVORITE,
+            // 收藏用心形矢量：空心/实心在字符字体里不稳定（有的字体缺空心形，会退化成方框）
+            glyph = "",
+            iconSlot = { HeartIcon(filled = true, color = AppTheme.colors.textSecondary) },
             title = "收藏",
             count = state.favoriteImages.size,
             selected = state.filter == ContentFilter.Favorites,
@@ -349,6 +352,8 @@ private fun VirtualViewRow(
     count: Int,
     selected: Boolean,
     onClick: () -> Unit,
+    // 需要矢量图标的行（目前只有收藏）走这里；其余行继续用字形常量
+    iconSlot: (@Composable () -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
@@ -360,8 +365,12 @@ private fun VirtualViewRow(
         showSelectionDot = false,
         onClick = onClick,
         leading = {
-            // 字形图标而不是图片资源：本项目不引图标库，分类行也是同一种线性风格
-            Text(text = glyph, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+            if (iconSlot != null) {
+                iconSlot()
+            } else {
+                // 字形图标而不是图片资源：本项目不引图标库，分类行也是同一种线性风格
+                Text(text = glyph, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+            }
         },
         trailing = { AppCountBadge(text = formatCountThousands(count), highlighted = selected) },
     )
@@ -417,5 +426,4 @@ private const val HANDLE_END_RATIO = 0.94f
 
 // 虚拟视图的字形图标。放文件内常量而不是 HomeLayout：它们是左栏专有，
 // 且 HomeLayout 本轮不在改动范围内（避免为两个字形去动共享布局常量）。
-private const val GLYPH_FAVORITE = "♥"
 private const val GLYPH_GUEST = "☁"

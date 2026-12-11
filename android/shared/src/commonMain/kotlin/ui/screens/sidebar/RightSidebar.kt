@@ -43,6 +43,10 @@ import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
 import ui.blocks.DetailPrimaryButton
 import ui.blocks.DetailIconButton
+import ui.components.HeartIcon
+import ui.components.CloseIcon
+import com.tencent.kuikly.compose.foundation.layout.heightIn
+import com.tencent.kuikly.compose.foundation.layout.Box
 import ui.blocks.DetailScaffold
 import ui.blocks.subtitleOf
 import com.eightfs.lumigather.data.imageDetailSpec
@@ -126,32 +130,28 @@ fun RightSidebar(
             return@Column
         }
 
-        // 用 LazyColumn 而不是 Column：详情在小屏上会超出可视区，需要能滚。
-        // 这个版本的 Kuikly 没有 Modifier.verticalScroll，能滚的只有 Lazy 系。
-        LazyColumn(
+        // 图片详情用 Column 而不是 LazyColumn：它的内容（标题+指标+字段+一张预览）一屏能放下，
+        // 之前套 LazyColumn 反而让"内容没超出也能拖动"，手感与该面板的固定布局不符。
+        Column(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(vertical = metrics.spacingXs),
             verticalArrangement = Arrangement.spacedBy(metrics.spacingMd),
         ) {
-            item {
-                // 骨架只吃 spec：标题/副标题/指标/字段/子目录，其余由下面的 item 各自渲染
-                DetailScaffold(
-                    spec = imageDetailSpec(
-                        image = image,
-                        // 副标题走与改造前同一个格式化函数，保证「分类 · 日期」的拼接一模一样
-                        subtitle = subtitleOf(
-                            categoryName = state.selectedCategoryView?.label.orEmpty(),
-                            modifiedDate = image.modifiedDateText,
-                        ).ifEmpty { null },
-                        previewUrl = image.url.loadableUrl,
-                        previewCaption = image.dimensionText,
-                        isFavorite = false,
-                    ),
-                )
-            }
-            item {
-                PreviewImage(image = image)
-            }
+            // 骨架只吃 spec：标题/副标题/指标/字段；预览与底栏由宿主渲染
+            DetailScaffold(
+                spec = imageDetailSpec(
+                    image = image,
+                    // 副标题走与改造前同一个格式化函数，保证「分类 · 日期」的拼接一模一样
+                    subtitle = subtitleOf(
+                        categoryName = state.selectedCategoryView?.label.orEmpty(),
+                        modifiedDate = image.modifiedDateText,
+                    ).ifEmpty { null },
+                    previewUrl = image.url.loadableUrl,
+                    previewCaption = image.dimensionText,
+                    isFavorite = false,
+                ),
+            )
+            // 预览吃掉剩余高度，但不撑过一档上限：短图不会被拉大，长图也不会把下面挤没
+            PreviewImage(image = image, modifier = Modifier.weight(1f))
         }
 
         ActionStatusLine(state = state)
@@ -177,20 +177,27 @@ fun RightSidebar(
  * 换成与栏底同色后那圈留白在视觉上消失，等于把白边收紧，而不用猜图片宽高。
  */
 @Composable
-private fun PreviewImage(image: ImageItem) {
+private fun PreviewImage(image: ImageItem, modifier: Modifier = Modifier) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
+    val shape = RoundedCornerShape(metrics.radiusMd)
 
-    Image(
-        painter = rememberAsyncImagePainter(model = image.url.loadableUrl),
-        contentDescription = image.name,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
+    // 圆角必须加在**外层容器**上：Kuikly 的 Image 在底层自己绘制，不参与 Compose 的 clip，
+    // 直接给 Image 加 clip 会得到一个直角图片（这个坑实测过）。
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .height(HomeLayout.previewHeight)
-            .clip(RoundedCornerShape(metrics.radiusMd))
+            .heightIn(max = HomeLayout.previewHeight)
+            .clip(shape)
             .background(colors.surface),
-    )
+    ) {
+        Image(
+            painter = rememberAsyncImagePainter(model = image.url.loadableUrl),
+            contentDescription = image.name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 /**
@@ -262,22 +269,17 @@ private fun BottomActionBar(
             // 收藏处理中禁用：避免连点产生两个相反的增删请求
             enabled = !isFavoriteMutating,
         ) {
-            Text(
-                text = if (isFavorite) GLYPH_FAVORITE_ON else GLYPH_FAVORITE_OFF,
-                // 已收藏用主色实心，未收藏用次要色空心：状态不用文字也能读出来
+            // 已收藏用主色实心，未收藏用次要色空心：状态靠填充而非颜色单独表达
+            HeartIcon(
+                filled = isFavorite,
                 color = if (isFavorite) colors.primary else colors.textSecondary,
-                fontSize = metrics.fontTitle,
             )
         }
         DetailIconButton(onClick = onClose) {
-            Text(text = HomeLayout.iconClose, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+            CloseIcon(color = colors.textSecondary)
         }
     }
 }
-
-// 收藏的两种字形（实心/空心）：不引图标库，用字符直接表达状态
-private const val GLYPH_FAVORITE_ON = "♥"
-private const val GLYPH_FAVORITE_OFF = "♡"
 
 /// 标签列固定宽度：让右值左边缘对齐成一列，扫读时不用来回找。
 private val FOLDER_INFO_LABEL_WIDTH = 64.dp

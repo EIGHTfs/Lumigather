@@ -23,6 +23,7 @@ import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.ui.layout.ContentScale
 import theme.AppTheme
+import ui.components.HeartIcon
 import ui.components.clickGestureModifier
 
 /** 图片格子的三种状态。三态都必须有视觉出口，缺一个就会在弱网/坏图上露白块。 */
@@ -146,10 +147,9 @@ fun ImageCellBlock(
                     .then(clickGestureModifier(onClick = onToggleFavorite, onLongClick = null)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = if (isFavorite) GLYPH_FAVORITE_ON else GLYPH_FAVORITE_OFF,
+                HeartIcon(
+                    filled = isFavorite,
                     color = if (isFavorite) FAVORITE_ON_COLOR else FAVORITE_OFF_COLOR,
-                    fontSize = metrics.fontTitle,
                 )
             }
         }
@@ -182,7 +182,4 @@ private val FAVORITE_ON_COLOR = Color(0xFFFA3A3A)
 private const val FAVORITE_BUTTON_SIZE_RATIO = 1.5f
 private const val FAVORITE_BUTTON_MARGIN_RULE_MULTIPLIER = 4
 private const val FAVORITE_BUTTON_SCRIM_ALPHA = 0.72f
-private const val GLYPH_FAVORITE_ON = "♥"
-private const val GLYPH_FAVORITE_OFF = "♡"
-
 private const val HIGHLIGHT_BORDER_SCALE = 2

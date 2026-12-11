@@ -22,6 +22,8 @@ import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.foundation.clickable
 import com.tencent.kuikly.compose.foundation.layout.width
+import com.tencent.kuikly.compose.foundation.lazy.LazyColumn
+import com.tencent.kuikly.compose.foundation.lazy.items
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
 import com.tencent.kuikly.compose.foundation.layout.Column
 import com.tencent.kuikly.compose.foundation.layout.Row
@@ -67,11 +69,14 @@ fun DetailScaffold(
         // 子目录区：null = 没声明，整区不渲染（连标题都不出现）
         spec.subdirs?.let { subdirs ->
             Spacer(modifier = Modifier.height(AppTheme.metrics.spacingMd))
+            // weight(1f)：子目录区吃掉剩余高度，列表内部才有可滚区；
+            // 图片详情 subdirs 为 null，这一支不会走到，不受影响。
             SubdirsSection(
                 title = SUBDIR_TITLE,
                 subdirs = subdirs,
                 onRetry = onRetrySubdirs,
                 onOpen = onOpenSubdir,
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -158,11 +163,12 @@ private fun SubdirsSection(
     subdirs: DetailSubdirs,
     onRetry: (() -> Unit)?,
     onOpen: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = title,
@@ -194,8 +200,14 @@ private fun SubdirsSection(
             SubdirState.Loaded -> if (subdirs.items.isEmpty()) {
                 SubdirHint(text = SUBDIR_EMPTY_TEXT)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(SUBDIR_ITEM_GAP)) {
-                    subdirs.items.forEach { item ->
+                // 子目录可能有几十上百条，超出面板高度必须能滚 ——
+                // 本版本没有 Modifier.verticalScroll，能滚的只有 Lazy 系。
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(SUBDIR_ITEM_GAP),
+                ) {
+                    items(count = subdirs.items.size, key = { index -> subdirs.items[index].name }) { index ->
+                        val item = subdirs.items[index]
                         SubdirRow(item = item, onClick = onOpen?.let { open -> { open(item.name) } })
                     }
                 }
