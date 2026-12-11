@@ -41,6 +41,9 @@ import com.tencent.kuikly.compose.ui.geometry.Offset
 import com.tencent.kuikly.compose.ui.layout.ContentScale
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
+import ui.blocks.DetailScaffold
+import ui.blocks.subtitleOf
+import com.eightfs.lumigather.data.imageDetailSpec
 import ui.blocks.DetailInfoBlock
 import com.eightfs.lumigather.data.folderInfoRows
 import ui.screens.state.GridEntry
@@ -119,9 +122,19 @@ fun RightSidebar(
             verticalArrangement = Arrangement.spacedBy(metrics.spacingMd),
         ) {
             item {
-                DetailInfoBlock(
-                    image = image,
-                    categoryName = state.selectedCategoryView?.label.orEmpty(),
+                // 骨架只吃 spec：标题/副标题/指标/字段/子目录，其余由下面的 item 各自渲染
+                DetailScaffold(
+                    spec = imageDetailSpec(
+                        image = image,
+                        // 副标题走与改造前同一个格式化函数，保证「分类 · 日期」的拼接一模一样
+                        subtitle = subtitleOf(
+                            categoryName = state.selectedCategoryView?.label.orEmpty(),
+                            modifiedDate = image.modifiedDateText,
+                        ).ifEmpty { null },
+                        previewUrl = image.url.loadableUrl,
+                        previewCaption = image.dimensionText,
+                        isFavorite = false,
+                    ),
                 )
             }
             item {

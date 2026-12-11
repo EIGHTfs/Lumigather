@@ -97,7 +97,7 @@ fun DetailInfoBlock(
  * 两个 Text 底对齐后视觉等价（数字大、单位小且弱化），而且能各自继承字号令牌。
  */
 @Composable
-private fun StatFigure(
+internal fun StatFigure(
     value: String,
     label: String,
     modifier: Modifier = Modifier,
@@ -143,7 +143,7 @@ private fun StatFigure(
  * 路径允许两行 —— 单行截断成 `Honkai Im…` 对"这是哪个目录"毫无帮助。
  */
 @Composable
-private fun InfoLine(label: String, value: String) {
+internal fun InfoLine(label: String, value: String) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
@@ -163,7 +163,7 @@ private fun InfoLine(label: String, value: String) {
 }
 
 // 副标题：分类与修改时间用间隔点连起来，缺哪个就少哪段（都不缺才是一条完整信息）
-private fun subtitleOf(categoryName: String, modifiedDate: String): String {
+internal fun subtitleOf(categoryName: String, modifiedDate: String): String {
     val parts = listOf(categoryName.trim(), modifiedDate.trim()).filter { part -> part.isNotEmpty() }
     return parts.joinToString(separator = SUBTITLE_SEPARATOR)
 }
@@ -208,4 +208,4 @@ private const val TITLE_MAX_LINES = 2
 private const val VALUE_MAX_LINES = 2
 
 // 4 倍发丝线 = 4dp：比 spacingXs(8) 紧一档，专用于"同一组信息内部"的行间距
-private const val TIGHT_GAP_RULE_MULTIPLIER = 4
+internal const val TIGHT_GAP_RULE_MULTIPLIER = 4
