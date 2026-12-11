@@ -165,7 +165,8 @@ internal fun InfoLine(label: String, value: String) {
             fontSize = metrics.fontSubtitle,
             maxLines = VALUE_MAX_LINES,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
+            // 设计稿 .field dd 没有 text-align，默认左对齐；之前这里靠右，长值会贴着面板边缘
+            textAlign = TextAlign.Start,
             modifier = Modifier.weight(1f),
         )
     }
