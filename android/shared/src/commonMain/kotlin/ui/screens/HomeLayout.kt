@@ -98,6 +98,5 @@ object HomeLayout {
     const val iconMenu: String = "☰"
     const val iconRefresh: String = "⟳"
     const val iconSettings: String = "⚙"
-    const val iconClose: String = "✕"
     const val iconServer: String = "🖥"
 }

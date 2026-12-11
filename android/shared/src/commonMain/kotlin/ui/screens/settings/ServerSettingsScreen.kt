@@ -38,6 +38,7 @@ import com.tencent.kuikly.compose.ui.graphics.SolidColor
 import com.tencent.kuikly.compose.ui.text.TextStyle
 import theme.AppTheme
 import theme.Metrics
+import ui.components.CloseIcon
 import ui.components.AppCard
 import ui.components.AppIconButton
 import ui.components.AppPillButton
@@ -190,11 +191,7 @@ private fun SettingsHeader(canClose: Boolean, onClose: () -> Unit) {
         }
         if (canClose) {
             AppIconButton(onClick = onClose) {
-                Text(
-                    text = HomeLayout.iconClose,
-                    color = colors.textPrimary,
-                    fontSize = metrics.fontSubtitle,
-                )
+                CloseIcon(color = colors.textPrimary)
             }
         }
     }

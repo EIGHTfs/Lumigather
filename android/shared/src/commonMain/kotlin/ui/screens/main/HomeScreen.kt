@@ -56,6 +56,8 @@ import ui.screens.HomeLayout
 import ui.screens.state.GridEntry
 import ui.screens.state.HomeUiState
 import ui.screens.state.ContentFilter
+import com.tencent.kuikly.compose.animation.core.tween
+import com.tencent.kuikly.compose.ui.zIndex
 
 @Composable
 fun HomeScreen(
@@ -440,8 +442,13 @@ private fun ImageGrid(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(imageAspectRatio(entry.item.width, entry.item.height))
-                        .animateItem(),
-                    sizeText = entry.item.sizeText,
+                        // 放大态压在最上层：它的 span 是瞬间切换的，让位动画还在跑时
+                        // 不置顶就会被分组头之类的相邻内容盖住
+                        .then(if (state.isExpanded(entryKey)) Modifier.zIndex(EXPANDED_ITEM_Z_INDEX) else Modifier)
+                        // 位移用固定的短时长，不用默认弹簧：弹簧尾巴长，与瞬间换 span 叠在一起会露出重叠
+                        .animateItem(
+                            placementSpec = tween(durationMillis = HomeLayout.ANIMATE_PLACEMENT_MS),
+                        ),
                     highlighted = state.isExpanded(entryKey),
                     onClick = { onTogglePictureExpand(entryKey) },
                     onLongClick = { onOpenImage(entry.item) },
@@ -477,7 +484,9 @@ private fun ImageGrid(
                         span = StaggeredGridItemSpan.FullLine,
                     ) {
                         GroupHeader(
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(
+                                placementSpec = tween(durationMillis = HomeLayout.ANIMATE_PLACEMENT_MS),
+                            ),
                             title = block.ownerDir,
                             // 折叠时这一条是组的唯一可见部分，张数与时间必须照常给出
                             pictureCount = block.pictures.size,
@@ -600,6 +609,9 @@ private fun buildStatusLine(state: HomeUiState): String {
 }
 
 // 站点标题兜底。正常情况后端一定给 title，这里只是防止加载中显示空白胶囊。
+// 放大态的层级：只要比同屏其它 item 高即可，不参与跨屏级层叠
+private const val EXPANDED_ITEM_Z_INDEX = 1f
+
 private const val DEFAULT_TITLE = "拾光集"
 
 // 未放大的条目占 1 格；放大时跨满整行（列数按可用宽度自适应，见 HomeLayout.columnsForWidth）

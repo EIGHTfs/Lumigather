@@ -37,6 +37,7 @@ import com.tencent.kuikly.compose.ui.graphics.drawscope.Stroke
 import com.tencent.kuikly.compose.ui.text.TextStyle
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
+import ui.components.CloseIcon
 import ui.components.HeartIcon
 import ui.components.AppCountBadge
 import ui.components.formatCountThousands
@@ -140,7 +141,8 @@ private fun SidebarHeader(siteTitle: String, onClose: () -> Unit) {
             modifier = Modifier.weight(1f).padding(start = metrics.spacingXs),
         )
         AppIconButton(onClick = onClose) {
-            Text(text = HomeLayout.iconClose, color = colors.textPrimary, fontSize = metrics.fontSubtitle)
+            // 矢量叉：字符叉在不同 ROM 上粗细与基线不一致
+            CloseIcon(color = colors.textPrimary)
         }
     }
 }

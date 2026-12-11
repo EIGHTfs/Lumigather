@@ -37,7 +37,6 @@ internal val SAMPLE_IMAGE = ImageItem(
     name = "loading-logo.f0c3ebe.png",
     path = "<存储根>/Game.Patch N MOD/[miHoYo]/Honkai Impact 3 – 崩坏3/Mods/.Mods/(gamebanana)/loading-logo.f0c3ebe.png",
     relativeUrl = "/api/media?file=%2Fvolume6%2FGame.Patch%20N%20MOD%2FmiHoYo%2Floading-logo.png",
-    sizeText = "2.4 MB",
     modifiedIso = "2026-03-15T10:20:30Z",
     url = ImageRef.File(SAMPLE_MEDIA_URL),
 )

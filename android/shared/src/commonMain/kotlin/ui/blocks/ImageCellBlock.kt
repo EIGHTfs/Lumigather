@@ -40,7 +40,6 @@ enum class ImageCellState { Loading, Ready, Failed }
  * 列表数据、分页、错误提示都由页面层负责。
  *
  * @param name 图片名，用作无障碍描述（网格里没有文字时，读屏只能靠它）
- * @param sizeText 尺寸文案（如 `2.4 MB`），非空时在右下角显示一个小角标
  * @param stateOverride 仅供预览/自检注入状态用；正常运行应留空，让真实加载结果决定
  * @param onClick 点击回调，块内部不做任何跳转
  */
@@ -49,7 +48,6 @@ fun ImageCellBlock(
     imageUrl: String,
     name: String,
     modifier: Modifier = Modifier,
-    sizeText: String = "",
     stateOverride: ImageCellState? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
@@ -154,20 +152,6 @@ fun ImageCellBlock(
             }
         }
 
-        if (sizeText.isNotBlank() && phase == ImageCellState.Ready) {
-            Text(
-                text = sizeText,
-                color = colors.textSecondary,
-                fontSize = metrics.fontMicro,
-                modifier = Modifier
-                    // 左下：右下角让给收藏按钮，两者不能叠在一起
-                    .align(Alignment.BottomStart)
-                    .padding(metrics.spacingXs)
-                    .clip(shape)
-                    .background(colors.surface)
-                    .padding(horizontal = metrics.spacingXs),
-            )
-        }
     }
 }
 

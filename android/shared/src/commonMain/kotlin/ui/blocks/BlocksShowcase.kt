@@ -78,7 +78,6 @@ fun BlocksShowcase(
                 ImageCellBlock(
                     imageUrl = SAMPLE_MEDIA_URL,
                     name = "loading-logo.f0c3ebe.png",
-                    sizeText = "2.4 MB",
                     modifier = Modifier.weight(1f),
                     onClick = {},
                 )
