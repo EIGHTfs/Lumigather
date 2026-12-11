@@ -126,15 +126,13 @@ private fun MetricsRow(metrics: List<DetailMetric>) {
     }
 }
 
-/** 字段区：逐行 InfoLine，行间不加额外间距（与改造前连续排布一致）。 */
+/** 字段区：整块白卡片（行间 1px 发丝线），空列表整区不渲染。 */
 @Composable
 private fun FieldsSection(fields: List<DetailField>) {
     if (fields.isEmpty()) return
     Spacer(modifier = Modifier.height(AppTheme.metrics.spacingMd))
 
-    fields.forEach { field ->
-        InfoLine(label = field.label, value = field.value)
-    }
+    DetailFieldsCard(fields = fields)
 }
 
 private const val SUBDIR_TITLE = "子目录"

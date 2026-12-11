@@ -15,6 +15,7 @@
 package ui.blocks
 
 import androidx.compose.runtime.Composable
+import com.eightfs.lumigather.data.DetailField
 import com.eightfs.lumigather.data.ImageItem
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
 import com.tencent.kuikly.compose.foundation.layout.Column
@@ -86,7 +87,10 @@ fun DetailInfoBlock(
         // 下载/收藏等逻辑使用 —— 数据源与服务端都没动。
         if (image.path.isNotBlank()) {
             Spacer(modifier = Modifier.height(metrics.spacingMd))
-            InfoLine(label = "路径", value = parentFolderName(image.path).ifBlank { EMPTY_VALUE })
+            // 与文件夹详情共用同一张字段卡片，两屏的字段区视觉一致
+            DetailFieldsCard(
+                fields = listOf(DetailField("路径", parentFolderName(image.path).ifBlank { EMPTY_VALUE })),
+            )
         }
     }
 }

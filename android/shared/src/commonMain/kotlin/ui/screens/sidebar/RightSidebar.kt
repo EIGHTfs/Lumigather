@@ -41,6 +41,8 @@ import com.tencent.kuikly.compose.ui.geometry.Offset
 import com.tencent.kuikly.compose.ui.layout.ContentScale
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
+import ui.blocks.DetailPrimaryButton
+import ui.blocks.DetailIconButton
 import ui.blocks.DetailScaffold
 import ui.blocks.subtitleOf
 import com.eightfs.lumigather.data.imageDetailSpec
@@ -249,14 +251,13 @@ private fun BottomActionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
     ) {
-        AppPillButton(
+        DetailPrimaryButton(
             text = if (isDownloading) "保存中…" else "下载",
             onClick = onDownload,
             modifier = Modifier.weight(1f),
-            size = PillSize.Compact,
             enabled = !isDownloading,
         )
-        AppIconButton(
+        DetailIconButton(
             onClick = onFavorite,
             // 收藏处理中禁用：避免连点产生两个相反的增删请求
             enabled = !isFavoriteMutating,
@@ -268,7 +269,7 @@ private fun BottomActionBar(
                 fontSize = metrics.fontTitle,
             )
         }
-        AppIconButton(onClick = onClose) {
+        DetailIconButton(onClick = onClose) {
             Text(text = HomeLayout.iconClose, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
         }
     }
