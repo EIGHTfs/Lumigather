@@ -343,7 +343,7 @@ private fun MainContentLayer(
             // 排序栏：纯客户端排序，只更新状态
             onSortChange = stateHolder::setSortSpec,
             // 长按文件夹 → 右侧栏切到文件夹信息面板
-            onFolderLongClick = stateHolder::openFolder,
+            onFolderLongClick = { folder -> scope.launch { stateHolder.openFolder(folder) } },
             // 点搜索命中 → 跳到那个目录（挂起：要加载目标层）
             onOpenSearchHit = { hit -> scope.launch { stateHolder.openSearchHit(hit) } },
             // 折叠/展开分组：纯本地状态，不涉及加载
@@ -389,6 +389,9 @@ private fun BoxScope.SidebarLayers(
             // 收藏是真接口：走挂起方法，用 actionScope（不随设置页切换被取消）
             onFavorite = { actionScope.launch { stateHolder.toggleFavorite() } },
             onClose = stateHolder::closeSidebars,
+            // 文件夹详情里的子目录：失败可重试、点条目跳转
+            onRetrySubdirs = { scope.launch { stateHolder.retryFolderSubdirs() } },
+            onOpenSubdir = { name -> scope.launch { stateHolder.openSubdir(name) } },
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .width(HomeLayout.sidebarWidth)

@@ -37,3 +37,5 @@ fun folderImageCountText(count: Int): String = when {
 /** 子目录文案。注意 `hasSub` 只表示**有无**，不是数量（后端没给数量，不能编一个）。 */
 fun folderSubFoldersText(hasSub: Boolean): String = if (hasSub) "有" else "无"
 
+/** 子目录条目右侧的张数文案。与网格里的规则一致：后端未统计（负数）时说「目录」而不是编一个 0。 */
+fun folderSubdirCountText(count: Int): String = if (count >= 0) "$count 张" else "目录"

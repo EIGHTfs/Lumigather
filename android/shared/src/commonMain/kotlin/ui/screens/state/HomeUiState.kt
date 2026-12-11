@@ -22,6 +22,11 @@ import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.relativePath
 import com.eightfs.lumigather.data.SearchHit
+import com.eightfs.lumigather.data.ApiResult
+import com.eightfs.lumigather.data.DetailSubdir
+import com.eightfs.lumigather.data.DetailSubdirs
+import com.eightfs.lumigather.data.SubdirState
+import com.eightfs.lumigather.data.folderSubdirCountText
 import com.eightfs.lumigather.data.toggleCollapsedGroup
 import com.eightfs.lumigather.data.SortField
 import com.eightfs.lumigather.data.SortOrder
@@ -208,6 +213,8 @@ data class HomeUiState(
     // 右侧栏显示的是文件夹时的条目。与 [selectedImage] 互斥（同一时刻只有一个是非空），
     // 侧栏据此判断该渲染图片面板还是文件夹面板。
     val selectedFolder: GridEntry.Folder? = null,
+    // 文件夹详情里的子目录区。null = 没声明（无子目录/未加载）；由 openFolder 置 Loading 后异步填入。
+    val selectedFolderSubdirs: DetailSubdirs? = null,
     val searchQuery: String = "",
     // 搜索命中的目录。null = 还没搜过（不显示「搜索」入口）；空列表 = 搜过但没结果（显示空态）。
     val searchResult: List<SearchHit>? = null,
@@ -969,9 +976,77 @@ class HomeStateHolder(
         authController.closeChangePasswordSheet()
     }
 
-    /** 长按文件夹：打开右侧栏并切到文件夹面板（同时清掉图片选择，保证两者互斥）。 */
-    fun openFolder(folder: GridEntry.Folder) {
+    /**
+     * 长按文件夹：打开右侧栏并切到文件夹面板，顺带加载它的直接子目录。
+     *
+     * 面板立刻出现（不等网络）；子目录区先进入加载态，回来再填。失败时保留可重试的错误行。
+     */
+    suspend fun openFolder(folder: GridEntry.Folder) {
         sidebar.openFolder(folder)
+        if (!folder.hasSub) return
+        loadFolderSubdirs(folder)
+    }
+
+    /** 重试：重新加载当前选中文件夹的子目录。 */
+    suspend fun retryFolderSubdirs() {
+        val folder = state.selectedFolder ?: return
+        if (!folder.hasSub) return
+        loadFolderSubdirs(folder)
+    }
+
+    /** 点子目录：跳到那一层并关掉详情面板（复用既有导航）。 */
+    suspend fun openSubdir(subdirName: String) {
+        val folder = state.selectedFolder ?: return
+        val categoryName = state.currentCategoryName ?: return
+        val targetPath = if (folder.path.isEmpty()) subdirName else "${folder.path}/$subdirName"
+        sidebar.closeAndClearSelection()
+        browse.openCategoryPath(categoryName, targetPath)
+    }
+
+    private suspend fun loadFolderSubdirs(folder: GridEntry.Folder) {
+        mutate { it.copy(selectedFolderSubdirs = DetailSubdirs(emptyList(), SubdirState.Loading)) }
+
+        val activeRepository = repository
+        val categoryName = state.currentCategoryName.orEmpty()
+        val rootPath = state.categories.firstOrNull { it.name == categoryName }?.rootPath.orEmpty()
+
+        if (activeRepository == null) {
+            markSubdirsFailed("未连接服务器")
+            return
+        }
+
+        val result = activeRepository.loadDir(rootPath, folder.path)
+
+        // 打开详情是长按（要先关面板才能长按下一个），但"长按 A → 加载中 → 关面板 → 长按 B"时
+        // A 的响应可能晚于 B 到达 —— 回来时比对一次当前选中的还是不是它，不是就丢弃。
+        if (!isStillSelectedFolder(folder)) return
+
+        when (result) {
+            is ApiResult.Ok -> {
+                val page = result.value
+                // 顺便写按层缓存：用户看完详情很可能就点进去，这次请求不白花
+                browse.cacheLayer(categoryName, rootPath, folder.path, page)
+                val items = page.subdirs.map { subdir ->
+                    DetailSubdir(name = subdir.name, countText = folderSubdirCountText(subdir.count))
+                }
+                mutate { it.copy(selectedFolderSubdirs = DetailSubdirs(items, SubdirState.Loaded)) }
+            }
+
+            is ApiResult.Err -> markSubdirsFailed(result.error.userMessage)
+        }
+    }
+
+    private fun isStillSelectedFolder(folder: GridEntry.Folder): Boolean {
+        val current = state.selectedFolder ?: return false
+        return current.name == folder.name && current.path == folder.path
+    }
+
+    private fun markSubdirsFailed(message: String) {
+        mutate {
+            it.copy(
+                selectedFolderSubdirs = DetailSubdirs(emptyList(), SubdirState.Failed(message)),
+            )
+        }
     }
 
     /** 回车搜索：与输入框的分类名过滤互不影响。 */

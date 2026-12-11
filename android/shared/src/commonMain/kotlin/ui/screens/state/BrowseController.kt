@@ -109,6 +109,28 @@ class BrowseController(
      * 那不是靠这里补一句 `filter = ...` 解决的，而是靠"不允许第二个地方写它"。
      */
     /**
+     * 把"详情页顺带取到的某一层"写进按层缓存。
+     *
+     * 用户看完文件夹详情很可能就直接点进某个子目录 —— 这次 `loadDir` 的响应正是那一层的内容，
+     * 写进缓存后点进去是零请求秒开。面包屑按该层自身深度生成（不是当前浏览层的栈）。
+     */
+    fun cacheLayer(categoryName: String, rootPath: String, relativePath: String, page: DirPage) {
+        val entries = mapDirToEntries(page)
+        val depth = relativePath.split('/').filter { it.isNotEmpty() }
+        layerCache.put(
+            layerCache.key(rootPath, relativePath),
+            CachedLayer(
+                entries = entries,
+                breadcrumbs = listOf(categoryName) + depth,
+                canGoUp = depth.isNotEmpty(),
+                loadedCount = page.images.size,
+                totalCount = page.images.size,
+                hasMore = false,
+            ),
+        )
+    }
+
+    /**
      * 直接打开"分类 + 相对路径"这一层（搜索命中跳转用）。
      *
      * 与 [loadCategory] 的区别：它把相对路径拆成层级压栈，所以面包屑与"返回上级"都能正常工作。

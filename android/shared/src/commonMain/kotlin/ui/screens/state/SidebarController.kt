@@ -39,6 +39,8 @@ class SidebarController(
                 selectedFolder = folder,
                 selectedImage = null,
                 leftSidebarOpen = false,
+                // 换文件夹先清掉上一份子目录：否则新面板会先闪一下上一个文件夹的列表
+                selectedFolderSubdirs = null,
             )
         }
     }
@@ -58,7 +60,10 @@ class SidebarController(
     }
 
     fun closeSidebars() {
-        channel.mutate { it.copy(leftSidebarOpen = false, rightSidebarOpen = false) }
+        // 关面板就丢子目录：下次打开别的文件夹不该先看到这份
+        channel.mutate {
+            it.copy(leftSidebarOpen = false, rightSidebarOpen = false, selectedFolderSubdirs = null)
+        }
     }
 
     // 只收左栏：用户又点了一次"当前分类"，只是想关掉分类列表，右侧详情不该跟着消失
@@ -69,7 +74,7 @@ class SidebarController(
     // 只清选中图片、不动开合状态：换服务器时旧图必须失效，但侧栏的开合不该被这次清理顺手改掉
     fun clearSelectedImage() {
         // 文件夹选择与图片一样按服务器失效（同一台服务器切走了，旧文件夹也不再有意义）
-        channel.mutate { it.copy(selectedImage = null, selectedFolder = null) }
+        channel.mutate { it.copy(selectedImage = null, selectedFolder = null, selectedFolderSubdirs = null) }
     }
 
     /**
@@ -85,6 +90,7 @@ class SidebarController(
                 rightSidebarOpen = false,
                 selectedImage = null,
                 selectedFolder = null,
+                selectedFolderSubdirs = null,
             )
         }
     }

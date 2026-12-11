@@ -25,10 +25,12 @@ import com.tencent.kuikly.compose.foundation.layout.Row
 import com.tencent.kuikly.compose.foundation.layout.Spacer
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
+import com.tencent.kuikly.compose.foundation.layout.heightIn
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
+import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
 
 // 标题封顶行数：详情第一眼要回答"这是什么"，但文件名可能很长，三行以上会把内容挤出视口
@@ -51,6 +53,7 @@ fun DetailScaffold(
     spec: DetailSpec,
     modifier: Modifier = Modifier,
     onRetrySubdirs: (() -> Unit)? = null,
+    onOpenSubdir: ((String) -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         DetailHeader(title = spec.title, subtitle = spec.subtitle)
@@ -64,6 +67,7 @@ fun DetailScaffold(
                 title = SUBDIR_TITLE,
                 subdirs = subdirs,
                 onRetry = onRetrySubdirs,
+                onOpen = onOpenSubdir,
             )
         }
     }
@@ -131,6 +135,9 @@ private fun FieldsSection(fields: List<DetailField>) {
 
 private const val SUBDIR_TITLE = "子目录"
 
+// 子目录单行至少这么高：整行可点，指头够得着（低于 44dp 常被点空）
+private val SUBDIR_ROW_MIN_HEIGHT = 44.dp
+
 /**
  * 子目录区。
  *
@@ -142,6 +149,7 @@ private fun SubdirsSection(
     title: String,
     subdirs: DetailSubdirs,
     onRetry: (() -> Unit)?,
+    onOpen: ((String) -> Unit)?,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
@@ -178,19 +186,25 @@ private fun SubdirsSection(
             SubdirState.Loaded -> if (subdirs.items.isEmpty()) {
                 SubdirHint(text = SUBDIR_EMPTY_TEXT)
             } else {
-                subdirs.items.forEach { item -> SubdirRow(item = item) }
+                subdirs.items.forEach { item ->
+                    SubdirRow(item = item, onClick = onOpen?.let { open -> { open(item.name) } })
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SubdirRow(item: DetailSubdir) {
+private fun SubdirRow(item: DetailSubdir, onClick: (() -> Unit)? = null) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            // 行高下限：单行文字也要够到可点面积，配合整行点击
+            .heightIn(min = SUBDIR_ROW_MIN_HEIGHT)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

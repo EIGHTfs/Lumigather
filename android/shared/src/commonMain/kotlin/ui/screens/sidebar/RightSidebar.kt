@@ -62,6 +62,8 @@ fun RightSidebar(
     onFavorite: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetrySubdirs: (() -> Unit)? = null,
+    onOpenSubdir: ((String) -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
@@ -103,10 +105,12 @@ fun RightSidebar(
                 spec = folderDetailSpec(
                     folder = folder,
                     categoryName = state.selectedCategoryView?.label.orEmpty(),
-                    // 子目录数据下一批才接：这里传 null = 没声明，整区不渲染
-                    subdirs = null,
+                    // null = 没声明（无子目录/未开始加载）→ 整区不渲染
+                    subdirs = state.selectedFolderSubdirs,
                 ),
                 modifier = Modifier.fillMaxSize(),
+                onRetrySubdirs = onRetrySubdirs,
+                onOpenSubdir = onOpenSubdir,
             )
             return@Column
         }
