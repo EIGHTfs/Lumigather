@@ -28,6 +28,7 @@ import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.text.style.TextAlign
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
+import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
 
 @Composable
@@ -148,11 +149,19 @@ internal fun InfoLine(label: String, value: String) {
     val metrics = AppTheme.metrics
 
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Text(text = label, color = colors.textFaint, fontSize = metrics.fontSubtitle)
-        Spacer(modifier = Modifier.width(metrics.spacingSm))
+        // 设计稿 .field dt：width + flex 都锁 64px —— label 宽度不能随文字变，否则值起点对不齐
+        Text(
+            text = label,
+            color = colors.textFaint,
+            fontSize = metrics.fontSubtitle,
+            modifier = Modifier.width(DETAIL_FIELD_LABEL_WIDTH),
+        )
+        // 设计稿 .field{gap: var(--sp-xs)} = 8px
+        Spacer(modifier = Modifier.width(metrics.spacingXs))
         Text(
             text = value,
-            color = colors.textSecondary,
+            // 设计稿 .field dd 是 --text-primary，不是次要色
+            color = colors.textPrimary,
             fontSize = metrics.fontSubtitle,
             maxLines = VALUE_MAX_LINES,
             overflow = TextOverflow.Ellipsis,
@@ -209,3 +218,6 @@ private const val VALUE_MAX_LINES = 2
 
 // 4 倍发丝线 = 4dp：比 spacingXs(8) 紧一档，专用于"同一组信息内部"的行间距
 internal const val TIGHT_GAP_RULE_MULTIPLIER = 4
+
+// 设计稿 --label-w：字段区标签固定宽（改名/换字号都不该让它漂）
+private val DETAIL_FIELD_LABEL_WIDTH = 64.dp

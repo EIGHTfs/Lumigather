@@ -17,6 +17,9 @@ import com.eightfs.lumigather.data.DetailSubdir
 import com.eightfs.lumigather.data.DetailSubdirs
 import com.eightfs.lumigather.data.DetailField
 import com.eightfs.lumigather.data.SubdirState
+import com.tencent.kuikly.compose.foundation.background
+import com.tencent.kuikly.compose.foundation.shape.RoundedCornerShape
+import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.foundation.clickable
 import com.tencent.kuikly.compose.foundation.layout.width
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
@@ -26,6 +29,7 @@ import com.tencent.kuikly.compose.foundation.layout.Spacer
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
 import com.tencent.kuikly.compose.foundation.layout.height
 import com.tencent.kuikly.compose.foundation.layout.heightIn
+import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
@@ -138,6 +142,12 @@ private const val SUBDIR_TITLE = "子目录"
 // 子目录单行至少这么高：整行可点，指头够得着（低于 44dp 常被点空）
 private val SUBDIR_ROW_MIN_HEIGHT = 44.dp
 
+// 设计稿 .subdir-list{gap:2px}：项与项之间只留 2dp，靠背景块自身分隔
+private val SUBDIR_ITEM_GAP = 2.dp
+
+// 与网格卡片上的文件夹图标同源（设计稿 .subdir-item::before）
+private const val SUBDIR_GLYPH = "📁"
+
 /**
  * 子目录区。
  *
@@ -186,8 +196,10 @@ private fun SubdirsSection(
             SubdirState.Loaded -> if (subdirs.items.isEmpty()) {
                 SubdirHint(text = SUBDIR_EMPTY_TEXT)
             } else {
-                subdirs.items.forEach { item ->
-                    SubdirRow(item = item, onClick = onOpen?.let { open -> { open(item.name) } })
+                Column(verticalArrangement = Arrangement.spacedBy(SUBDIR_ITEM_GAP)) {
+                    subdirs.items.forEach { item ->
+                        SubdirRow(item = item, onClick = onOpen?.let { open -> { open(item.name) } })
+                    }
                 }
             }
         }
@@ -202,11 +214,21 @@ private fun SubdirRow(item: DetailSubdir, onClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 行高下限：单行文字也要够到可点面积，配合整行点击
+            // 设计稿 .subdir-item：min-height 44px / padding 0 8px / radius 10px / background #f6f9fe
             .heightIn(min = SUBDIR_ROW_MIN_HEIGHT)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .clip(RoundedCornerShape(metrics.radiusSm))
+            .background(colors.surfaceHigh)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = metrics.spacingXs),
         verticalAlignment = Alignment.CenterVertically,
+        // 设计稿 gap: var(--sp-xs) = 8px
+        horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
     ) {
+        // 图标在最左（::before），字号跟副标题一致，line-height:1 靠单行渲染近似
+        Text(
+            text = SUBDIR_GLYPH,
+            fontSize = metrics.fontSubtitle,
+        )
         Text(
             text = item.name,
             color = colors.textPrimary,
@@ -215,11 +237,11 @@ private fun SubdirRow(item: DetailSubdir, onClick: (() -> Unit)? = null) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.width(metrics.spacingSm))
+        // 张数用 micro（11）而不是 caption（12）：设计稿 .subdir-meta 是 --fs-micro
         Text(
             text = item.countText,
             color = colors.textFaint,
-            fontSize = metrics.fontCaption,
+            fontSize = metrics.fontMicro,
             maxLines = 1,
         )
     }
