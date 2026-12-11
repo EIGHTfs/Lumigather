@@ -12,6 +12,7 @@ import com.eightfs.lumigather.data.DetailSubdirs
 import com.eightfs.lumigather.data.ImageItem
 import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.SubdirState
+import com.eightfs.lumigather.data.folderSubdirCountText
 import com.eightfs.lumigather.data.folderDetailSpec
 import com.eightfs.lumigather.data.imageDetailSpec
 import ui.screens.state.GridEntry
@@ -164,5 +165,14 @@ class DetailSpecTest {
 
         assertEquals("sub", fields.first { it.label == "名称" }.value)
         assertEquals("alpha/sub", fields.first { it.label == "路径" }.value, "路径用相对路径")
+    }
+
+    @Test
+    fun subdirCountTextNeverInventsANumber() {
+        // 子目录行的计数文案：后端给了 count 就显示张数，没给（负数）就说"目录"。
+        // 关键是负数分支不能变成 "0 张" 或 "-1 张" —— 那是在编一个后端没给的数量。
+        assertEquals("12 张", folderSubdirCountText(12))
+        assertEquals("0 张", folderSubdirCountText(0))
+        assertEquals("目录", folderSubdirCountText(-1))
     }
 }
