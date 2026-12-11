@@ -45,7 +45,7 @@ import ui.blocks.DetailScaffold
 import ui.blocks.subtitleOf
 import com.eightfs.lumigather.data.imageDetailSpec
 import ui.blocks.DetailInfoBlock
-import com.eightfs.lumigather.data.folderInfoRows
+import com.eightfs.lumigather.data.folderDetailSpec
 import ui.screens.state.GridEntry
 import ui.components.AppEmpty
 import ui.components.AppIconButton
@@ -98,8 +98,14 @@ fun RightSidebar(
         // 谁非空就渲染谁。图片面板那一整块因此可以一行不改地留在下面。
         val folder = state.selectedFolder
         if (folder != null) {
-            FolderInfoPanel(
-                folder = folder,
+            // 与图片共用同一个骨架：差异全部来自 spec（文件夹的 actions/preview 是 null）
+            DetailScaffold(
+                spec = folderDetailSpec(
+                    folder = folder,
+                    categoryName = state.selectedCategoryView?.label.orEmpty(),
+                    // 子目录数据下一批才接：这里传 null = 没声明，整区不渲染
+                    subdirs = null,
+                ),
                 modifier = Modifier.fillMaxSize(),
             )
             return@Column
@@ -267,56 +273,6 @@ private fun BottomActionBar(
 // 收藏的两种字形（实心/空心）：不引图标库，用字符直接表达状态
 private const val GLYPH_FAVORITE_ON = "♥"
 private const val GLYPH_FAVORITE_OFF = "♡"
-
-/**
- * 文件夹信息面板。
- *
- * 只做**展示**，没有任何操作按钮：下载/收藏是图片专属动作，文件夹没有对应语义。
- *
- * 信息行由纯函数 [folderInfoRows] 生成（可单测），这里只负责排版 ——
- * 这样"取哪些字段、怎么措辞"与"长什么样"分开，改文案不用碰 UI。
- */
-@Composable
-private fun FolderInfoPanel(folder: GridEntry.Folder, modifier: Modifier = Modifier) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    // 只显示相对路径（relPath）：绝对路径太长、挂载前缀对用户没有信息量
-    val rows = folderInfoRows(folder)
-
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(metrics.spacingSm),
-    ) {
-        // 标题：文件夹名（与图片面板的标题层级一致）
-        Text(
-            text = folder.name,
-            color = colors.textPrimary,
-            fontSize = metrics.fontTitle,
-        )
-
-        rows.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Text(
-                    text = row.label,
-                    color = colors.textFaint,
-                    fontSize = metrics.fontCaption,
-                    modifier = Modifier.width(FOLDER_INFO_LABEL_WIDTH),
-                )
-                Spacer(Modifier.width(metrics.spacingSm))
-                Text(
-                    text = row.value,
-                    color = colors.textSecondary,
-                    fontSize = metrics.fontCaption,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
 
 /// 标签列固定宽度：让右值左边缘对齐成一列，扫读时不用来回找。
 private val FOLDER_INFO_LABEL_WIDTH = 64.dp

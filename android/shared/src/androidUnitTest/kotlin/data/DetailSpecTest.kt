@@ -128,7 +128,7 @@ class DetailSpecTest {
         val spec = folderDetailSpec(folder = folder(mtime = 0L), categoryName = "分类甲")
 
         assertEquals("分类甲", spec.subtitle, "时间未知时不拖一个空分隔符")
-        assertTrue(spec.fields.none { it.label == "修改时间" }, "时间行由 folderInfoRows 一并省掉")
+        assertTrue(spec.fields.none { it.label == "修改时间" }, "时间在 subtitle，字段区不该再有这一行")
     }
 
     @Test
@@ -159,7 +159,7 @@ class DetailSpecTest {
 
     @Test
     fun fieldShapeIsPlainLabelValue() {
-        // 迁移自旧的 folderInfoRows 断言：新 spec 的 fields 与旧 InfoRow 一一对应
+        // 字段形状与改造前的信息行一一对应（同样的标签与取值规则）
         val fields: List<DetailField> = folderDetailSpec(folder = folder(), categoryName = "分类甲").fields
 
         assertEquals("sub", fields.first { it.label == "名称" }.value)

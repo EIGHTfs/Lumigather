@@ -98,7 +98,8 @@ fun imageDetailSpec(
 /**
  * 文件夹详情的 spec。
  *
- * 字段行复用 [folderInfoRows]（唯一实现），这里只做形状转换 —— 不要在别处再写一份取字段逻辑。
+ * 字段行只放「名称」「路径」两项：张数在 metrics、子文件夹在 metrics、修改时间在 subtitle，
+ * 那三项若重复出现在字段区，同一屏就会看到两次。
  * `actions` 与 `preview` 恒为 null：文件夹没有下载/收藏语义，也没有预览图。
  */
 fun folderDetailSpec(
@@ -126,7 +127,7 @@ fun folderDetailSpec(
         ),
         // 字段区只放"没被挪到别处"的两项：
         // 张数 → metrics[0]，子文件夹 → metrics[1]，修改时间 → subtitle。
-        // 所以不能直接复用 folderInfoRows（它返回 5 行），否则那三项会同屏出现两次。
+        // 所以不能沿用"一次性列出全部字段"的旧做法（那份会给出 5 行），否则那三项会同屏出现两次。
         // 文案常量仍然复用 FolderInfoLabels，不重复定义。
         fields = buildList {
             add(DetailField(label = FolderInfoLabels.NAME, value = folder.name))

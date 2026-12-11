@@ -37,31 +37,3 @@ fun folderImageCountText(count: Int): String = when {
 /** 子目录文案。注意 `hasSub` 只表示**有无**，不是数量（后端没给数量，不能编一个）。 */
 fun folderSubFoldersText(hasSub: Boolean): String = if (hasSub) "有" else "无"
 
-/**
- * 生成文件夹面板的信息行。
- *
- * 路径**只显示相对 root 的路径**（`relPath`），不拼成绝对路径：
- * 绝对路径太长一行放不下、里面的挂载前缀对用户也没有信息量，
- * 而看侧边栏时用户本来就在当前目录的上下文里，相对路径足够定位。
- *
- * @return 行列表。两类行会在**数据不支持时整行省略**，不留空值占位：
- *   - 路径：`relPath` 为空（当前层本身就是根）时不显示
- *   - 时间：`mtime <= 0` 时不显示（不出现 1970-01-01）
- */
-fun folderInfoRows(folder: GridEntry.Folder): List<InfoRow> {
-    val rows = mutableListOf(InfoRow(FolderInfoLabels.NAME, folder.name))
-
-    // 根层没有相对路径可显示 —— 显示空串或「/」都只会让人以为出了错
-    if (folder.path.isNotEmpty()) {
-        rows.add(InfoRow(FolderInfoLabels.PATH, folder.path))
-    }
-
-    rows.add(InfoRow(FolderInfoLabels.IMAGE_COUNT, folderImageCountText(folder.count)))
-    rows.add(InfoRow(FolderInfoLabels.SUB_FOLDERS, folderSubFoldersText(folder.hasSub)))
-
-    // 时间未知就不给这一行：留一个空值行只会让人猜是不是坏了
-    val timeText = folderTimeText(folder.mtime)
-    if (timeText.isNotEmpty()) rows.add(InfoRow(FolderInfoLabels.MODIFIED, timeText))
-
-    return rows
-}

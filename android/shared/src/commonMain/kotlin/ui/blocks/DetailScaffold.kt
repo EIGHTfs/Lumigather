@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import com.eightfs.lumigather.data.DetailMetric
 import com.eightfs.lumigather.data.DetailSpec
 import com.eightfs.lumigather.data.DetailSubdir
+import com.eightfs.lumigather.data.DetailSubdirs
+import com.eightfs.lumigather.data.DetailField
 import com.eightfs.lumigather.data.SubdirState
 import com.tencent.kuikly.compose.foundation.clickable
 import com.tencent.kuikly.compose.foundation.layout.width
@@ -50,54 +52,14 @@ fun DetailScaffold(
     modifier: Modifier = Modifier,
     onRetrySubdirs: (() -> Unit)? = null,
 ) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = spec.title,
-            color = colors.textPrimary,
-            fontSize = metrics.fontDisplay,
-            maxLines = DETAIL_TITLE_MAX_LINES,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        val subtitle = spec.subtitle.orEmpty()
-        if (subtitle.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(metrics.thicknessRule * TIGHT_GAP_RULE_MULTIPLIER))
-            Text(
-                text = subtitle,
-                color = colors.textFaint,
-                fontSize = metrics.fontSubtitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        if (spec.metrics.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(metrics.spacingMd))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm),
-            ) {
-                // 每项等分（设计稿 .metric{flex:1}）：2 项各 1/2、3 项各 1/3，不需要两套
-                spec.metrics.forEach { metric ->
-                    MetricColumn(metric = metric, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-
-        if (spec.fields.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(metrics.spacingMd))
-            // 字段之间不加额外间距：与改造前 InfoLine 连续排布保持一致
-            spec.fields.forEach { field ->
-                InfoLine(label = field.label, value = field.value)
-            }
-        }
+        DetailHeader(title = spec.title, subtitle = spec.subtitle)
+        MetricsRow(metrics = spec.metrics)
+        FieldsSection(fields = spec.fields)
 
         // 子目录区：null = 没声明，整区不渲染（连标题都不出现）
         spec.subdirs?.let { subdirs ->
-            Spacer(modifier = Modifier.height(metrics.spacingMd))
+            Spacer(modifier = Modifier.height(AppTheme.metrics.spacingMd))
             SubdirsSection(
                 title = SUBDIR_TITLE,
                 subdirs = subdirs,
@@ -107,17 +69,67 @@ fun DetailScaffold(
     }
 }
 
-private const val SUBDIR_TITLE = "子目录"
-
+/** 头部：标题 +（可选）副标题。副标题为空时连那一段间距都不占。 */
 @Composable
-private fun MetricColumn(metric: DetailMetric, modifier: Modifier = Modifier) {
-    StatFigure(
-        value = metric.value,
-        label = metric.label,
-        compact = metric.compact,
-        modifier = modifier,
+private fun DetailHeader(title: String, subtitle: String?) {
+    val colors = AppTheme.colors
+    val metrics = AppTheme.metrics
+
+    Text(
+        text = title,
+        color = colors.textPrimary,
+        fontSize = metrics.fontDisplay,
+        maxLines = DETAIL_TITLE_MAX_LINES,
+        overflow = TextOverflow.Ellipsis,
     )
+
+    val subtitleText = subtitle.orEmpty()
+    if (subtitleText.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(metrics.thicknessRule * TIGHT_GAP_RULE_MULTIPLIER))
+        Text(
+            text = subtitleText,
+            color = colors.textFaint,
+            fontSize = metrics.fontSubtitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
+
+/** 指标行：每项等分（设计稿 `.metric{flex:1}`）—— 2 项各 1/2、3 项各 1/3，一套代码。 */
+@Composable
+private fun MetricsRow(metrics: List<DetailMetric>) {
+    if (metrics.isEmpty()) return
+    val themeMetrics = AppTheme.metrics
+    Spacer(modifier = Modifier.height(themeMetrics.spacingMd))
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(themeMetrics.spacingSm),
+    ) {
+        metrics.forEach { metric ->
+            StatFigure(
+                value = metric.value,
+                label = metric.label,
+                compact = metric.compact,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** 字段区：逐行 InfoLine，行间不加额外间距（与改造前连续排布一致）。 */
+@Composable
+private fun FieldsSection(fields: List<DetailField>) {
+    if (fields.isEmpty()) return
+    Spacer(modifier = Modifier.height(AppTheme.metrics.spacingMd))
+
+    fields.forEach { field ->
+        InfoLine(label = field.label, value = field.value)
+    }
+}
+
+private const val SUBDIR_TITLE = "子目录"
 
 /**
  * 子目录区。
@@ -128,7 +140,7 @@ private fun MetricColumn(metric: DetailMetric, modifier: Modifier = Modifier) {
 @Composable
 private fun SubdirsSection(
     title: String,
-    subdirs: com.eightfs.lumigather.data.DetailSubdirs,
+    subdirs: DetailSubdirs,
     onRetry: (() -> Unit)?,
 ) {
     val colors = AppTheme.colors
