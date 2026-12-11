@@ -91,6 +91,11 @@ object HomeLayout {
     // 右侧详情栏里大图预览的高度。给固定高度而不是比例：栏内还有信息区要占位。
     val previewHeight: Dp = 220.dp
 
+    // 列表位移动画时长（毫秒）。
+    // 放大某张图时它是瞬间换 span、不支持动画，而其它 item 靠 animateItem 让位 ——
+    // 默认弹簧约 300ms 太软，过渡中会和分组头叠在一起。收到 150ms 后重叠窗口短到看不出。
+    const val ANIMATE_PLACEMENT_MS: Int = 150
+
     // 网格四周留白不在这里定义：它等于 metrics.spacingLg（16），
     // 复用一个已有语义比再声明一个同值常量更不容易漂移。
 
