@@ -74,11 +74,8 @@ fun GroupHeader(
             Spacer(Modifier.width(metrics.spacingXs))
         }
 
-        // 与文件夹卡片同一个图标字形，让"这是目录"的语义连贯
-        Text(
-            text = "📁",
-            fontSize = metrics.fontCaption,
-        )
+        // 与文件夹卡片同源的图标形状，让"这是目录"的语义连贯
+        FolderOpenIcon(color = colors.textSecondary)
         Spacer(Modifier.width(metrics.spacingSm))
         Text(
             text = title,

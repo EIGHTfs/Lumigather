@@ -41,6 +41,7 @@ import ui.components.AppCard
 import ui.components.AppPillButton
 import ui.components.PillSize
 import ui.components.PillVariant
+import ui.components.FolderIcon
 
 /**
  * 文件夹卡片（三行：图标+名称 / 数量 / 时间）。
@@ -77,7 +78,7 @@ fun FolderCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = GLYPH_FOLDER, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+            FolderIcon(color = colors.textSecondary)
             Spacer(Modifier.width(metrics.spacingXs))
             // 长名称自动循环滚动（滚到末尾 → 停一下 → 跳回开头）。
             // **weight(1f) 必须加在这里（也就是 LazyRow 上），不能加在内部 Text 上** ——
@@ -193,8 +194,6 @@ fun BreadcrumbBar(
     }
 }
 
-// 字形图标：本项目不引图标库，与左栏/分类行保持同一种线性字形风格
-private const val GLYPH_FOLDER = "📁"
 private const val UNKNOWN_COUNT_TEXT = "目录"
 private const val BACK_LABEL = "‹ 上级"
 private const val CRUMB_SEPARATOR = "/"

@@ -38,6 +38,7 @@ import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
+import ui.components.FolderIcon
 
 // 标题封顶行数：详情第一眼要回答"这是什么"，但文件名可能很长，三行以上会把内容挤出视口
 private const val DETAIL_TITLE_MAX_LINES = 2
@@ -148,9 +149,6 @@ private val SUBDIR_ROW_MIN_HEIGHT = 44.dp
 // 设计稿 .subdir-list{gap:2px}：项与项之间只留 2dp，靠背景块自身分隔
 private val SUBDIR_ITEM_GAP = 2.dp
 
-// 与网格卡片上的文件夹图标同源（设计稿 .subdir-item::before）
-private const val SUBDIR_GLYPH = "📁"
-
 /**
  * 子目录区。
  *
@@ -234,11 +232,8 @@ private fun SubdirRow(item: DetailSubdir, onClick: (() -> Unit)? = null) {
         // 设计稿 gap: var(--sp-xs) = 8px
         horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
     ) {
-        // 图标在最左（::before），字号跟副标题一致，line-height:1 靠单行渲染近似
-        Text(
-            text = SUBDIR_GLYPH,
-            fontSize = metrics.fontSubtitle,
-        )
+        // 图标在最左（::before）：与网格卡片上的文件夹图标同源
+        FolderIcon(color = colors.textSecondary)
         Text(
             text = item.name,
             color = colors.textPrimary,
