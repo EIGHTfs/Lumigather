@@ -36,6 +36,8 @@ import com.tencent.kuikly.compose.ui.unit.Dp
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.ui.graphics.SolidColor
 import com.tencent.kuikly.compose.ui.text.TextStyle
+import ui.components.AppChip
+import theme.ThemeMode
 import theme.AppTheme
 import theme.Metrics
 import ui.components.CloseIcon
@@ -72,6 +74,9 @@ fun ServerSettingsScreen(
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onCancelUpdate: () -> Unit,
+    // 外观：即时生效，不在设置页内部暂存
+    themeMode: ThemeMode,
+    onThemeChange: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
@@ -87,6 +92,16 @@ fun ServerSettingsScreen(
     ) {
         // 返回入口只在"已经有可用配置"时给：首次启动时退出去也没有内容可看
         item { SettingsHeader(canClose = state.hasSavedAddress, onClose = onClose) }
+
+        // 外观放在最前：它是"看着顺不舒服"的第一诉求，不该埋在地址/账号之后
+        item {
+            AppCard {
+                ThemeModeSection(
+                    themeMode = themeMode,
+                    onThemeChange = onThemeChange,
+                )
+            }
+        }
 
         item {
             AppCard {
@@ -166,6 +181,39 @@ fun ServerSettingsScreen(
         onSubmit = onSubmitChangePassword,
         onDismiss = onDismissChangePassword,
     )
+}
+
+/**
+ * 外观分区：浅色 / 深色两选一。
+ *
+ * 点一下立刻换肤（状态在主题入口那一层），没有"保存"步骤 —— 外观是可逆的即时选择，
+ * 让它走一次保存流程只会让用户犹豫「我改了吗」。
+ */
+@Composable
+private fun ThemeModeSection(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
+    val colors = AppTheme.colors
+    val metrics = AppTheme.metrics
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "外观",
+            color = colors.textPrimary,
+            fontSize = metrics.fontSubtitle,
+        )
+        Spacer(modifier = Modifier.height(metrics.spacingSm))
+        Row(horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm)) {
+            AppChip(
+                label = "浅色",
+                selected = themeMode == ThemeMode.Light,
+                onClick = { onThemeChange(ThemeMode.Light) },
+            )
+            AppChip(
+                label = "深色",
+                selected = themeMode == ThemeMode.Dark,
+                onClick = { onThemeChange(ThemeMode.Dark) },
+            )
+        }
+    }
 }
 
 // 标题区：一句说明"这是干什么的"，避免用户把地址填成网页版收藏夹里的完整页面地址。

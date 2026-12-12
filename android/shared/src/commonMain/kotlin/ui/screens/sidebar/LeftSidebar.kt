@@ -37,7 +37,6 @@ import com.tencent.kuikly.compose.ui.graphics.drawscope.Stroke
 import com.tencent.kuikly.compose.ui.text.TextStyle
 import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
-import ui.components.CloseIcon
 import ui.components.HeartIcon
 import ui.components.AppCountBadge
 import ui.components.formatCountThousands
@@ -59,7 +58,6 @@ fun LeftSidebar(
     onQueryChange: (String) -> Unit,
     // 回车搜索（与输入过滤是两件事，各自一个回调）
     onSubmitSearch: () -> Unit,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
@@ -96,7 +94,6 @@ fun LeftSidebar(
     ) {
         SidebarHeader(
             siteTitle = state.serverTitle.ifBlank { FALLBACK_SITE_TITLE },
-            onClose = onClose,
         )
         SearchField(query = state.searchQuery, onQueryChange = onQueryChange, onSubmit = onSubmitSearch)
         // 两个虚拟视图放在分类分区之上：它们是"另一套数据源"，不是某个分类，位置也要在视觉上先于分类
@@ -126,7 +123,7 @@ fun LeftSidebar(
  * 站点名先回答"我在看谁的库"，分类列表才是答案。
  */
 @Composable
-private fun SidebarHeader(siteTitle: String, onClose: () -> Unit) {
+private fun SidebarHeader(siteTitle: String) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
@@ -140,10 +137,6 @@ private fun SidebarHeader(siteTitle: String, onClose: () -> Unit) {
             fontSize = metrics.fontTitle,
             modifier = Modifier.weight(1f).padding(start = metrics.spacingXs),
         )
-        AppIconButton(onClick = onClose) {
-            // 矢量叉：字符叉在不同 ROM 上粗细与基线不一致
-            CloseIcon(color = colors.textPrimary)
-        }
     }
 }
 

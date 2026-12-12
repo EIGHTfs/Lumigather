@@ -48,6 +48,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import theme.AppTheme
+import com.eightfs.lumigather.data.createThemeModeStore
+import com.eightfs.lumigather.data.themeModeFromStorage
 import theme.LumigatherTheme
 import theme.ThemeMode
 import ui.screens.auth.LoginSheet
@@ -93,6 +95,9 @@ fun AppRoot(
     addressStore: ServerAddressStore,
     imageDownloader: ImageDownloader,
     authTokenStore: AuthTokenStore,
+    // 主题：here 只做搬运，状态与持久化在 setContent 那一层
+    themeMode: ThemeMode,
+    onThemeChange: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
     nowProvider: () -> Long = { currentEpochMillis() },
     stateHolder: HomeStateHolder = remember(clientFactory, addressStore, imageDownloader, authTokenStore) {
@@ -120,6 +125,8 @@ fun AppRoot(
             onLogin = stateHolder::openLoginSheet,
             onLogout = { scope.launch { stateHolder.logout() } },
             onClose = stateHolder::closeSettings,
+            themeMode = themeMode,
+            onThemeChange = onThemeChange,
             // 改密：输入走同步更新，提交要用挂起（一次网络往返）
             onOpenChangePassword = stateHolder::openChangePasswordSheet,
             onOldPasswordChange = stateHolder::updateChangePasswordOld,
@@ -371,7 +378,6 @@ private fun BoxScope.SidebarLayers(
             onEditCategory = stateHolder::openCategoryEdit,
             onQueryChange = stateHolder::updateSearchQuery,
             onSubmitSearch = { scope.launch { stateHolder.submitSearch(state.searchQuery) } },
-            onClose = stateHolder::closeSidebars,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .width(HomeLayout.sidebarWidth)
@@ -432,12 +438,23 @@ class LumigatherHomePage : ComposeContainer() {
                 }
             }
 
-            LumigatherTheme(mode = ThemeMode.Light) {
+            // 主题状态必须放在 LumigatherTheme **外面**：在它内部改状态不会触发主题重组，
+            // 表现为"点了切换但界面不跟着变"。
+            val themeModeStore = remember { createThemeModeStore() }
+            var themeMode by remember { mutableStateOf(themeModeStore.read()) }
+
+            LumigatherTheme(mode = themeMode) {
                 AppRoot(
                     clientFactory = clientFactory,
                     addressStore = addressStore,
                     imageDownloader = imageDownloader,
                     authTokenStore = authTokenStore,
+                    themeMode = themeMode,
+                    // 即时生效 + 顺手落盘：不要"保存后生效"，用户点一下就该看到变化
+                    onThemeChange = { mode ->
+                        themeMode = mode
+                        themeModeStore.write(mode)
+                    },
                 )
             }
         }
