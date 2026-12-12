@@ -201,7 +201,11 @@ private fun TopBar(
             Text(text = HomeLayout.iconMenu, color = colors.textPrimary, fontSize = metrics.fontTitle)
         }
 
-        TitleCapsule(state = state, modifier = Modifier.weight(1f))
+        TitleCapsule(
+            title = state.topBarContent.title,
+            subtitle = state.topBarContent.subtitle,
+            modifier = Modifier.weight(1f),
+        )
 
         AppIconButton(onClick = onRetry) {
             Text(text = HomeLayout.iconRefresh, color = colors.textPrimary, fontSize = metrics.fontBody)
@@ -217,7 +221,7 @@ private fun TopBar(
 
 // 胶囊标题：主标题一行 + 「状态点 + 状态/版本」一行。
 @Composable
-private fun TitleCapsule(state: HomeUiState, modifier: Modifier = Modifier) {
+private fun TitleCapsule(title: String, subtitle: String?, modifier: Modifier = Modifier) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
@@ -229,9 +233,8 @@ private fun TitleCapsule(state: HomeUiState, modifier: Modifier = Modifier) {
         // 标题居中：胶囊是一个"居中标识牌"，内容靠左会让胶囊左右白边不对称
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 主标题是"当前仓库名"：站点名已经在左栏标题里，这里重复一遍只是占位置
         Text(
-            text = state.selectedCategoryView?.label?.ifBlank { null } ?: DEFAULT_TITLE,
+            text = title,
             color = colors.textPrimary,
             fontSize = metrics.fontTitle,
             fontWeight = FontWeight.Bold,
@@ -239,13 +242,13 @@ private fun TitleCapsule(state: HomeUiState, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(metrics.spacingXs))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(online = state.online)
-            Spacer(modifier = Modifier.width(metrics.spacingXs))
+
+        // 副标题为空时整行不渲染：连间距都不留，否则胶囊会多出一条空白带
+        val subtitleText = subtitle.orEmpty()
+        if (subtitleText.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(metrics.spacingXs))
             Text(
-                // 张数没统计出来时显示「— 张」，不硬报 0
-                text = "${categoryImageCountText(state.selectedCategoryView?.imageCount ?: -1, state.selectedCategoryView?.countState ?: CountState.UNKNOWN)} · ${if (state.online) CONNECTED_TEXT else state.statusText}",
+                text = subtitleText,
                 color = colors.textFaint,
                 fontSize = metrics.fontMicro,
                 maxLines = 1,

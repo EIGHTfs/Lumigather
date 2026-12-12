@@ -43,6 +43,8 @@ import ui.screens.createDefaultHttpTransport
 import ui.screens.download.ImageDownloader
 import ui.screens.settings.ServerAddressRules
 import ui.screens.settings.ServerAddressStore
+import ui.components.TopBarContent
+import ui.components.countSubtitle
 
 /** 测试连接的四种结局。Testing 与 Idle 分开，是为了让按钮能在进行中禁用并可读地显示"连接中"。 */
 sealed class ConnectionTestState {
@@ -311,6 +313,39 @@ data class HomeUiState(
      */
     val currentCategoryName: String?
         get() = (filter as? ContentFilter.Category)?.name?.takeIf { it.isNotEmpty() }
+
+    /**
+     * 顶栏要显示的内容。
+     *
+     * **顶栏显示什么由这里决定，不由渲染层判断** —— 想显示站点就注册站点、想显示仓库名就注册仓库名。
+     * `subtitle` 为 null 表示第二行整行不渲染（连间距都不留）。
+     */
+    val topBarContent: TopBarContent
+        get() = when (filter) {
+            is ContentFilter.Category -> {
+                val category = selectedCategoryView
+                TopBarContent(
+                    title = category?.label?.ifBlank { category.name } ?: "",
+                    // 数量未获取就不给副标题：顶栏只有两行，占位比空着更干扰
+                    subtitle = category?.let { countSubtitle(it.imageCount, it.countState) },
+                )
+            }
+
+            ContentFilter.Favorites -> TopBarContent(
+                title = "收藏",
+                subtitle = if (favoriteImages.isEmpty()) null else "${favoriteImages.size} 张",
+            )
+
+            ContentFilter.Guest -> TopBarContent(
+                title = "游客",
+                subtitle = if (guestImages.isEmpty()) null else "${guestImages.size} 张",
+            )
+
+            ContentFilter.Search -> TopBarContent(
+                title = "搜索",
+                subtitle = searchResult?.let { "${it.size} 个目录" },
+            )
+        }
 
     val selectedCategoryView: CategoryView?
         get() = currentCategoryName?.let { name -> categories.firstOrNull { it.name == name } }

@@ -26,3 +26,17 @@ internal fun categoryImageCountText(imageCount: Int, countState: CountState): St
         CountState.READY -> if (imageCount >= 0) "${formatCountThousands(imageCount)} 张" else UNKNOWN_COUNT_TEXT
     }
 }
+
+/**
+ * 顶栏副标题用的张数文案：**未获取就不显示**（返回 null），而不是显示「— 张」。
+ *
+ * 与 [categoryImageCountText] 的区别是失败语义：分类行里"统计失败"是个有用的状态提示，
+ * 而顶栏只有两行位置，放一个"统计失败"会占掉本该显示数量的地方，不如整行不显示。
+ */
+internal fun countSubtitle(imageCount: Int, countState: CountState): String? {
+    return when (countState) {
+        CountState.UNKNOWN, CountState.FAILED -> null
+        CountState.LOADING -> LOADING_COUNT_TEXT
+        CountState.READY -> if (imageCount >= 0) "${formatCountThousands(imageCount)} 张" else null
+    }
+}
