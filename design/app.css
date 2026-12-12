@@ -1,0 +1,279 @@
+/* 两屏共用的骨架样式：状态栏、遮罩、右栏面板、标题区、指标区、字段区、操作区。
+   数值全部来自 tokens.css（= 安卓端 theme 的实际取值）。 */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  /* 不写死宽度、不居中定宽盒、不画设备圆角与阴影 —— 设备框由设计工作台绘制 */
+}
+
+/* ── 屏幕 ───────────────────────────────────── */
+.screen {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg);
+  isolation: isolate;
+}
+
+/* 状态栏：只画时间与右侧图标，中间留空 */
+.statusbar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  z-index: 5;
+}
+.statusbar .right { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+
+/* 底部 34px 横条安全区 */
+.home-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 9px;
+  width: 134px;
+  height: 5px;
+  border-radius: var(--r-pill);
+  background: var(--text-primary);
+  opacity: 0.28;
+  transform: translateX(-50%);
+  z-index: 20;
+}
+
+/* ── 背景：被面板盖住的网格内容 ───────────────── */
+.grid-bg {
+  position: absolute;
+  inset: 54px 0 0 0;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-content: start;
+  background: linear-gradient(var(--bg-grad-top), var(--bg-grad-bottom));
+}
+.card-ph {
+  height: 104px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(11, 21, 45, 0.06);
+}
+.card-ph.tall { height: 168px; }
+
+/* 面板后面的压暗遮罩 */
+.scrim {
+  position: absolute;
+  inset: 54px 0 0 0;
+  background: rgba(30, 35, 46, 0.32);
+  z-index: 8;
+}
+
+/* ── 右栏面板 ─────────────────────────────────── */
+.panel {
+  position: absolute;
+  top: 54px;
+  right: 0;
+  bottom: 0;
+  width: var(--panel-w);
+  background: var(--surface);
+  border-radius: var(--r-lg) 0 0 var(--r-lg);   /* 左侧两角圆，右侧贴边 */
+  padding: var(--sp-md) var(--sp-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-md);
+  z-index: 10;
+  overflow-y: auto;
+}
+
+/* 标题区 */
+.panel-title {
+  font-size: var(--fs-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  line-height: 1.2;
+  word-break: break-all;
+}
+.panel-subtitle {
+  margin-top: 2px;
+  font-size: var(--fs-subtitle);
+  color: var(--text-faint);
+}
+
+/* 指标区：每项等分，数值在上、标签在下 */
+.metrics {
+  display: flex;
+  gap: var(--sp-sm);
+}
+.metric { flex: 1; min-width: 0; }
+.metric-value {
+  display: block;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.metric-label {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+}
+
+/* 字段区：卡片式「设置项」—— 整块一个容器，行间发丝线分隔，值靠右对齐。
+   标签不固定宽：值右对齐本身就能对齐，固定宽反而浪费空间。 */
+.fields {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  min-height: 52px;
+  padding: 0 var(--sp-md);
+}
+.field + .field { border-top: 1px solid var(--rule); }
+.field dt {
+  flex: 0 0 auto;
+  font-size: var(--fs-subtitle);
+  color: var(--text-faint);
+  line-height: 1.4;
+}
+.field dd {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-subtitle);
+  color: var(--text-primary);
+  line-height: 1.4;
+  text-align: right;
+  word-break: break-all;
+}
+
+/* 预览区（仅图片详情）——占满标题/指标/字段之后的剩余高度，操作区贴底 */
+.preview {
+  flex: 1;
+  min-height: 160px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--container);
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+  font-size: var(--fs-caption);
+  text-align: center;
+  padding: var(--sp-md);
+}
+
+/* 底部操作区（仅图片详情声明） */
+.actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-sm);
+  padding-top: var(--sp-md);
+}
+.btn-primary {
+  flex: 1;
+  height: 52px;                    /* = RawSize.pillLarge */
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: default;
+}
+.btn-icon {
+  width: 52px;                     /* = RawSize.pillLarge */
+  height: 52px;                    /* = RawSize.pillLarge */
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: default;
+}
+.btn-icon .icon { display: block; stroke: currentColor; }
+
+/* 子目录列表（仅文件夹详情）—— 用真实子目录填充元数据下方的空白 */
+.subdirs { display: flex; flex-direction: column; gap: var(--sp-xs); min-height: 0; }
+.subdirs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 2px;
+}
+.subdirs-title {
+  font-size: var(--fs-caption);
+  color: var(--text-faint);
+  letter-spacing: 0.02em;
+}
+.subdirs-count {
+  font-size: var(--fs-micro);
+  color: var(--text-faint);
+}
+.subdir-list { list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.subdir-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-xs);
+  min-height: 44px;                    /* 触控高度下限 */
+  padding: 0 var(--sp-xs);
+  border-radius: var(--r-sm);
+  background: var(--surface-high);
+}
+.subdir-item::before {                 /* 文件夹字形，与网格卡片上的图标同源 */
+  content: "📁";
+  font-size: var(--fs-subtitle);
+  line-height: 1;
+  flex: 0 0 auto;
+}
+.subdir-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-subtitle);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subdir-meta {
+  flex: 0 0 auto;
+  font-size: var(--fs-micro);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 设计稿标注（不属于 App 界面） */
+.note {
+  max-width: 390px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #4f5562;
+  background: #fbfcff;
+  border: 1px solid #dce0e8;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.note b { color: #1e232e; }
+.note code {
+  font-family: ui-monospace, Consolas, monospace;
+  background: #eef1f9;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
