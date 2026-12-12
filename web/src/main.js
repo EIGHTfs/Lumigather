@@ -13,7 +13,7 @@ import { openLightbox, updateLightbox, closeLightbox, lbSlide, lbPrev, lbNext, l
 import { renderNavBtns, saveNav, pushNavHistory, navBack, navForward, restoreNav, switchDir, renderBreadcrumb } from "./nav.js";
 import { runSearch, clearSearchResult } from "./search.js";
 import { renderDirTree } from "./dirtree.js";
-import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl, ZIP_EXT_RE } from "./data.js";
+import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl } from "./data.js";
 import { arrangeLayer, makeCard } from "./gallery.js";
 import { loadCollapsed, saveCollapsed, applyImageRowWrap } from "./view.js";
 import { refreshAuth, updateAuthUI, syncPasswordUI, openLoginModal, closeLoginModal, doLogin, doLogout } from "./auth.js";

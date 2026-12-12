@@ -98,9 +98,3 @@ export async function runSearch(query) {
   renderNavBtns();
   requestRebuild();
 }
-
-/** 搜索命中的目录总数（视图层显示用） */
-export function searchEntryCount() {
-  if (!Array.isArray(state.searchResult)) return 0;
-  return state.searchResult.reduce((sum, group) => sum + group.entries.length, 0);
-}

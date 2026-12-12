@@ -169,8 +169,6 @@
   };
   var langUiRefreshImpl = () => {
   };
-  var navBtnsRenderImpl = () => {
-  };
   var renderSettingsImpl = () => {
   };
   function setRebuildImpl(fn) {
@@ -184,9 +182,6 @@
   }
   function refreshLangDependentUi() {
     langUiRefreshImpl();
-  }
-  function requestNavBtnsRender() {
-    navBtnsRenderImpl();
   }
   function setRenderSettingsImpl(fn) {
     renderSettingsImpl = fn;
@@ -280,210 +275,6 @@
         logoIcon.textContent = "";
         logoIcon.innerHTML = `<img src="${escapeHTML(fav)}" alt="" style="width:1.2em;height:1.2em;vertical-align:middle"/>`;
       }
-    }
-  }
-
-  // web/src/favorites.js
-  function normalizeFavSrc(src) {
-    if (!src) return src;
-    if (!/^https?:\/\//i.test(src)) return src;
-    try {
-      const u = new URL(src);
-      return u.pathname + u.search;
-    } catch (_) {
-      return src;
-    }
-  }
-  function getPathFromSrc(src) {
-    if (!src) return "";
-    try {
-      let file = src;
-      if (/^https?:\/\//i.test(src)) {
-        const u = new URL(src);
-        file = u.pathname + u.search;
-      }
-      const m = file.match(/[?&]file=([^&]+)/);
-      if (!m) return "";
-      const decoded = decodeURIComponent(m[1]);
-      return decoded;
-    } catch (_) {
-      return "";
-    }
-  }
-  async function loadFavorites() {
-    try {
-      const [favs, auth] = await Promise.all([
-        window.API.apiGet("/favorites"),
-        window.API.apiAuthStatus()
-      ]);
-      state.favoriteImages = (Array.isArray(favs) ? favs : []).map((f) => ({ ...f, src: normalizeFavSrc(f.src) }));
-      state.favoriteSrcs = new Set(state.favoriteImages.map((f) => f.src));
-      state.authedUser = auth.needsSetup === true ? true : auth.authed === true;
-    } catch (_) {
-      state.favoriteImages = [];
-      state.favoriteSrcs = /* @__PURE__ */ new Set();
-    }
-  }
-  function updateFavoriteMarks(p, src) {
-    const on = state.favoriteSrcs.has(src);
-    const targets = [p && p.src, src].filter(Boolean);
-    let touched = 0;
-    document.querySelectorAll("#gallery .card img").forEach((img) => {
-      const s = img.getAttribute("src");
-      if (!s || targets.indexOf(s) === -1) return;
-      const card = img.closest(".card");
-      if (!card) return;
-      const mark = card.querySelector(".card-fav");
-      if (on && !mark) {
-        const span = document.createElement("span");
-        span.className = "card-fav";
-        span.innerHTML = icon("heart", { fill: true });
-        card.appendChild(span);
-        touched++;
-      } else if (!on && mark) {
-        mark.remove();
-        touched++;
-      }
-    });
-    return touched;
-  }
-  async function toggleFavorite(p) {
-    if (!state.authedUser) {
-      showNotification(t("loginFirst") || "请先登录", "warn");
-      return;
-    }
-    const src = normalizeFavSrc(p.src);
-    if (!src) return;
-    if (state.favoriteSrcs.has(src)) {
-      await window.API.apiDelete("/favorites", { src });
-      state.favoriteSrcs.delete(src);
-      state.favoriteImages = state.favoriteImages.filter((f) => f.src !== src);
-    } else {
-      const item = {
-        src,
-        name: p.name,
-        title: p.title || p.name,
-        cat: p.cat,
-        dir: p.parentDir || p.dir,
-        size: p.size,
-        root: p.rootPath || state.activeDir,
-        path: p.path || "",
-        // 绝对路径（lightbox 显示用）
-        // 尺寸（宽×高）：详情页要显示；服务端没拿到会自己读文件头兜底，
-        // 但客户端带上更省一次 IO（Android 端消费同一份收藏记录）
-        width: Number(p.width) > 0 ? Number(p.width) : null,
-        height: Number(p.height) > 0 ? Number(p.height) : null
-      };
-      await window.API.apiPost("/favorites", item);
-      state.favoriteSrcs.add(src);
-      state.favoriteImages.push({ ...item, src });
-    }
-    updateFavoriteMarks(p, src);
-    requestNavBtnsRender();
-    if (state.activeFilter === "favorites") requestRebuild();
-  }
-
-  // web/src/lightbox.js
-  var lbAnimating = false;
-  var lbDrag = null;
-  function openLightbox(idx, items) {
-    state.lbList = items || [];
-    state.lightboxIdx = idx;
-    updateLightbox(state.lbList);
-    dom.lightbox.classList.add("open");
-    document.body.style.overflow = "hidden";
-  }
-  function updateLightbox(items) {
-    const total = items.length;
-    const cur = items[Math.min(state.lightboxIdx, total - 1)];
-    if (!cur) return;
-    const prev = items[(state.lightboxIdx - 1 + total) % total];
-    const next = items[(state.lightboxIdx + 1) % total];
-    dom.lbImgCur.src = cur.src || "";
-    dom.lbImgPrev.src = prev ? prev.src : "";
-    dom.lbImgNext.src = next ? next.src : "";
-    dom.lbCarousel.style.transform = "";
-    const title = cur.title || cur.name || "Untitled";
-    const catMeta = state.categories.find((c) => c.name === cur.cat);
-    const dir = cur.dirName || cur.dir || "";
-    const srcPath = state.activeFilter === "favorites" ? cur.path || getPathFromSrc(cur.src) || cur.root || "" : "";
-    dom.lbInfo.innerHTML = `
-    <div class="lb-title">${escapeHTML(title)}</div>
-    <div class="lb-cat">${escapeHTML(dir)}${cur.size ? " · " + cur.size : ""} · ${escapeHTML(catMeta?.label || cur.cat || "")}</div>
-    ${srcPath ? `<div class="lb-path icon-text">${icon("folder", { size: "sm" })} ${escapeHTML(srcPath)}</div>` : ""}`;
-    const lbFav = document.getElementById("lbFav");
-    if (lbFav) {
-      const isFav = state.favoriteSrcs.has(cur.src);
-      lbFav.innerHTML = isFav ? icon("heart", { fill: true }) : icon("heart-o");
-      lbFav.style.opacity = state.authedUser ? "1" : "0.5";
-      lbFav.title = state.authedUser ? isFav ? t("removeFav") || "取消收藏" : t("addFav") || "收藏" : t("loginFirst") || "请先登录";
-    }
-  }
-  function closeLightbox() {
-    dom.lightbox.classList.remove("open");
-    document.body.style.overflow = "";
-  }
-  function lbSlide(dir) {
-    if (!state.lbList.length || lbAnimating) return;
-    lbAnimating = true;
-    const slideW = (dom.lbImgCur.offsetWidth || Math.min(window.innerWidth * 0.7, 600)) + 40;
-    dom.lbCarousel.style.transition = "transform .32s cubic-bezier(.25,.8,.35,1)";
-    dom.lbCarousel.style.transform = `translateX(${-dir * slideW}px)`;
-    const done = () => {
-      if (!lbAnimating) return;
-      lbAnimating = false;
-      dom.lbCarousel.style.transition = "none";
-      state.lightboxIdx = (state.lightboxIdx + dir + state.lbList.length) % state.lbList.length;
-      updateLightbox(state.lbList);
-      setTimeout(() => {
-        dom.lbCarousel.style.transition = "";
-      }, 50);
-    };
-    const onEnd = (ev) => {
-      if (ev.propertyName === "transform") {
-        dom.lbCarousel.removeEventListener("transitionend", onEnd);
-        done();
-      }
-    };
-    dom.lbCarousel.addEventListener("transitionend", onEnd);
-    setTimeout(done, 420);
-  }
-  function lbPrev() {
-    lbSlide(-1);
-  }
-  function lbNext() {
-    lbSlide(1);
-  }
-  function isLbDragging() {
-    return !!(lbDrag && lbDrag.moved);
-  }
-  function lbDragStart(x, y) {
-    lbDrag = { startX: x, startY: y, moved: false };
-    dom.lbCarousel.style.transition = "none";
-  }
-  function lbDragMove(x, y) {
-    if (!lbDrag) return;
-    const dx = x - lbDrag.startX;
-    const dy = y - lbDrag.startY;
-    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) lbDrag.moved = true;
-    if (lbDrag.moved && Math.abs(dx) > Math.abs(dy)) {
-      dom.lbCarousel.style.transform = `translateX(${dx}px)`;
-    }
-  }
-  function lbDragEnd(x, y) {
-    if (!lbDrag) return;
-    const dx = x - lbDrag.startX;
-    const moved = lbDrag.moved;
-    lbDrag = null;
-    if (moved && Math.abs(dx) > 80) {
-      if (dx > 0) lbPrev();
-      else lbNext();
-    } else {
-      dom.lbCarousel.style.transition = "transform .3s ease";
-      dom.lbCarousel.style.transform = "";
-      setTimeout(() => {
-        dom.lbCarousel.style.transition = "";
-      }, 350);
     }
   }
 
@@ -763,6 +554,210 @@
     );
     document.getElementById("navBack")?.addEventListener("click", navBack);
     document.getElementById("navForward")?.addEventListener("click", navForward);
+  }
+
+  // web/src/favorites.js
+  function normalizeFavSrc(src) {
+    if (!src) return src;
+    if (!/^https?:\/\//i.test(src)) return src;
+    try {
+      const u = new URL(src);
+      return u.pathname + u.search;
+    } catch (_) {
+      return src;
+    }
+  }
+  function getPathFromSrc(src) {
+    if (!src) return "";
+    try {
+      let file = src;
+      if (/^https?:\/\//i.test(src)) {
+        const u = new URL(src);
+        file = u.pathname + u.search;
+      }
+      const m = file.match(/[?&]file=([^&]+)/);
+      if (!m) return "";
+      const decoded = decodeURIComponent(m[1]);
+      return decoded;
+    } catch (_) {
+      return "";
+    }
+  }
+  async function loadFavorites() {
+    try {
+      const [favs, auth] = await Promise.all([
+        window.API.apiGet("/favorites"),
+        window.API.apiAuthStatus()
+      ]);
+      state.favoriteImages = (Array.isArray(favs) ? favs : []).map((f) => ({ ...f, src: normalizeFavSrc(f.src) }));
+      state.favoriteSrcs = new Set(state.favoriteImages.map((f) => f.src));
+      state.authedUser = auth.needsSetup === true ? true : auth.authed === true;
+    } catch (_) {
+      state.favoriteImages = [];
+      state.favoriteSrcs = /* @__PURE__ */ new Set();
+    }
+  }
+  function updateFavoriteMarks(p, src) {
+    const on = state.favoriteSrcs.has(src);
+    const targets = [p && p.src, src].filter(Boolean);
+    let touched = 0;
+    document.querySelectorAll("#gallery .card img").forEach((img) => {
+      const s = img.getAttribute("src");
+      if (!s || targets.indexOf(s) === -1) return;
+      const card = img.closest(".card");
+      if (!card) return;
+      const mark = card.querySelector(".card-fav");
+      if (on && !mark) {
+        const span = document.createElement("span");
+        span.className = "card-fav";
+        span.innerHTML = icon("heart", { fill: true });
+        card.appendChild(span);
+        touched++;
+      } else if (!on && mark) {
+        mark.remove();
+        touched++;
+      }
+    });
+    return touched;
+  }
+  async function toggleFavorite(p) {
+    if (!state.authedUser) {
+      showNotification(t("loginFirst") || "请先登录", "warn");
+      return;
+    }
+    const src = normalizeFavSrc(p.src);
+    if (!src) return;
+    if (state.favoriteSrcs.has(src)) {
+      await window.API.apiDelete("/favorites", { src });
+      state.favoriteSrcs.delete(src);
+      state.favoriteImages = state.favoriteImages.filter((f) => f.src !== src);
+    } else {
+      const item = {
+        src,
+        name: p.name,
+        title: p.title || p.name,
+        cat: p.cat,
+        dir: p.parentDir || p.dir,
+        size: p.size,
+        root: p.rootPath || state.activeDir,
+        path: p.path || "",
+        // 绝对路径（lightbox 显示用）
+        // 尺寸（宽×高）：详情页要显示；服务端没拿到会自己读文件头兜底，
+        // 但客户端带上更省一次 IO（Android 端消费同一份收藏记录）
+        width: Number(p.width) > 0 ? Number(p.width) : null,
+        height: Number(p.height) > 0 ? Number(p.height) : null
+      };
+      await window.API.apiPost("/favorites", item);
+      state.favoriteSrcs.add(src);
+      state.favoriteImages.push({ ...item, src });
+    }
+    updateFavoriteMarks(p, src);
+    renderNavBtns();
+    if (state.activeFilter === "favorites") requestRebuild();
+  }
+
+  // web/src/lightbox.js
+  var lbAnimating = false;
+  var lbDrag = null;
+  function openLightbox(idx, items) {
+    state.lbList = items || [];
+    state.lightboxIdx = idx;
+    updateLightbox(state.lbList);
+    dom.lightbox.classList.add("open");
+    document.body.style.overflow = "hidden";
+  }
+  function updateLightbox(items) {
+    const total = items.length;
+    const cur = items[Math.min(state.lightboxIdx, total - 1)];
+    if (!cur) return;
+    const prev = items[(state.lightboxIdx - 1 + total) % total];
+    const next = items[(state.lightboxIdx + 1) % total];
+    dom.lbImgCur.src = cur.src || "";
+    dom.lbImgPrev.src = prev ? prev.src : "";
+    dom.lbImgNext.src = next ? next.src : "";
+    dom.lbCarousel.style.transform = "";
+    const title = cur.title || cur.name || "Untitled";
+    const catMeta = state.categories.find((c) => c.name === cur.cat);
+    const dir = cur.dirName || cur.dir || "";
+    const srcPath = state.activeFilter === "favorites" ? cur.path || getPathFromSrc(cur.src) || cur.root || "" : "";
+    dom.lbInfo.innerHTML = `
+    <div class="lb-title">${escapeHTML(title)}</div>
+    <div class="lb-cat">${escapeHTML(dir)}${cur.size ? " · " + cur.size : ""} · ${escapeHTML(catMeta?.label || cur.cat || "")}</div>
+    ${srcPath ? `<div class="lb-path icon-text">${icon("folder", { size: "sm" })} ${escapeHTML(srcPath)}</div>` : ""}`;
+    const lbFav = document.getElementById("lbFav");
+    if (lbFav) {
+      const isFav = state.favoriteSrcs.has(cur.src);
+      lbFav.innerHTML = isFav ? icon("heart", { fill: true }) : icon("heart-o");
+      lbFav.style.opacity = state.authedUser ? "1" : "0.5";
+      lbFav.title = state.authedUser ? isFav ? t("removeFav") || "取消收藏" : t("addFav") || "收藏" : t("loginFirst") || "请先登录";
+    }
+  }
+  function closeLightbox() {
+    dom.lightbox.classList.remove("open");
+    document.body.style.overflow = "";
+  }
+  function lbSlide(dir) {
+    if (!state.lbList.length || lbAnimating) return;
+    lbAnimating = true;
+    const slideW = (dom.lbImgCur.offsetWidth || Math.min(window.innerWidth * 0.7, 600)) + 40;
+    dom.lbCarousel.style.transition = "transform .32s cubic-bezier(.25,.8,.35,1)";
+    dom.lbCarousel.style.transform = `translateX(${-dir * slideW}px)`;
+    const done = () => {
+      if (!lbAnimating) return;
+      lbAnimating = false;
+      dom.lbCarousel.style.transition = "none";
+      state.lightboxIdx = (state.lightboxIdx + dir + state.lbList.length) % state.lbList.length;
+      updateLightbox(state.lbList);
+      setTimeout(() => {
+        dom.lbCarousel.style.transition = "";
+      }, 50);
+    };
+    const onEnd = (ev) => {
+      if (ev.propertyName === "transform") {
+        dom.lbCarousel.removeEventListener("transitionend", onEnd);
+        done();
+      }
+    };
+    dom.lbCarousel.addEventListener("transitionend", onEnd);
+    setTimeout(done, 420);
+  }
+  function lbPrev() {
+    lbSlide(-1);
+  }
+  function lbNext() {
+    lbSlide(1);
+  }
+  function isLbDragging() {
+    return !!(lbDrag && lbDrag.moved);
+  }
+  function lbDragStart(x, y) {
+    lbDrag = { startX: x, startY: y, moved: false };
+    dom.lbCarousel.style.transition = "none";
+  }
+  function lbDragMove(x, y) {
+    if (!lbDrag) return;
+    const dx = x - lbDrag.startX;
+    const dy = y - lbDrag.startY;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) lbDrag.moved = true;
+    if (lbDrag.moved && Math.abs(dx) > Math.abs(dy)) {
+      dom.lbCarousel.style.transform = `translateX(${dx}px)`;
+    }
+  }
+  function lbDragEnd(x, y) {
+    if (!lbDrag) return;
+    const dx = x - lbDrag.startX;
+    const moved = lbDrag.moved;
+    lbDrag = null;
+    if (moved && Math.abs(dx) > 80) {
+      if (dx > 0) lbPrev();
+      else lbNext();
+    } else {
+      dom.lbCarousel.style.transition = "transform .3s ease";
+      dom.lbCarousel.style.transform = "";
+      setTimeout(() => {
+        dom.lbCarousel.style.transition = "";
+      }, 350);
+    }
   }
 
   // web/src/search.js

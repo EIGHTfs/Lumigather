@@ -13,7 +13,6 @@
  */
 let rebuildImpl = () => {};
 let langUiRefreshImpl = () => {};
-let navBtnsRenderImpl = () => {};
 let renderSettingsImpl = () => {};
 
 /** 注册整体重建实现（画廊重建函数本体） */
@@ -27,12 +26,6 @@ export function setLangUiRefreshImpl(fn) { langUiRefreshImpl = fn; }
 
 /** 语言字典换掉后刷新所有依赖语言的界面（导航按钮、目录树、画廊、设置面板） */
 export function refreshLangDependentUi() { langUiRefreshImpl(); }
-
-/** 注册「导航按钮重绘」实现（顶部 < > 与计数） */
-export function setNavBtnsRenderImpl(fn) { navBtnsRenderImpl = fn; }
-
-/** 重绘顶部导航按钮与计数（不重建画廊） */
-export function requestNavBtnsRender() { navBtnsRenderImpl(); }
 
 /** 注册「设置面板重绘」实现（设置模块自己注册） */
 export function setRenderSettingsImpl(fn) { renderSettingsImpl = fn; }

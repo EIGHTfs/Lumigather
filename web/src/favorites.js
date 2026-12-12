@@ -14,7 +14,8 @@ import { state } from "./state.js";
 import { icon } from "./util.js";
 import { showNotification } from "./toast.js";
 import { t } from "./i18n.js";
-import { requestNavBtnsRender, requestRebuild } from "./hooks.js";
+import { requestRebuild } from "./hooks.js";
+import { renderNavBtns } from "./nav.js";
 
 // 规范化收藏 src：完整 URL（含端口）→ 相对 /api/... 路径
 export function normalizeFavSrc(src) {
@@ -114,7 +115,7 @@ export async function toggleFavorite(p) {
   }
   // 就地更新 ❤️ 角标 + 导航计数；**不**整体重渲染画廊（否则滚动位置回顶部）
   updateFavoriteMarks(p, src);
-  requestNavBtnsRender();
+  renderNavBtns();
   // 仅「收藏」视图需要整体重渲染：该视图的图片列表本身随收藏变化（其余视图内容不变）
   if (state.activeFilter === "favorites") requestRebuild();
 }

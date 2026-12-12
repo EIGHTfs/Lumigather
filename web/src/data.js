@@ -21,7 +21,6 @@ import { t } from "./i18n.js";
 import { renderDirTree } from "./dirtree.js";
 import { requestRebuild } from "./hooks.js";
 
-const ZIP_EXT_RE = /\.(zip|7z|rar)$/i;
 let loadRunId = 0;
 
 export async function loadUploaded() {
@@ -277,5 +276,3 @@ export function scanZipsInDir(absDir) {
 export function zipImgUrl(zipPath, fileName) {
   return `${window.API.apiUrl(`/api/zip/img?path=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(fileName)}`)}`;
 }
-
-export { ZIP_EXT_RE };
