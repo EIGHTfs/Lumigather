@@ -21,7 +21,8 @@
     "prepublishOnly": "node scripts/prepublish-guard.js",
     "verify:pack": "bash scripts/verify-pack.sh",
     "build:web": "node scripts/build-web.mjs",
-    "build:web:check": "node scripts/build-web.mjs --check"
+    "build:web:check": "node scripts/build-web.mjs --check",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [
     "gallery",
@@ -42,7 +43,9 @@
     "url": "git+https://github.com/EIGHTfs/Lumigather.git"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "@types/node": "18.19.130",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
   },
   "optionalDependencies": {
     "iconv-lite": "0.7.3"

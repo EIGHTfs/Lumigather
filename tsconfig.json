@@ -1,0 +1,17 @@
+// 服务端类型检查（只检查不产出）：JS 照旧直接跑，tsc 只做静态检查。
+// 关键：checkJs 关掉 —— 存量代码没有类型标注，全局开会爆几百条；
+// 想检查某个文件就给它的首行加 `// @ts-check`，逐文件增量启用。
+// 服务端与测试都是 CommonJS，所以模块体系用 nodenext（TS 会按 package.json 无 type 字段判成 CJS）。
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "skipLibCheck": true
+  },
+  "include": ["server/**/*.js", "test/**/*.cjs"]
+}

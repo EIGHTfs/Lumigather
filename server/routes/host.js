@@ -1,3 +1,4 @@
+// @ts-check
 // ============================================================
 // 拾光集（Lumigather）- 主机信息路由
 //   GET /api/host → { hostname, platform, version, ip }
