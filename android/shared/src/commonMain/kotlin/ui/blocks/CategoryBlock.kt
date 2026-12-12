@@ -49,9 +49,11 @@ fun CategoryBlock(
         // 色标用 6dp 小圆点而不是色块：分类名才是信息主体，色块会把视线抢走
         leading = {
             Box(
+                // 圆角小方块而不是圆点：方块撑得起"分类色"这个视觉标记，
+                // 也让左栏的分类行和顶部横向条的圆点在形态上区分开
                 modifier = Modifier
-                    .size(metrics.sizeDot)
-                    .clip(RoundedCornerShape(metrics.radiusPill))
+                    .size(metrics.sizeSwatch)
+                    .clip(RoundedCornerShape(metrics.radiusSwatch))
                     .background(colorFromHex(color, colors.primary)),
             )
         },

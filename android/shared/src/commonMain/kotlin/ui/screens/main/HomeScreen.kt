@@ -58,6 +58,10 @@ import ui.screens.state.HomeUiState
 import ui.screens.state.ContentFilter
 import com.tencent.kuikly.compose.animation.core.tween
 import com.tencent.kuikly.compose.ui.zIndex
+import ui.components.categoryImageCountText
+import com.eightfs.lumigather.data.CountState
+import com.tencent.kuikly.compose.ui.text.font.FontWeight
+import com.tencent.kuikly.compose.ui.text.style.TextAlign
 
 @Composable
 fun HomeScreen(
@@ -222,24 +226,31 @@ private fun TitleCapsule(state: HomeUiState, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(metrics.radiusPill))
             .background(colors.surface)
             .padding(horizontal = metrics.spacingMd, vertical = metrics.spacingXs),
+        // 标题居中：胶囊是一个"居中标识牌"，内容靠左会让胶囊左右白边不对称
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // 主标题是"当前仓库名"：站点名已经在左栏标题里，这里重复一遍只是占位置
         Text(
-            text = state.serverTitle.ifBlank { DEFAULT_TITLE },
+            text = state.selectedCategoryView?.label?.ifBlank { null } ?: DEFAULT_TITLE,
             color = colors.textPrimary,
-            fontSize = metrics.fontSubtitle,
+            fontSize = metrics.fontTitle,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(metrics.spacingXs))
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusDot(online = state.online)
             Spacer(modifier = Modifier.width(metrics.spacingXs))
             Text(
-                text = "${state.statusText} · ${state.contentSubtitle}",
+                // 张数没统计出来时显示「— 张」，不硬报 0
+                text = "${categoryImageCountText(state.selectedCategoryView?.imageCount ?: -1, state.selectedCategoryView?.countState ?: CountState.UNKNOWN)} · ${if (state.online) CONNECTED_TEXT else state.statusText}",
                 color = colors.textFaint,
                 fontSize = metrics.fontMicro,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -613,6 +624,9 @@ private fun buildStatusLine(state: HomeUiState): String {
 private const val EXPANDED_ITEM_Z_INDEX = 1f
 
 private const val DEFAULT_TITLE = "拾光集"
+
+// 在线时的连接文案：比「在线」更贴合"能取到数据"这件事
+private const val CONNECTED_TEXT = "已连接"
 
 // 未放大的条目占 1 格；放大时跨满整行（列数按可用宽度自适应，见 HomeLayout.columnsForWidth）
 

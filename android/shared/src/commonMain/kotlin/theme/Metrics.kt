@@ -60,6 +60,12 @@ data class Metrics(
     val heightPillLarge: Dp = RawSize.pillLarge,
     val thicknessRule: Dp = RawSize.hairline,
     val sizeDot: Dp = RawSize.selectedDot,
+
+    /** 分类色标边长（左侧小方块）。 */
+    val sizeSwatch: Dp = RawSize.swatch,
+
+    /** 分类色标圆角。 */
+    val radiusSwatch: Dp = RawRadius.swatch,
     val widthCountBadge: Dp = RawSize.countBadgeWidth,
     val heightCountBadge: Dp = RawSize.countBadgeHeight,
     val sizeInlineIcon: Dp = RawSize.inlineIcon,

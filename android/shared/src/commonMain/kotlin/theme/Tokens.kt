@@ -93,6 +93,10 @@ internal object RawSpacing {
  */
 internal object RawRadius {
     val control: Dp = 10.dp
+
+    // 分类色标（11 见方的小方块）：圆角要明显小于边长的一半，
+    // 才能读成"方块"而不是"圆点"—— 这正是它与圆点标记的区别所在
+    val swatch: Dp = 4.dp
     val card: Dp = 16.dp
     val panel: Dp = 20.dp
 
@@ -134,6 +138,9 @@ internal object RawSize {
 
     /** 选中态圆点 */
     val selectedDot: Dp = 6.dp
+
+    // 分类色标的边长：比圆点大一圈，才撑得起"方块"这个形状
+    val swatch: Dp = 11.dp
 
     // 张数胶囊：固定宽高才能让每行右侧竖着看是一条直线。
     // 宽度按最长内容反推：6 字符千分位（"72,651"）在 12sp 下约 42dp，加左右各 6dp 内衬约 54dp，
