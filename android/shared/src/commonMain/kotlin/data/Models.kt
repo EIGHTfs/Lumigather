@@ -154,6 +154,33 @@ data class PagedImages(
 }
 
 /**
+ * GET /api/host 的响应：这台服务器的自述。
+ *
+ * 四个字段都可能为空串（老版本服务端 / 某些平台取不到），调用方一律按"空则不显示"处理，
+ * 不要拿占位符去填（`unknown` 这种文案比空着更碍眼）。
+ */
+data class HostInfo(
+    val hostname: String = "",
+    val platform: String = "",
+    val version: String = "",
+    val ip: String = "",
+) {
+    /** 主机名是否可用于展示。 */
+    val hasHostname: Boolean get() = hostname.isNotBlank()
+}
+
+/**
+ * 带往返耗时的状态响应。
+ *
+ * 延迟只能客户端测：服务端无法知道"到它那里的网络往返"是多少。
+ * 计时用单调时钟，不受系统时间被校准的影响。
+ */
+data class TimedStatus(
+    val status: ServerStatus,
+    val latencyMs: Long,
+)
+
+/**
  * GET /api/status 的响应。
  *
  * needsAuth 是网页版用来决定要不要弹登录框的开关，读接口本身免鉴权，

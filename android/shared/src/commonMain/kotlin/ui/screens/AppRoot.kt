@@ -111,6 +111,8 @@ fun AppRoot(
 
     // 启动链路只跑一次：读地址 → 恢复登录态 →（没配就进设置态）分类 → 第一页 → 后台补张数
     LaunchedEffect(stateHolder) { stateHolder.bootstrap() }
+    // 服务器自述单独起一条协程：信息性请求，不该挡住首屏的分类与图片加载
+    LaunchedEffect(stateHolder) { stateHolder.refreshHostInfo() }
 
     registerBackHandling(state = state, stateHolder = stateHolder)
 

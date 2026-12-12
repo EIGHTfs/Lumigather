@@ -312,3 +312,11 @@ internal fun parseDirPage(json: JSONObject): DirPage = DirPage(
         }
     },
 )
+
+/** 解析 /api/host。缺字段一律给空串，不让解析失败 —— 主机名只是锦上添花的信息。 */
+internal fun parseHostInfo(json: JSONObject): HostInfo = HostInfo(
+    hostname = json.optString("hostname", ""),
+    platform = json.optString("platform", ""),
+    version = json.optString("version", ""),
+    ip = json.optString("ip", ""),
+)

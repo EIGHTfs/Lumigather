@@ -62,6 +62,11 @@ import ui.components.categoryImageCountText
 import com.eightfs.lumigather.data.CountState
 import com.tencent.kuikly.compose.ui.text.font.FontWeight
 import com.tencent.kuikly.compose.ui.text.style.TextAlign
+import ui.components.ServerIcon
+import ui.components.SettingsIcon
+import com.tencent.kuikly.compose.ui.unit.dp
+import com.tencent.kuikly.compose.ui.draw.shadow
+import ui.components.buildBottomStatusLine
 
 @Composable
 fun HomeScreen(
@@ -170,7 +175,7 @@ fun HomeScreen(
             )
         }
 
-        BottomStatusBar(state = state)
+        BottomStatusBar(state = state, onOpenSettings = onOpenSettings)
     }
 }
 
@@ -214,7 +219,7 @@ private fun TopBar(
         // 设置入口：换服务器地址用。放在顶栏最右，与"重试"相邻但不混同 ——
         // 重试是"再试一次当前配置"，设置是"我要换一个服务器"，两者的失败场景完全不同。
         AppIconButton(onClick = onOpenSettings) {
-            Text(text = HomeLayout.iconSettings, color = colors.textPrimary, fontSize = metrics.fontBody)
+            SettingsIcon(color = colors.textPrimary)
         }
     }
 }
@@ -567,29 +572,83 @@ private fun LoadMoreFooter(
     }
 }
 
-// 底部固定栏：服务器名 + 在线状态 + 版本。永远可见，不随网格滚动。
+/**
+ * 底部动作的类型。
+ *
+ * **声明式**：底部栏只遍历注册过的动作列表来画按钮，不写死"这里要一个设置按钮"。
+ * 将来要加动作，改三处即可 —— 这个枚举、下面的注册列表、以及 [BottomBarActionButton] 的 when 分支，
+ * 布局代码一行不用动。
+ */
+private enum class BottomBarActionKind { Settings }
+
+// 已注册的底部动作。**没有"更多操作"**：没有需求就不放进列表。
+private val REGISTERED_BOTTOM_BAR_ACTIONS: List<BottomBarActionKind> = listOf(BottomBarActionKind.Settings)
+
+// 底部浮动栏的尺寸（只服务这一个组件，不进通用令牌：14 / 10 与现有间距刻度不齐，
+// 塞进 spacing 会让"所有间距取同一刻度"这条约定失效）
+private val BOTTOM_BAR_HEIGHT = 64.dp
+private val BOTTOM_BAR_PADDING_START = 14.dp
+private val BOTTOM_BAR_PADDING_END = 12.dp
+private val BOTTOM_BAR_ELEMENT_GAP = 10.dp
+private val BOTTOM_BAR_BADGE_SIZE = 34.dp
+private val BOTTOM_BAR_SHADOW_ELEVATION = 6.dp
+
+// 底部栏：服务器方块 + 主机名 / 在线状态 · 延迟 + 已注册的动作按钮。
+// 永远可见，不随网格滚动。
 @Composable
-private fun BottomStatusBar(state: HomeUiState) {
+private fun BottomStatusBar(
+    state: HomeUiState,
+    onOpenSettings: () -> Unit,
+) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
+    val shape = RoundedCornerShape(metrics.radiusLg)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface)
-            .padding(horizontal = metrics.spacingLg, vertical = metrics.spacingSm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = HomeLayout.iconServer, fontSize = metrics.fontSubtitle)
-        Spacer(modifier = Modifier.width(metrics.spacingSm))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = state.serverTitle.ifBlank { DEFAULT_TITLE },
-                color = colors.textPrimary,
-                fontSize = metrics.fontCaption,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            .padding(horizontal = metrics.spacingMd)
+            // 圆角在阴影之前：阴影要跟着同一个形状投
+            .shadow(
+                elevation = BOTTOM_BAR_SHADOW_ELEVATION,
+                shape = shape,
+                ambientColor = colors.shadow,
+                spotColor = colors.shadow,
             )
+            .clip(shape)
+            .background(colors.surface)
+            .height(BOTTOM_BAR_HEIGHT)
+            .padding(
+                start = BOTTOM_BAR_PADDING_START,
+                end = BOTTOM_BAR_PADDING_END,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BOTTOM_BAR_ELEMENT_GAP),
+    ) {
+        // 服务器方块：给"这台机器"一个视觉锚点，尺寸与图标按钮同档
+        Box(
+            modifier = Modifier
+                .size(BOTTOM_BAR_BADGE_SIZE)
+                .clip(RoundedCornerShape(metrics.radiusSm))
+                .background(colors.backgroundAlt),
+            contentAlignment = Alignment.Center,
+        ) {
+            ServerIcon(color = colors.textSecondary)
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            // 主机名拿不到就整行不渲染：不写 unknown 之类的占位
+            val host = state.hostInfo
+            if (host != null && host.hasHostname) {
+                Text(
+                    text = host.hostname,
+                    color = colors.textPrimary,
+                    fontSize = metrics.fontCaption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(metrics.spacingXs))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(online = state.online)
                 Spacer(modifier = Modifier.width(metrics.spacingXs))
@@ -597,8 +656,30 @@ private fun BottomStatusBar(state: HomeUiState) {
                     text = buildStatusLine(state),
                     color = colors.textFaint,
                     fontSize = metrics.fontMicro,
+                    maxLines = 1,
                 )
             }
+        }
+
+        REGISTERED_BOTTOM_BAR_ACTIONS.forEach { kind ->
+            BottomBarActionButton(
+                kind = kind,
+                onOpenSettings = onOpenSettings,
+            )
+        }
+    }
+}
+
+/** 单个底部动作按钮。加新动作时只需在这里补一个分支。 */
+@Composable
+private fun BottomBarActionButton(
+    kind: BottomBarActionKind,
+    onOpenSettings: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    when (kind) {
+        BottomBarActionKind.Settings -> AppIconButton(onClick = onOpenSettings) {
+            SettingsIcon(color = colors.textSecondary)
         }
     }
 }
@@ -616,11 +697,13 @@ private fun StatusDot(online: Boolean) {
     )
 }
 
-// 状态行文案：有版本号才显示版本，避免出现「在线 · v」这种半截文本。
-private fun buildStatusLine(state: HomeUiState): String {
-    val version = state.serverVersion
-    return if (version.isBlank()) state.statusText else "${state.statusText} · v$version"
-}
+// 状态行文案由 ui/components/BottomBarStatus.kt 提供（可单测）：三条降级都在那里。
+private fun buildStatusLine(state: HomeUiState): String =
+    buildBottomStatusLine(
+        online = state.online,
+        statusText = state.statusText,
+        latencyMs = state.latencyMs,
+    )
 
 // 站点标题兜底。正常情况后端一定给 title，这里只是防止加载中显示空白胶囊。
 // 放大态的层级：只要比同屏其它 item 高即可，不参与跨屏级层叠

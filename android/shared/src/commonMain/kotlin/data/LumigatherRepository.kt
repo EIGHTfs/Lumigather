@@ -68,6 +68,12 @@ class LumigatherRepository(private val api: ApiClient) {
     // GET /api/status：底部状态栏的"在线 · 版本 · 端口"。
     suspend fun loadStatus(): ApiResult<ServerStatus> = api.fetchStatus()
 
+    /** 带往返耗时的状态查询：底部状态栏用它显示延迟。 */
+    suspend fun loadStatusTimed(): ApiResult<TimedStatus> = api.fetchStatusTimed()
+
+    /** 服务器自述：底部状态栏显示主机名用。失败时调用方保持"不显示主机名行"。 */
+    suspend fun loadHost(): ApiResult<HostInfo> = api.fetchHost()
+
     // 登录/登出：仓库只做转发，token 的保存与清理由状态层负责（它才知道"当前是哪台服务器"）。
     suspend fun login(password: String, remember: Boolean): ApiResult<LoginSession> =
         api.login(password, remember)

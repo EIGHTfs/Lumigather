@@ -329,18 +329,25 @@ class BrowseController(
     }
 
     // 底部状态栏与顶栏状态用的服务端信息。失败不弹错：离线时它只是把状态点变灰。
+    // 用带计时的版本量往返毫秒 —— 延迟只能是客户端测，服务端不知道自己那边有多远。
     private suspend fun refreshServerStatus(activeRepository: LumigatherRepository) {
-        when (val result = activeRepository.loadStatus()) {
+        when (val result = activeRepository.loadStatusTimed()) {
             is ApiResult.Ok -> {
+                val status = result.value.status
                 // needsSetup 由服务端判定（它才知道有没有 passwordHash）；归登录子状态机管，
                 // 用它刷新标记是为了让"这台服务器没设密码"的提醒在重启后依然成立。
-                onServerNeedsSetup(result.value.needsSetup)
+                onServerNeedsSetup(status.needsSetup)
                 channel.mutate {
-                    it.copy(online = result.value.ok, serverVersion = result.value.version)
+                    it.copy(
+                        online = status.ok,
+                        serverVersion = status.version,
+                        // 只有量到了才写；量不到保持 null，界面就不显示延迟而不是报一个假数字
+                        latencyMs = result.value.latencyMs.takeIf { it >= 0 },
+                    )
                 }
             }
 
-            is ApiResult.Err -> channel.mutate { it.copy(online = false) }
+            is ApiResult.Err -> channel.mutate { it.copy(online = false, latencyMs = null) }
         }
     }
 

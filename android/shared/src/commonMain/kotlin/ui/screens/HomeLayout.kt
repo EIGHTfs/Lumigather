@@ -102,6 +102,4 @@ object HomeLayout {
     // 图标按钮里用的字形。没有图标资源，用等宽符号代替，避免为几个图标引入图标库。
     const val iconMenu: String = "☰"
     const val iconRefresh: String = "⟳"
-    const val iconSettings: String = "⚙"
-    const val iconServer: String = "🖥"
 }

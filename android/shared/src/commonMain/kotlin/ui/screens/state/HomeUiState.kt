@@ -23,6 +23,7 @@ import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.relativePath
 import com.eightfs.lumigather.data.SearchHit
 import com.eightfs.lumigather.data.ApiResult
+import com.eightfs.lumigather.data.HostInfo
 import com.eightfs.lumigather.data.DetailSubdir
 import com.eightfs.lumigather.data.DetailSubdirs
 import com.eightfs.lumigather.data.SubdirState
@@ -273,6 +274,11 @@ data class HomeUiState(
     // 已折叠的分组（key = 分组所属目录名）。只在本次运行内有效、不落盘：
     // 折叠是临时浏览动作，重启后恢复全展开更符合直觉。
     val collapsedGroups: Set<String> = emptySet(),
+    // 服务器自述（主机名等）。null = 还没拿到 —— 界面按"不显示主机名行"处理，
+    // 不写 unknown 之类的占位。
+    val hostInfo: HostInfo? = null,
+    // 到服务器的往返毫秒。null = 没量到 —— 只显示"在线"，不报 0ms。
+    val latencyMs: Long? = null,
     // ---- 收藏 / 游客数据（展示哪一套由 filter 决定，不另设开关）----
     val favoriteImages: List<ImageItem> = emptyList(),
     // 收藏条目的规范化 src 集合：判断"当前这张图收没收藏"用它（O(1)，且不依赖列表顺序）
@@ -1101,6 +1107,20 @@ class HomeStateHolder(
     suspend fun openSearchHit(hit: SearchHit) {
         if (hit.category.isEmpty()) return
         browse.openCategoryPath(hit.category, hit.relativePath(state.categories))
+    }
+
+    /**
+     * 拉取服务器自述（主机名等）。
+     *
+     * 由界面在首屏渲染之后独立调用：这是信息性请求，不该挡住分类与图片加载。
+     * 失败时**保留原值**（首次即保持 null），界面表现为"不显示主机名行"。
+     */
+    suspend fun refreshHostInfo() {
+        val activeRepository = repository ?: return
+        when (val result = activeRepository.loadHost()) {
+            is ApiResult.Ok -> mutate { it.copy(hostInfo = result.value) }
+            is ApiResult.Err -> Unit
+        }
     }
 
     /** 折叠/展开一个分组（叶子目录）。 */

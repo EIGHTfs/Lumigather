@@ -15,6 +15,7 @@ package com.eightfs.lumigather.data
 import com.tencent.kuikly.core.nvi.serialization.json.JSONArray
 import com.tencent.kuikly.core.nvi.serialization.json.JSONObject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.TimeSource
 
 // 所有接口共用 /api 前缀（与网页版 API_BASE 一致）。
 private const val API_PREFIX = "/api"
@@ -23,6 +24,7 @@ private const val ENDPOINT_SITE_CONFIG = "/lumigather"
 private const val ENDPOINT_DIRECTORIES = "/directories"
 private const val ENDPOINT_IMAGES = "/images"
 private const val ENDPOINT_STATUS = "/status"
+private const val ENDPOINT_HOST = "/host"
 private const val ENDPOINT_LOGIN = "/login"
 private const val ENDPOINT_LOGOUT = "/logout"
 private const val ENDPOINT_CHANGE_PASSWORD = "/change-password"
@@ -180,6 +182,27 @@ class ApiClient(
     // GET /api/status：在线状态、版本、监听端口。底部状态栏用它。
     suspend fun fetchStatus(): ApiResult<ServerStatus> =
         getJson(ENDPOINT_STATUS, emptyMap(), ::parseServerStatus)
+
+    /**
+     * 带往返耗时的状态查询。
+     *
+     * 计时点包住"发出请求 → 收到响应"整段，用单调时钟（`TimeSource.Monotonic`）——
+     * 系统时间被 NTP 校准也不会算出负数或离谱值。
+     * **不额外发请求**：延迟就是现有这次状态查询本身的开销。
+     */
+    suspend fun fetchStatusTimed(): ApiResult<TimedStatus> {
+        val startedMark = TimeSource.Monotonic.markNow()
+        val result = fetchStatus()
+        val elapsedMs = startedMark.elapsedNow().inWholeMilliseconds
+        return when (result) {
+            is ApiResult.Ok -> ApiResult.Ok(TimedStatus(status = result.value, latencyMs = elapsedMs))
+            is ApiResult.Err -> result
+        }
+    }
+
+    /** 服务器自述（主机名 / 平台 / 版本 / IP）。信息性接口，失败不影响主流程。 */
+    suspend fun fetchHost(): ApiResult<HostInfo> =
+        getJson(ENDPOINT_HOST, emptyMap(), ::parseHostInfo)
 
     /**
      * POST /api/login：用访问密码换会话 token。
