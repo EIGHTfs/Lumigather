@@ -46,5 +46,8 @@
   },
   "optionalDependencies": {
     "iconv-lite": "0.7.3"
+  },
+  "dependencies": {
+    "sys-id": "0.1.0"
   }
 }

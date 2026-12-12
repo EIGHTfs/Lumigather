@@ -51,6 +51,8 @@ const upload = require("./routes/upload");
 const favorites = require("./routes/favorites");
 // 搜索：只搬索引 + 交给 search-filter.js，搜索逻辑不在后端实现
 const search = require("./routes/search");
+// 主机信息：主机名 + 系统身份/版本/内网 IP（探测结果进程内缓存一次）
+const host = require("./routes/host");
 // 品牌配置：@brand:key 占位符的取值，四级兜底（环境变量 → 项目根 .env → 清单 brand 段 → 内置默认），恒有值
 const { readBrand } = require("./config/brand");
 
@@ -178,6 +180,11 @@ const searchRoutes = createRoute({
   "GET /search": (req, res, c) => search.apiSearch(c.query, res),
 });
 
+// 主机信息：GET /api/host（探测失败也返回 200，字段降级为 Unknown/null）
+const hostRoutes = createRoute({
+  "GET /host": (req, res) => host.apiHost(req, res),
+});
+
 // ============================================================
 // ③ 启动
 // ============================================================
@@ -212,6 +219,7 @@ createServer({
     { prefix: "/api", handler: upload.uploadRouter },
     { prefix: "/api", handler: favRoutes },
     { prefix: "/api", handler: searchRoutes },
+    { prefix: "/api", handler: hostRoutes },
     // 自动更新：表内写的是【全路径】/api/auto-update/xxx，故 prefix 为空
     { prefix: "", handler: autoUpdateTable },
   ],
@@ -238,6 +246,8 @@ createServer({
     "/api/favorites",
     // 搜索：只读索引条目，与浏览类同性质（浏览开放语义）
     "/api/search",
+    // 主机信息：主机名/系统版本/IP 不敏感，与站点配置同性质（浏览开放）
+    "/api/host",
     // 站点配置：主名 + 兼容别名（两条都要登记，漏一条会让对应路径 401）
     "/api/lumigather",
     "/api/gallery",
