@@ -47,6 +47,12 @@ import ui.components.AppListRow
 import ui.screens.HomeLayout
 import ui.screens.state.HomeUiState
 import ui.screens.state.ContentFilter
+import ui.components.ServerIcon
+import ui.components.BottomBarActionButton
+import ui.components.REGISTERED_BOTTOM_BAR_ACTIONS
+import ui.components.buildBottomStatusLine
+import com.tencent.kuikly.compose.ui.draw.shadow
+import com.tencent.kuikly.compose.ui.text.style.TextOverflow
 
 @Composable
 fun LeftSidebar(
@@ -58,6 +64,8 @@ fun LeftSidebar(
     onQueryChange: (String) -> Unit,
     // 回车搜索（与输入过滤是两件事，各自一个回调）
     onSubmitSearch: () -> Unit,
+    // 底部栏的设置按钮：动作由注册列表决定，调用方只需提供回调
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
@@ -112,7 +120,7 @@ fun LeftSidebar(
             onEditCategory = onEditCategory,
             modifier = Modifier.weight(1f),
         )
-        SidebarFooter(state = state)
+        SidebarFooter(state = state, onOpenSettings = onOpenSettings)
     }
 }
 
@@ -377,16 +385,98 @@ private fun VirtualViewRow(
  * 站点名已经上移到栏头，分类数量已经上移到分区标题 —— 这里再写一遍就是同一屏里
  * 同一件事说两次。底部现在只负责"这台服务器现在通不通"。
  */
+// 底部浮动栏的尺寸。左栏只有 286 宽，比主界面窄一档，所以各元素相对主界面收紧：
+// 高度 64→60、图标块 34→30、间距 10→8、圆角 20→16（与分类项圆角一致，视觉上属同一族）。
+private val FOOTER_HEIGHT = 60.dp
+private val FOOTER_BADGE_SIZE = 30.dp
+private val FOOTER_SHADOW_ELEVATION = 5.dp
+
+/**
+ * 左栏底部：服务器方块 + 主机名 / 在线状态 · 延迟 + 已注册的动作按钮。
+ *
+ * 固定不滚动（在分类列表之后、Column 的最后一个子项），所以永远可见。
+ * 三条降级与主界面版本一致，都由 [buildBottomStatusLine] 与"空则不渲染"决定，这里不做额外判断。
+ */
 @Composable
-private fun SidebarFooter(state: HomeUiState) {
+private fun SidebarFooter(state: HomeUiState, onOpenSettings: () -> Unit) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
+    val shape = RoundedCornerShape(metrics.radiusMd)
 
-    Text(
-        text = if (state.online) STATUS_ONLINE else STATUS_OFFLINE,
-        color = if (state.online) colors.textSecondary else colors.textGhost,
-        fontSize = metrics.fontMicro,
-        modifier = Modifier.fillMaxWidth().padding(start = metrics.spacingXs),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = FOOTER_SHADOW_ELEVATION,
+                shape = shape,
+                ambientColor = colors.shadow,
+                spotColor = colors.shadow,
+            )
+            .clip(shape)
+            .background(colors.surface)
+            .height(FOOTER_HEIGHT)
+            .padding(horizontal = metrics.spacingSm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(FOOTER_BADGE_SIZE)
+                .clip(RoundedCornerShape(metrics.radiusSm))
+                .background(colors.backgroundAlt),
+            contentAlignment = Alignment.Center,
+        ) {
+            ServerIcon(color = colors.textSecondary)
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            // 主机名拿不到就整行不渲染：不写 unknown 之类的占位
+            val host = state.hostInfo
+            if (host != null && host.hasHostname) {
+                Text(
+                    text = host.hostname,
+                    color = colors.textPrimary,
+                    fontSize = metrics.fontMicro,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(online = state.online)
+                Spacer(modifier = Modifier.width(metrics.spacingXs))
+                Text(
+                    text = buildBottomStatusLine(
+                        online = state.online,
+                        statusText = state.statusText,
+                        latencyMs = state.latencyMs,
+                    ),
+                    color = colors.textFaint,
+                    fontSize = metrics.fontMicro,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        REGISTERED_BOTTOM_BAR_ACTIONS.forEach { kind ->
+            BottomBarActionButton(
+                kind = kind,
+                color = colors.textSecondary,
+                onOpenSettings = onOpenSettings,
+            )
+        }
+    }
+}
+
+/** 状态点：在线用主色，离线用 ghost 色。形状用 radiusPill 画成圆。 */
+@Composable
+private fun StatusDot(online: Boolean) {
+    val colors = AppTheme.colors
+    val metrics = AppTheme.metrics
+    Box(
+        modifier = Modifier
+            .size(metrics.sizeDot)
+            .clip(RoundedCornerShape(metrics.radiusPill))
+            .background(if (online) colors.primary else colors.textGhost),
     )
 }
 

@@ -175,7 +175,6 @@ fun HomeScreen(
             )
         }
 
-        BottomStatusBar(state = state, onOpenSettings = onOpenSettings)
     }
 }
 
@@ -568,118 +567,6 @@ private fun LoadMoreFooter(
             AppLoading(message = "正在加载更多")
         } else {
             Text(text = "继续下滑加载更多", color = colors.textGhost, fontSize = metrics.fontCaption)
-        }
-    }
-}
-
-/**
- * 底部动作的类型。
- *
- * **声明式**：底部栏只遍历注册过的动作列表来画按钮，不写死"这里要一个设置按钮"。
- * 将来要加动作，改三处即可 —— 这个枚举、下面的注册列表、以及 [BottomBarActionButton] 的 when 分支，
- * 布局代码一行不用动。
- */
-private enum class BottomBarActionKind { Settings }
-
-// 已注册的底部动作。**没有"更多操作"**：没有需求就不放进列表。
-private val REGISTERED_BOTTOM_BAR_ACTIONS: List<BottomBarActionKind> = listOf(BottomBarActionKind.Settings)
-
-// 底部浮动栏的尺寸（只服务这一个组件，不进通用令牌：14 / 10 与现有间距刻度不齐，
-// 塞进 spacing 会让"所有间距取同一刻度"这条约定失效）
-private val BOTTOM_BAR_HEIGHT = 64.dp
-private val BOTTOM_BAR_PADDING_START = 14.dp
-private val BOTTOM_BAR_PADDING_END = 12.dp
-private val BOTTOM_BAR_ELEMENT_GAP = 10.dp
-private val BOTTOM_BAR_BADGE_SIZE = 34.dp
-private val BOTTOM_BAR_SHADOW_ELEVATION = 6.dp
-
-// 底部栏：服务器方块 + 主机名 / 在线状态 · 延迟 + 已注册的动作按钮。
-// 永远可见，不随网格滚动。
-@Composable
-private fun BottomStatusBar(
-    state: HomeUiState,
-    onOpenSettings: () -> Unit,
-) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-    val shape = RoundedCornerShape(metrics.radiusLg)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = metrics.spacingMd)
-            // 圆角在阴影之前：阴影要跟着同一个形状投
-            .shadow(
-                elevation = BOTTOM_BAR_SHADOW_ELEVATION,
-                shape = shape,
-                ambientColor = colors.shadow,
-                spotColor = colors.shadow,
-            )
-            .clip(shape)
-            .background(colors.surface)
-            .height(BOTTOM_BAR_HEIGHT)
-            .padding(
-                start = BOTTOM_BAR_PADDING_START,
-                end = BOTTOM_BAR_PADDING_END,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(BOTTOM_BAR_ELEMENT_GAP),
-    ) {
-        // 服务器方块：给"这台机器"一个视觉锚点，尺寸与图标按钮同档
-        Box(
-            modifier = Modifier
-                .size(BOTTOM_BAR_BADGE_SIZE)
-                .clip(RoundedCornerShape(metrics.radiusSm))
-                .background(colors.backgroundAlt),
-            contentAlignment = Alignment.Center,
-        ) {
-            ServerIcon(color = colors.textSecondary)
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            // 主机名拿不到就整行不渲染：不写 unknown 之类的占位
-            val host = state.hostInfo
-            if (host != null && host.hasHostname) {
-                Text(
-                    text = host.hostname,
-                    color = colors.textPrimary,
-                    fontSize = metrics.fontCaption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(metrics.spacingXs))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(online = state.online)
-                Spacer(modifier = Modifier.width(metrics.spacingXs))
-                Text(
-                    text = buildStatusLine(state),
-                    color = colors.textFaint,
-                    fontSize = metrics.fontMicro,
-                    maxLines = 1,
-                )
-            }
-        }
-
-        REGISTERED_BOTTOM_BAR_ACTIONS.forEach { kind ->
-            BottomBarActionButton(
-                kind = kind,
-                onOpenSettings = onOpenSettings,
-            )
-        }
-    }
-}
-
-/** 单个底部动作按钮。加新动作时只需在这里补一个分支。 */
-@Composable
-private fun BottomBarActionButton(
-    kind: BottomBarActionKind,
-    onOpenSettings: () -> Unit,
-) {
-    val colors = AppTheme.colors
-    when (kind) {
-        BottomBarActionKind.Settings -> AppIconButton(onClick = onOpenSettings) {
-            SettingsIcon(color = colors.textSecondary)
         }
     }
 }

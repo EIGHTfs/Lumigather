@@ -380,6 +380,8 @@ private fun BoxScope.SidebarLayers(
             onEditCategory = stateHolder::openCategoryEdit,
             onQueryChange = stateHolder::updateSearchQuery,
             onSubmitSearch = { scope.launch { stateHolder.submitSearch(state.searchQuery) } },
+            // 左栏底部栏的设置按钮（动作由注册列表决定）
+            onOpenSettings = stateHolder::openSettings,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .width(HomeLayout.sidebarWidth)
