@@ -4,12 +4,12 @@
 // `java.text.Collator.getInstance()` 在**每次比较**里被调用 —— 133 个元素 ≈ 940 次比较，
 // 实测单次排序约 94ms；而 `gridEntries` 是派生属性，界面重组就重算，于是滑动时每帧 94ms。
 //
-// 所以这里不验"逻辑对不对"（SortingTest 已经验了），只验**量与次数**：
-//   ① 一次排序只建一个比较器（最硬的证据，与机器快慢无关）
-//   ② 133 元素单次排序 < 5ms、1000 元素 < 30ms（修复前分别约 94ms / 700ms+）
+// 所以这里不验"逻辑对不对"（SortingTest 已经验了），只验**构造次数**：
+//   一次排序只建一个比较器 —— 这是最硬的证据，与机器快慢无关。
 //
-// 注：时间断言在 JVM 上跑（JDK 的 Collator 与 Android 的 ICU 实现不同），阈值刻意留了余量；
-// 真正的判据是①——次数对了，复杂度就不可能退化。
+// 刻意不验时间：时间断言在共享环境（CI / NAS）上会因 CPU 被抢占而假失败，
+// 实测负载 3.4 时 30ms 的断言必挂、单独跑又过 —— 这种噪音每次都要人工分辨真伪，
+// 而次数判据已经能完整覆盖那个 bug（修复前 940 次 vs 修复后 1 次）。
 
 package data
 
@@ -21,7 +21,6 @@ import com.eightfs.lumigather.data.sortFolders
 import ui.screens.state.GridEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 private fun manyFolders(count: Int): List<GridEntry.Folder> =
     (0 until count).map { index ->
@@ -74,36 +73,5 @@ class SortingPerformanceTest {
 
         // 0/1 个元素没有比较的必要，不该付出构造比较器的代价
         assertEquals(0, createdComparators)
-    }
-
-    @Test
-    fun sorting133FoldersStaysUnderFiveMilliseconds() {
-        val items = manyFolders(133)
-        val spec = SortSpec(SortField.Name, SortOrder.Asc)
-
-        // 预热一轮（JIT 编译、类加载不进计时）
-        sortFolders(items, spec)
-
-        val startNanos = System.nanoTime()
-        val rounds = 10
-        repeat(rounds) { sortFolders(items, spec) }
-        val averageMs = (System.nanoTime() - startNanos) / 1_000_000.0 / rounds
-
-        assertTrue(averageMs < 5.0, "133 个文件夹单次排序应 < 5ms（修复前约 94ms），实际 ${averageMs}ms")
-    }
-
-    @Test
-    fun sorting1000FoldersStaysUnderThirtyMilliseconds() {
-        val items = manyFolders(1000)
-        val spec = SortSpec(SortField.Name, SortOrder.Desc)
-
-        sortFolders(items, spec)
-
-        val startNanos = System.nanoTime()
-        val rounds = 5
-        repeat(rounds) { sortFolders(items, spec) }
-        val averageMs = (System.nanoTime() - startNanos) / 1_000_000.0 / rounds
-
-        assertTrue(averageMs < 30.0, "1000 个文件夹单次排序应 < 30ms，实际 ${averageMs}ms")
     }
 }

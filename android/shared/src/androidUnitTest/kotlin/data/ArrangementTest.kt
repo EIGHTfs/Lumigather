@@ -19,7 +19,6 @@ import com.eightfs.lumigather.data.arrangeEntries
 import ui.screens.state.GridEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 private fun folder(name: String, count: Int = 1, mtime: Long = 1000L) =
     GridEntry.Folder(name = name, path = name, count = count, mtime = mtime)
@@ -143,44 +142,5 @@ class ArrangementTest {
     @Test
     fun emptyInputIsSafe() {
         assertEquals(emptyList(), arrangeEntries(emptyList(), SortSpec(SortField.Name, SortOrder.Asc)))
-    }
-
-    @Test
-    fun arranging133FoldersWith2000PicturesIsUnder10ms() {
-        val entries = buildList {
-            repeat(133) { index -> add(folder("folder-$index")) }
-            repeat(2000) { index -> add(picture("p-$index", ownerDir = "folder-${index % 133}")) }
-        }
-        val spec = SortSpec(SortField.Name, SortOrder.Asc)
-
-        arrangeEntries(entries, spec)   // 预热
-
-        val startNanos = System.nanoTime()
-        val rounds = 5
-        repeat(rounds) { arrangeEntries(entries, spec) }
-        val averageMs = (System.nanoTime() - startNanos) / 1_000_000.0 / rounds
-
-        assertTrue(averageMs < 10.0, "133 文件夹 + 2000 图片单次编排应 < 10ms，实际 ${averageMs}ms")
-    }
-
-    @Test
-    fun arranging5000PicturesStaysLinear() {
-        // 目录数固定 200，图片从 2000 增到 5000（2.5×）。
-        // 若是 O(n×m) 会按 目录数×图片数 涨（2.5×），实测耗时接近线性增长；
-        // 阈值 25ms 同时兜住"复杂度写错"和"常数太大"两种情况。
-        val entries = buildList {
-            repeat(200) { index -> add(folder("folder-$index")) }
-            repeat(5000) { index -> add(picture("p-$index", ownerDir = "folder-${index % 200}")) }
-        }
-        val spec = SortSpec(SortField.Time, SortOrder.Desc)
-
-        arrangeEntries(entries, spec)   // 预热
-
-        val startNanos = System.nanoTime()
-        val rounds = 3
-        repeat(rounds) { arrangeEntries(entries, spec) }
-        val averageMs = (System.nanoTime() - startNanos) / 1_000_000.0 / rounds
-
-        assertTrue(averageMs < 25.0, "5000 张图片单次编排应 < 25ms，实际 ${averageMs}ms")
     }
 }
