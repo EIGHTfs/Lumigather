@@ -195,7 +195,9 @@ async function apiImages(query, res) {
         IMAGE_SCAN_CACHE.set(searchPath, {
           searchPath,
           images: files,
-          dirMtimes: new Map(),   // 新鲜度改由索引的按目录 mtime 判定（见 index-store）
+          // 用本次遍历确认过的真实目录 mtime：空 Map 会让 scanCacheStillValid 只查根目录，
+          // 子目录的变化永远发现不了
+          dirMtimes: sc.dirMtimes,
           ts: Date.now(),
           probedAt: Date.now(),
           viaIndex: true,

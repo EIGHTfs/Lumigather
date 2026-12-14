@@ -727,6 +727,9 @@ async function walkWithIndex(category, root, opts) {
   //   两个请求合计仍是一次完整遍历（总时间≈原来一次请求），但最需要的那部分提前 0.3s 到手。
   const skipDirs = new Set((options.skipDirs || []).map((p) => path.resolve(String(p))));
   const images = [];
+  // 本次遍历确认过的每个目录的 mtime：写进 IMAGE_SCAN_CACHE 供 scanCacheStillValid 判断新鲜度。
+  // 之前这个 Map 一直是空的，于是「缓存是否有效」只查了根目录 —— 子目录变了也发现不了
+  const dirMtimes = new Map();
   let dirsSeen = 0;
   // 已产出图片数的累计器：供进度上报用（外层 images 是在 entryOf 返回后才 push，
   // 在 entryOf 里读 images.length 会永远读到上一轮的旧值）
@@ -753,6 +756,7 @@ async function walkWithIndex(category, root, opts) {
     const abs = path.resolve(dir);
     const key = dirKey(abs);
     const mtime = await dirMtimeMsAsync(abs);
+    dirMtimes.set(abs, mtime);
     const cached = entries.get(key);
     if (cached && mtime && cached.dirMtime === mtime) {
       hits++;
@@ -841,7 +845,7 @@ async function walkWithIndex(category, root, opts) {
     }
   }
 
-  return { images, dirsSeen, hits, scans };
+  return { images, dirsSeen, hits, scans, dirMtimes };
   } finally {
     // 先收进度（强制发布最终值），再释放槽位
     endScan(scanSlotKey);
