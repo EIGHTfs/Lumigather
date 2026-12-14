@@ -4,7 +4,7 @@ name: Build APK
 #
 # 两个触发点，产出物相同但语义不同：
 #   workflow_dispatch —— 手动跑，只验证构建链，**不发 Release**
-#   push tags 0.0.*   —— 打版本 tag，构建成功后自动发 Release（资产名固定 app-release.apk）
+#   push tags 0.*     —— 打版本 tag，构建成功后自动发 Release（资产名固定 app-release.apk）
 #
 # action 版本选择依据（均为 node24，消除 "targets Node.js 20" 弃用警告）：
 #   actions/checkout@v5 · actions/setup-java@v5 · gradle/actions/setup-gradle@v6
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - "0.0.*"
+      - "0.*"
 
 jobs:
   build:
