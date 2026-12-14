@@ -9,7 +9,6 @@ package ui.screens.settings
 import androidx.compose.runtime.Composable
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.layout.Arrangement
-import com.tencent.kuikly.compose.foundation.layout.Box
 import com.tencent.kuikly.compose.foundation.layout.Column
 import com.tencent.kuikly.compose.foundation.layout.PaddingValues
 import com.tencent.kuikly.compose.foundation.layout.Spacer
@@ -105,8 +104,10 @@ fun MoreSettingsScreen(
                         onClick = onCheckUpdate,
                     )
                     // 更新过程的各种状态（检查中 / 有新版本 / 下载中 / 失败）内联在这一块里：
-                    // 不占全局提示槽，免得盖掉「登录已过期」这类与当前操作直接相关的提示
-                    Box(
+                    // 不占全局提示槽，免得盖掉「登录已过期」这类与当前操作直接相关的提示。
+                    // 必须用 Column 不能用 Box：状态块会返回「文字 + 间距 + 按钮」多个子元素，
+                    // Box 会把它们叠在同一位置画出来（按钮压在文字上）。
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = metrics.spacingMd)
