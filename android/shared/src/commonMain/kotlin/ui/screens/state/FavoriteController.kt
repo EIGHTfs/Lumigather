@@ -13,6 +13,7 @@ package ui.screens.state
 import com.eightfs.lumigather.data.ApiError
 import com.eightfs.lumigather.data.ApiResult
 import com.eightfs.lumigather.data.CategoryCountStore
+import com.eightfs.lumigather.data.SidebarEntryId
 import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.FavoriteEntry
 import com.eightfs.lumigather.data.FavoriteRequest
@@ -20,8 +21,6 @@ import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.MediaSrc
 import com.eightfs.lumigather.data.UploadedEntry
-import com.eightfs.lumigather.data.VIRTUAL_COUNT_FAVORITES
-import com.eightfs.lumigather.data.VIRTUAL_COUNT_GUEST
 import com.eightfs.lumigather.data.toImageItem
 
 class FavoriteController(
@@ -202,7 +201,7 @@ class FavoriteController(
                 favoritesLoading = false,
             )
         }
-        writeVirtualCount(VIRTUAL_COUNT_FAVORITES, images.size)
+        writeCount(SidebarEntryId.FAVORITES, images.size)
     }
 
     /**
@@ -269,14 +268,14 @@ class FavoriteController(
             entry.toImageItem(ImageRef.File(activeRepository.resolveMediaUrl(entry.url.ifBlank { entry.src })))
         }
         channel.mutate { it.copy(guestImages = images, guestCount = images.size, guestLoading = false) }
-        writeVirtualCount(VIRTUAL_COUNT_GUEST, images.size)
+        writeCount(SidebarEntryId.GUEST, images.size)
     }
 
-    private fun writeVirtualCount(key: String, count: Int) {
+    private fun writeCount(entryId: String, count: Int) {
         val store = runCatching { categoryCountStoreProvider?.invoke() }.getOrNull() ?: return
         val serverKey = runCatching { serverKeyProvider() }.getOrDefault("")
         if (serverKey.isBlank()) return
-        runCatching { store.writeVirtualCount(serverKey, key, count) }
+        runCatching { store.writeCounts(serverKey, mapOf(entryId to count)) }
     }
 
     // 失败提示统一成「做什么 + 为什么」：只说"失败"用户没法判断该重试还是该去登录

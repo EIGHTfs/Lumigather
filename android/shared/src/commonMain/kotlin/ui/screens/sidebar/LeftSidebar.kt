@@ -39,13 +39,15 @@ import com.tencent.kuikly.compose.ui.unit.dp
 import theme.AppTheme
 import ui.components.HeartIcon
 import ui.components.AppCountBadge
-import ui.components.formatCountThousands
-import ui.blocks.CategoryBlock
+import ui.blocks.badgeText
+import ui.blocks.colorFromHex
 import ui.components.AppEmpty
 import ui.components.AppIconButton
 import ui.components.AppListRow
 import ui.screens.HomeLayout
 import ui.screens.state.HomeUiState
+import ui.screens.state.SidebarEntry
+import ui.screens.state.SidebarLeading
 import ui.screens.state.ContentFilter
 import ui.components.ServerIcon
 import ui.components.BottomBarActionButton
@@ -104,8 +106,12 @@ fun LeftSidebar(
             siteTitle = state.serverTitle.ifBlank { FALLBACK_SITE_TITLE },
         )
         SearchField(query = state.searchQuery, onQueryChange = onQueryChange, onSubmit = onSubmitSearch)
-        // 两个虚拟视图放在分类分区之上：它们是"另一套数据源"，不是某个分类，位置也要在视觉上先于分类
-        VirtualViewRows(state = state, onSelectFilter = onSelectFilter)
+        // 左栏条目来自同一个列表：虚拟视图（收藏/游客/搜索）在前，真实分类在后
+        val entries = state.sidebarEntries
+        val virtualEntries = entries.filter { it.filter !is ContentFilter.Category }
+        val categoryEntries = entries.filter { it.filter is ContentFilter.Category }
+        // 虚拟视图放在分类分区之上：它们是"另一套数据源"，不是某个分类，位置也要在视觉上先于分类
+        SidebarEntryColumn(entries = virtualEntries, onSelectFilter = onSelectFilter)
         SectionTitle(
             text = sectionTitle(
                 totalCategoryCount = state.categories.size,
@@ -114,8 +120,8 @@ fun LeftSidebar(
             ),
         )
         // weight 只有在 Column 作用域里才可用，所以必须在这里传进去，不能让列表函数自己带
-        CategoryList(
-            state = state,
+        CategoryEntryList(
+            entries = categoryEntries,
             onSelectFilter = onSelectFilter,
             onEditCategory = onEditCategory,
             modifier = Modifier.weight(1f),
@@ -252,18 +258,16 @@ private fun SearchIcon() {
     }
 }
 
-// 分类列表：搜索为空时是全部分类，有关键字时只剩匹配项。
 @Composable
-private fun CategoryList(
-    state: HomeUiState,
+private fun CategoryEntryList(
+    entries: List<SidebarEntry>,
     onSelectFilter: (ContentFilter) -> Unit,
     onEditCategory: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val metrics = AppTheme.metrics
-    val visible = state.visibleCategories
 
-    if (visible.isEmpty()) {
+    if (entries.isEmpty()) {
         AppEmpty(
             modifier = modifier.fillMaxWidth(),
             title = "没有匹配的分类",
@@ -281,103 +285,86 @@ private fun CategoryList(
     ) {
         // 用带 count 的成员重载而不是 items(list) 扩展：与页面其它列表一致，
         // 也避免与网格的 items 扩展函数同名冲突。
-        items(count = visible.size) { index ->
-            val category = visible[index]
-            CategoryBlock(
-                name = category.name,
-                label = category.label.ifBlank { category.name },
-                color = category.color,
-                imageCount = category.imageCount,
-                // 选中判断直接比对筛选值：收藏/游客被选中时全部分类行自动变回未选中 ——
-                // 互斥由单值模型保证，不需要任何"切的时候记得清"的代码
-                selected = state.filter == ContentFilter.Category(category.name),
-                countState = category.countState,
-                onClick = { onSelectFilter(ContentFilter.Category(category.name)) },
-                // 长按与点击互不干扰：点按仍是"切换到这个分类"，长按才进编辑
-                onLongClick = { onEditCategory(category.name) },
+        items(count = entries.size) { index ->
+            val entry = entries[index]
+            SidebarEntryRow(
+                entry = entry,
+                onClick = { onSelectFilter(entry.filter) },
+                onLongClick = if (entry.editable) {
+                    { (entry.filter as? ContentFilter.Category)?.let { onEditCategory(it.name) } }
+                } else {
+                    null
+                },
             )
         }
     }
 }
 
 /**
- * 两个虚拟视图入口：收藏 / 游客上传。
- *
- * 它们不是"分类"，而是"另一套数据源"，所以放在分类分区之上、独立成块；
- * 选中态复用分类行同一套视觉（淡主色底 + 尾部胶囊变主色），三个视图和分类列表看起来是一家人。
- *
- * 数量直接用已加载列表的条数：它来自服务端列表本身，不会出现"数字说有 12 张、点进去是空的"。
+ * 虚拟视图块：把 sidebarEntries 里的虚拟条目竖排出来（与分类列表同一套行渲染）。
  */
 @Composable
-private fun VirtualViewRows(state: HomeUiState, onSelectFilter: (ContentFilter) -> Unit) {
+private fun SidebarEntryColumn(entries: List<SidebarEntry>, onSelectFilter: (ContentFilter) -> Unit) {
     val metrics = AppTheme.metrics
 
     Column(verticalArrangement = Arrangement.spacedBy(metrics.spacingSm)) {
-        VirtualViewRow(
-            // 收藏用心形矢量：空心/实心在字符字体里不稳定（有的字体缺空心形，会退化成方框）
-            glyph = "",
-            iconSlot = { HeartIcon(filled = true, color = AppTheme.colors.textSecondary) },
-            title = "收藏",
-            count = state.favoriteCount,
-            selected = state.filter == ContentFilter.Favorites,
-            onClick = { onSelectFilter(ContentFilter.Favorites) },
-        )
-        VirtualViewRow(
-            glyph = GLYPH_GUEST,
-            title = "游客",
-            count = state.guestCount,
-            selected = state.filter == ContentFilter.Guest,
-            onClick = { onSelectFilter(ContentFilter.Guest) },
-        )
-        // 只有搜过才出现：null（没搜过）与空列表（搜过没结果）语义不同，
-        // 前者不该在左栏凭空多一个入口
-        val searchResult = state.searchResult
-        if (searchResult != null) {
-            VirtualViewRow(
-                glyph = GLYPH_SEARCH,
-                title = "搜索",
-                count = searchResult.size,
-                selected = state.filter == ContentFilter.Search,
-                onClick = { onSelectFilter(ContentFilter.Search) },
-            )
+        entries.forEach { entry ->
+            SidebarEntryRow(entry = entry, onClick = { onSelectFilter(entry.filter) })
         }
     }
 }
 
-// 搜索入口的字形：放大镜用非 emoji 的几何符号，避免彩色 emoji 在不同 ROM 上不一致
-private const val GLYPH_SEARCH = "⌕"
-
-// 一行虚拟视图：字形 + 名称 + 数量胶囊。与分类行同构，只是没有色标。
+/**
+ * 左栏一行：真实分类与虚拟视图共用。
+ *
+ * 左侧图标由 [SidebarEntry.leading] 决定；张数由 [badgeText] 统一翻译
+ * （未知状态不画胶囊，加载中「…」，失败「—」，就绪数字）。
+ */
 @Composable
-private fun VirtualViewRow(
-    glyph: String,
-    title: String,
-    count: Int,
-    selected: Boolean,
+private fun SidebarEntryRow(
+    entry: SidebarEntry,
     onClick: () -> Unit,
-    // 需要矢量图标的行（目前只有收藏）走这里；其余行继续用字形常量
-    iconSlot: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
     AppListRow(
-        title = title,
-        selected = selected,
+        title = entry.label,
+        selected = entry.selected,
         // 选中信号交给尾部胶囊变主色（与分类行一致），不再额外挂圆点
         showSelectionDot = false,
         onClick = onClick,
+        onLongClick = onLongClick,
         leading = {
-            if (iconSlot != null) {
-                iconSlot()
-            } else {
-                // 字形图标而不是图片资源：本项目不引图标库，分类行也是同一种线性风格
-                Text(text = glyph, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+            when (val leading = entry.leading) {
+                is SidebarLeading.Swatch -> Box(
+                    // 圆角小方块而不是圆点：方块撑得起"分类色"这个视觉标记，
+                    // 也让左栏的分类行和顶部横向条的圆点在形态上区分开
+                    modifier = Modifier
+                        .size(metrics.sizeSwatch)
+                        .clip(RoundedCornerShape(metrics.radiusSwatch))
+                        .background(colorFromHex(leading.color, colors.primary)),
+                )
+                SidebarLeading.Heart ->
+                    // 收藏用心形矢量：空心/实心在字符字体里不稳定（有的字体缺空心形，会退化成方框）
+                    HeartIcon(filled = true, color = colors.textSecondary)
+                SidebarLeading.Guest ->
+                    Text(text = GLYPH_GUEST, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
+                SidebarLeading.Search ->
+                    Text(text = GLYPH_SEARCH, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
             }
         },
-        trailing = { AppCountBadge(text = formatCountThousands(count), highlighted = selected) },
+        trailing = {
+            badgeText(entry.countState, entry.count)?.let { text ->
+                AppCountBadge(text = text, highlighted = entry.selected)
+            }
+        },
     )
 }
+
+// 搜索入口的字形：放大镜用非 emoji 的几何符号，避免彩色 emoji 在不同 ROM 上不一致
+private const val GLYPH_SEARCH = "⌕"
 
 /**
  * 侧栏底部摘要：只留连接状态。

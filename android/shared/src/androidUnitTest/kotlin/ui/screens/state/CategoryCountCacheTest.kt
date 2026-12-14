@@ -8,6 +8,7 @@ package ui.screens.state
 import com.eightfs.lumigather.data.ApiClient
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.CategoryCountStore
+import com.eightfs.lumigather.data.SidebarEntryId
 import ui.screens.download.DownloadFailureKind
 import ui.screens.download.DownloadResult
 import com.eightfs.lumigather.data.HttpRawResponse
@@ -53,7 +54,6 @@ private class CountTransport : HttpTransport {
 
 private class FakeCategoryCountStore(
     private val table: MutableMap<String, Map<String, Int>> = mutableMapOf(),
-    private val virtualTable: MutableMap<String, Map<String, Int>> = mutableMapOf(),
 ) : CategoryCountStore {
     var writeCalls: Int = 0
         private set
@@ -62,21 +62,14 @@ private class FakeCategoryCountStore(
 
     override fun writeCounts(serverKey: String, counts: Map<String, Int>) {
         writeCalls += 1
-        table[serverKey] = counts
-    }
-
-    override fun readVirtualCounts(serverKey: String): Map<String, Int> =
-        virtualTable[serverKey].orEmpty()
-
-    override fun writeVirtualCount(serverKey: String, key: String, count: Int) {
-        val current = virtualTable[serverKey]?.toMutableMap() ?: mutableMapOf()
-        current[key] = count
-        virtualTable[serverKey] = current
+        // 合并语义：与真实实现一致，免得测试与产品行为不一致
+        val current = table[serverKey]?.toMutableMap() ?: mutableMapOf()
+        current.putAll(counts)
+        table[serverKey] = current
     }
 
     override fun clearServer(serverKey: String) {
         table.remove(serverKey)
-        virtualTable.remove(serverKey)
     }
 }
 
@@ -114,7 +107,7 @@ class CategoryCountCacheTest {
     @Test
     fun cachedCountIsShownWhenServerProbeFails() = runBlocking {
         val store = FakeCategoryCountStore(
-            mutableMapOf("http://server.test" to mapOf("原神" to 12345)),
+            mutableMapOf("http://server.test" to mapOf(SidebarEntryId.category("原神") to 12345)),
         )
         val holder = HomeStateHolder(
             clientFactory = { baseUrl, onUnauthorized ->
@@ -137,8 +130,11 @@ class CategoryCountCacheTest {
     @Test
     fun cachedVirtualCountShowsWhenFavoritesAndGuestFail() = runBlocking {
         val store = FakeCategoryCountStore(
-            virtualTable = mutableMapOf(
-                "http://server.test" to mapOf("favorites" to 42, "guest" to 7),
+            mutableMapOf(
+                "http://server.test" to mapOf(
+                    SidebarEntryId.FAVORITES to 42,
+                    SidebarEntryId.GUEST to 7,
+                ),
             ),
         )
         val holder = HomeStateHolder(

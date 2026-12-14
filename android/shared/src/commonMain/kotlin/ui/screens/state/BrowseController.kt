@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.eightfs.lumigather.data.CachedLayer
 import com.eightfs.lumigather.data.CategoryCountStore
+import com.eightfs.lumigather.data.SidebarEntryId
 import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.CountState
 import com.eightfs.lumigather.data.DirMemoryStore
@@ -594,7 +595,7 @@ class BrowseController(
         val cached = runCatching { store.readCounts(serverKeyProvider()) }.getOrNull().orEmpty()
         if (cached.isEmpty()) return categories
         return categories.map { category ->
-            val count = cached[category.name] ?: return@map category
+            val count = cached[SidebarEntryId.category(category.name)] ?: return@map category
             category.copy(imageCount = count, countState = CountState.READY)
         }
     }
@@ -621,7 +622,7 @@ class BrowseController(
         val store = categoryCountStore ?: return
         val counts = activeRepository.categories()
             .filter { it.countState == CountState.READY }
-            .associate { it.name to it.imageCount }
+            .associate { SidebarEntryId.category(it.name) to it.imageCount }
         if (counts.isNotEmpty()) {
             runCatching { store.writeCounts(serverKeyProvider(), counts) }
         }

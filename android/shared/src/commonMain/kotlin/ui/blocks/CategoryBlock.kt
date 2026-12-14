@@ -73,7 +73,7 @@ fun CategoryBlock(
  * 刻意区分「还没统计」与「统计失败」：前者安静等着，后者要让用户知道数字不准；
  * 两者都显示 0 会让人以为这个分类是空的。未知状态返回 null，整行不画胶囊。
  */
-private fun badgeText(countState: CountState, imageCount: Int): String? = when (countState) {
+internal fun badgeText(countState: CountState, imageCount: Int): String? = when (countState) {
     CountState.READY -> formatCountThousands(imageCount)
     CountState.LOADING -> BADGE_PLACEHOLDER_LOADING
     CountState.FAILED -> BADGE_PLACEHOLDER_FAILED

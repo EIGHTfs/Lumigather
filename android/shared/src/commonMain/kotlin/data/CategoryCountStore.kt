@@ -11,22 +11,25 @@
 
 package com.eightfs.lumigather.data
 
-/** 收藏 / 游客上传：虚拟分类的两把钥匙，和真实分类名分开存，避免重名 */
-const val VIRTUAL_COUNT_FAVORITES = "favorites"
-const val VIRTUAL_COUNT_GUEST = "guest"
+/**
+ * 左栏条目的缓存键 —— 真实分类与虚拟视图（收藏 / 游客 / 搜索）用同一套键空间，
+ * 所以张数缓存只有一套 API，不再分「分类张数」和「虚拟张数」两路。
+ */
+object SidebarEntryId {
+    const val FAVORITES = "virtual:favorites"
+    const val GUEST = "virtual:guest"
+    const val SEARCH = "virtual:search"
+
+    /** 真实分类：加前缀，避免与服务端来的分类名撞上虚拟键 */
+    fun category(name: String): String = "cat:$name"
+}
 
 interface CategoryCountStore {
-    /** 读某服务器下各分类的张数；没有记录返回空表。 */
+    /** 读某服务器下全部条目的张数（键见 [SidebarEntryId]）；没有记录返回空表。 */
     fun readCounts(serverKey: String): Map<String, Int>
 
-    /** 记一整批张数（整体替换该服务器的表）。 */
+    /** 合并写入：只覆盖给出键，其它键保持 —— 收藏/游客/分类各写各的不会互相冲掉。 */
     fun writeCounts(serverKey: String, counts: Map<String, Int>)
-
-    /** 读虚拟分类（收藏 / 游客）上次的张数；没有记录返回空表。 */
-    fun readVirtualCounts(serverKey: String): Map<String, Int>
-
-    /** 记一个虚拟分类的张数（键用 VIRTUAL_COUNT_*）。 */
-    fun writeVirtualCount(serverKey: String, key: String, count: Int)
 
     /** 清掉某服务器的记录（换服务器或清缓存时用）。 */
     fun clearServer(serverKey: String)

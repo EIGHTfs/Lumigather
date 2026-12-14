@@ -20,8 +20,8 @@ import com.eightfs.lumigather.data.AppUpdatePlatform
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.CategoryCountStore
-import com.eightfs.lumigather.data.VIRTUAL_COUNT_FAVORITES
-import com.eightfs.lumigather.data.VIRTUAL_COUNT_GUEST
+import com.eightfs.lumigather.data.CountState
+import com.eightfs.lumigather.data.SidebarEntryId
 import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.relativePath
 import com.eightfs.lumigather.data.SearchHit
@@ -316,6 +316,66 @@ data class HomeUiState(
             val keyword = searchQuery.trim()
             if (keyword.isEmpty()) return categories
             return categories.filter { it.label.contains(keyword, ignoreCase = true) }
+        }
+
+    /**
+     * 左侧栏的全部条目：虚拟视图（收藏 / 游客 / 搜索）在前，真实分类在后。
+     *
+     * 两者统一成 [SidebarEntry]：同一套渲染、同一套缓存键（[SidebarEntryId]）。
+     * 所以给条目加字段时，真实分类与虚拟视图会一起生效，不会再只改到分类那一路。
+     */
+    val sidebarEntries: List<SidebarEntry>
+        get() = buildList {
+            add(
+                SidebarEntry(
+                    id = SidebarEntryId.FAVORITES,
+                    label = "收藏",
+                    count = favoriteCount,
+                    countState = CountState.READY,
+                    selected = filter == ContentFilter.Favorites,
+                    leading = SidebarLeading.Heart,
+                    filter = ContentFilter.Favorites,
+                ),
+            )
+            add(
+                SidebarEntry(
+                    id = SidebarEntryId.GUEST,
+                    label = "游客",
+                    count = guestCount,
+                    countState = CountState.READY,
+                    selected = filter == ContentFilter.Guest,
+                    leading = SidebarLeading.Guest,
+                    filter = ContentFilter.Guest,
+                ),
+            )
+            // 只有搜过才出现：null（没搜过）与空列表（搜过没结果）语义不同
+            searchResult?.let { result ->
+                add(
+                    SidebarEntry(
+                        id = SidebarEntryId.SEARCH,
+                        label = "搜索",
+                        count = result.size,
+                        countState = CountState.READY,
+                        selected = filter == ContentFilter.Search,
+                        leading = SidebarLeading.Search,
+                        filter = ContentFilter.Search,
+                    ),
+                )
+            }
+            visibleCategories.forEach { category ->
+                add(
+                    SidebarEntry(
+                        id = SidebarEntryId.category(category.name),
+                        label = category.label.ifBlank { category.name },
+                        count = category.imageCount,
+                        countState = category.countState,
+                        selected = filter == ContentFilter.Category(category.name),
+                        leading = SidebarLeading.Swatch(category.color),
+                        filter = ContentFilter.Category(category.name),
+                        editable = true,
+                    ),
+                )
+            }
         }
 
     /**
@@ -738,12 +798,12 @@ class HomeStateHolder(
             ServerAddressRules.normalize(addressStore.read()).orEmpty()
         }.getOrDefault("")
         if (serverKey.isBlank()) return
-        val cached = runCatching { store.readVirtualCounts(serverKey) }.getOrNull().orEmpty()
+        val cached = runCatching { store.readCounts(serverKey) }.getOrNull().orEmpty()
         if (cached.isEmpty()) return
         mutate {
             it.copy(
-                favoriteCount = cached[VIRTUAL_COUNT_FAVORITES] ?: it.favoriteCount,
-                guestCount = cached[VIRTUAL_COUNT_GUEST] ?: it.guestCount,
+                favoriteCount = cached[SidebarEntryId.FAVORITES] ?: it.favoriteCount,
+                guestCount = cached[SidebarEntryId.GUEST] ?: it.guestCount,
             )
         }
     }
