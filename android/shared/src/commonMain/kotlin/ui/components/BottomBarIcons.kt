@@ -1,7 +1,7 @@
-// 底部状态栏用到的两个图标：服务器（显示器）与设置（齿轮）。
+// 底部状态栏与主界面顶栏用到的图标：服务器（显示器）、设置（齿轮）、菜单（三条横线）。
 //
-// 与项目其余图标一样是 Canvas 手绘：这两个符号的字符版在不同 ROM 上是彩色位图或粗细不一，
-// 在浅底栏上会显得脏。
+// 与项目其余图标一样是 Canvas 手绘：这些符号的字符版在不同 ROM 上是彩色位图或粗细不一，
+// 在浅底栏上会显得脏 —— 顶栏那个 ⟳ 就是活例子，混在矢量图标里一眼看出是字形。
 
 package ui.components
 
@@ -164,4 +164,24 @@ private fun pointAt(center: Offset, radius: Float, degrees: Float): Offset {
         x = center.x + cos(radians) * radius,
         y = center.y + sin(radians) * radius,
     )
+}
+
+/** 菜单：三条横线。用于主界面顶栏左侧的分类栏入口。 */
+@Composable
+fun MenuIcon(
+    color: Color,
+    size: Dp = AppTheme.metrics.sizeInlineIcon,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val width = this.size.width
+        val height = this.size.height
+        val stroke = width * ICON_STROKE_RATIO
+        val left = width * 0.18f
+        val right = width * 0.82f
+
+        drawLine(color, Offset(left, height * 0.28f), Offset(right, height * 0.28f), stroke)
+        drawLine(color, Offset(left, height * 0.5f), Offset(right, height * 0.5f), stroke)
+        drawLine(color, Offset(left, height * 0.72f), Offset(right, height * 0.72f), stroke)
+    }
 }

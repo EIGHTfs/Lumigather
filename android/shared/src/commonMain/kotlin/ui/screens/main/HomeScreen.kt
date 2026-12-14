@@ -51,6 +51,8 @@ import ui.components.AppChip
 import ui.components.AppEmpty
 import ui.components.AppError
 import ui.components.AppIconButton
+import ui.components.MenuIcon
+import ui.components.RefreshIcon
 import ui.components.AppLoading
 import ui.screens.HomeLayout
 import ui.screens.state.GridEntry
@@ -179,7 +181,7 @@ fun HomeScreen(
 }
 
 /**
- * 顶栏：左 ☰ 开分类栏，中间胶囊显示站点名与连接状态，右 ⟳ 重试整条链路。
+ * 顶栏：左开分类栏，中间胶囊显示站点名与连接状态，右侧是重试与设置两个按钮。
  *
  * 中间用「胶囊」而不是普通标题：它同时承载标题与在线状态，圆角底让这块信息在浅底上立起来，
  * 与设计稿顶栏一致。
@@ -202,7 +204,7 @@ private fun TopBar(
         horizontalArrangement = Arrangement.spacedBy(metrics.spacingXs),
     ) {
         AppIconButton(onClick = onOpenLeftSidebar) {
-            Text(text = HomeLayout.iconMenu, color = colors.textPrimary, fontSize = metrics.fontTitle)
+            MenuIcon(color = colors.textPrimary)
         }
 
         TitleCapsule(
@@ -212,7 +214,7 @@ private fun TopBar(
         )
 
         AppIconButton(onClick = onRetry) {
-            Text(text = HomeLayout.iconRefresh, color = colors.textPrimary, fontSize = metrics.fontBody)
+            RefreshIcon(color = colors.textPrimary)
         }
 
         // 设置入口：换服务器地址用。放在顶栏最右，与"重试"相邻但不混同 ——
