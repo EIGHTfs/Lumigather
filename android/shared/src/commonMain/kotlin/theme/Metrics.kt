@@ -37,6 +37,9 @@ import com.tencent.kuikly.compose.ui.unit.TextUnit
  * @property sizeInlineIcon 行内线性图标方框边长
  * @property elevationResting 静止元素投影高度（卡片、圆形按钮）
  * @property elevationRaised 浮起面板投影高度（底部浮层、侧栏）
+ * @property heightRow 设置行标准高度（图标 + 标题 + 右侧值这一行）
+ * @property sizeRowIcon 设置行左侧图标方框边长
+ * @property heightSegment 分段控件单项高度（二选一：浅色 / 深色）
  */
 data class Metrics(
     val spacingXs: Dp = RawSpacing.xs,
@@ -71,6 +74,18 @@ data class Metrics(
     val sizeInlineIcon: Dp = RawSize.inlineIcon,
     val elevationResting: Dp = RawSize.elevationResting,
     val elevationRaised: Dp = RawSize.elevationRaised,
+
+    /** 设置行标准高度。 */
+    val heightRow: Dp = RawSize.row,
+
+    /** 设置行左侧图标方框边长。 */
+    val sizeRowIcon: Dp = RawSize.rowIcon,
+
+    /** 分段控件单项高度。 */
+    val heightSegment: Dp = RawSize.segment,
+
+    /** 分段容器内缩：选中块与容器边之间留的缝。 */
+    val sizeSegmentInset: Dp = RawSize.segmentInset,
 ) {
     companion object {
         /**

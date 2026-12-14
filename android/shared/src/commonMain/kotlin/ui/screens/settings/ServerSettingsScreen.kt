@@ -33,20 +33,24 @@ import com.tencent.kuikly.compose.material3.Text
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.unit.Dp
+import com.tencent.kuikly.compose.ui.unit.dp
 import com.tencent.kuikly.compose.ui.draw.clip
 import com.tencent.kuikly.compose.ui.graphics.SolidColor
 import com.tencent.kuikly.compose.ui.text.TextStyle
-import ui.components.AppChip
-import theme.ThemeMode
 import theme.AppTheme
 import theme.Metrics
-import ui.components.CloseIcon
 import ui.components.AppCard
-import ui.components.AppIconButton
+import ui.components.AppDivider
+import ui.components.AppGroupLabel
+import ui.components.AppSettingsRow
+import ui.components.AppTopBar
+import ui.components.ChevronRightIcon
+import ui.components.ServerIcon
+import ui.components.SlidersIcon
+import ui.components.UserIcon
 import ui.components.AppPillButton
 import ui.components.PillSize
 import ui.components.PillVariant
-import ui.screens.HomeLayout
 import ui.screens.state.ConnectionTestState
 import ui.screens.state.HomeUiState
 import ui.screens.state.UpdateUiState
@@ -63,6 +67,8 @@ fun ServerSettingsScreen(
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onClose: () -> Unit,
+    // 打开二级页「更多设置」（外观、更新都在那一页）
+    onOpenMoreSettings: () -> Unit,
     // 改密码（认证域）：表单状态在状态层，这里只传动作
     onOpenChangePassword: () -> Unit,
     onOldPasswordChange: (String) -> Unit,
@@ -71,95 +77,96 @@ fun ServerSettingsScreen(
     onSubmitChangePassword: () -> Unit,
     onDismissChangePassword: () -> Unit,
     // 应用更新（走 GitHub Releases，不依赖登录态与服务器地址）
-    onCheckUpdate: () -> Unit,
-    onDownloadUpdate: () -> Unit,
-    onCancelUpdate: () -> Unit,
     // 外观：即时生效，不在设置页内部暂存
-    themeMode: ThemeMode,
-    onThemeChange: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
     val isTesting = state.testState is ConnectionTestState.Testing
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background),
-        contentPadding = PaddingValues(metrics.spacingLg),
-        verticalArrangement = Arrangement.spacedBy(metrics.spacingMd),
-    ) {
-        // 返回入口只在"已经有可用配置"时给：首次启动时退出去也没有内容可看
-        item { SettingsHeader(canClose = state.hasSavedAddress, onClose = onClose) }
+    Column(modifier = modifier.fillMaxSize().background(colors.background)) {
+        // 顶栏固定在滚动区外：滚到哪都能直接退回主界面
+        AppTopBar(title = "设置", onBack = onClose)
 
-        // 外观放在最前：它是"看着顺不舒服"的第一诉求，不该埋在地址/账号之后
-        item {
-            AppCard {
-                ThemeModeSection(
-                    themeMode = themeMode,
-                    onThemeChange = onThemeChange,
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(
+                start = metrics.spacingMd,
+                end = metrics.spacingMd,
+                bottom = metrics.spacingMd,
+            ),
+            verticalArrangement = Arrangement.spacedBy(metrics.spacingSm),
+        ) {
+            item { AppGroupLabel(text = "连接", topPadding = metrics.spacingXs) }
+            item {
+                AppCard(padding = 0.dp) {
+                    AppSettingsRow(
+                        title = "服务器地址",
+                        value = connectionSummary(state),
+                        leading = { ServerIcon(color = colors.textSecondary) },
+                    )
+                    AddressField(
+                        scheme = state.addressScheme,
+                        host = state.addressHost,
+                        port = state.addressPort,
+                        errorMessage = state.addressError,
+                        schemeHint = state.addressSchemeHint,
+                        onToggleScheme = onToggleScheme,
+                        onHostChange = onHostChange,
+                        onPortChange = onPortChange,
+                    )
+                    ConnectionStatusCard(state = state)
+                }
+            }
+
+            // 账号块放在连接之后：先确认"连得上"，再谈"登录谁"
+            item { AppGroupLabel(text = "账号") }
+            item {
+                AccountCard(
+                    state = state,
+                    onLogin = onLogin,
+                    onLogout = onLogout,
+                    onOpenChangePassword = onOpenChangePassword,
                 )
             }
-        }
 
-        item {
-            AppCard {
-                AddressField(
-                    scheme = state.addressScheme,
-                    host = state.addressHost,
-                    port = state.addressPort,
-                    errorMessage = state.addressError,
-                    schemeHint = state.addressSchemeHint,
-                    onToggleScheme = onToggleScheme,
-                    onHostChange = onHostChange,
-                    onPortChange = onPortChange,
-                )
+            item { AppGroupLabel(text = "更多") }
+            item {
+                AppCard(padding = 0.dp) {
+                    AppSettingsRow(
+                        title = "更多设置",
+                        leading = { SlidersIcon(color = colors.textSecondary) },
+                        trailing = { ChevronRightIcon(color = colors.textGhost) },
+                        onClick = onOpenMoreSettings,
+                    )
+                }
             }
+
+            item { SettingsHint() }
         }
 
-        item { ConnectionStatusCard(state = state) }
-
-        // 账号块放在连接状态之后、动作按钮之前：先确认"连得上"，再谈"登录谁"
-        item {
-            AccountCard(
-                state = state,
-                onLogin = onLogin,
-                onLogout = onLogout,
-                onOpenChangePassword = onOpenChangePassword,
+        // 底部动作区固定在滚动区外：滚到页面中间时两个按钮仍然按得到
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = metrics.spacingMd)
+                .padding(bottom = metrics.spacingMd),
+            horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm),
+        ) {
+            AppPillButton(
+                text = if (isTesting) "连接中…" else "测试连接",
+                onClick = onTestConnection,
+                modifier = Modifier.weight(1f),
+                variant = PillVariant.Secondary,
+                enabled = !isTesting,
             )
-        }
-
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm)) {
-                AppPillButton(
-                    text = if (isTesting) "连接中…" else "测试连接",
-                    onClick = onTestConnection,
-                    modifier = Modifier.weight(1f),
-                    variant = PillVariant.Secondary,
-                    enabled = !isTesting,
-                )
-                AppPillButton(
-                    text = "保存并进入",
-                    onClick = onSave,
-                    modifier = Modifier.weight(1f),
-                    // 主机为空或端口越界时直接禁用：这类输入归一也会通过（端口范围不在归一里），
-                    // 放它走到底只会存进一个连不上的地址
-                    enabled = !isTesting && state.addressSaveEnabled,
-                )
-            }
-        }
-
-        item { SettingsHint() }
-
-        // 更新区放在最后：它是最不紧急的一块，但"连服务器"这个问题解决不了时，
-        // 用户很可能就是需要换一个更新的版本再来试
-        item {
-            UpdateCard(
-                state = state,
-                onCheckUpdate = onCheckUpdate,
-                onDownloadUpdate = onDownloadUpdate,
-                onCancelUpdate = onCancelUpdate,
+            AppPillButton(
+                text = "保存并进入",
+                onClick = onSave,
+                modifier = Modifier.weight(1f),
+                // 主机为空或端口越界时直接禁用：这类输入归一也会通过（端口范围不在归一里），
+                // 放它走到底只会存进一个连不上的地址
+                enabled = !isTesting && state.addressSaveEnabled,
             )
         }
     }
@@ -189,62 +196,6 @@ fun ServerSettingsScreen(
  * 点一下立刻换肤（状态在主题入口那一层），没有"保存"步骤 —— 外观是可逆的即时选择，
  * 让它走一次保存流程只会让用户犹豫「我改了吗」。
  */
-@Composable
-private fun ThemeModeSection(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "外观",
-            color = colors.textPrimary,
-            fontSize = metrics.fontSubtitle,
-        )
-        Spacer(modifier = Modifier.height(metrics.spacingSm))
-        Row(horizontalArrangement = Arrangement.spacedBy(metrics.spacingSm)) {
-            AppChip(
-                label = "浅色",
-                selected = themeMode == ThemeMode.Light,
-                onClick = { onThemeChange(ThemeMode.Light) },
-            )
-            AppChip(
-                label = "深色",
-                selected = themeMode == ThemeMode.Dark,
-                onClick = { onThemeChange(ThemeMode.Dark) },
-            )
-        }
-    }
-}
-
-// 标题区：一句说明"这是干什么的"，避免用户把地址填成网页版收藏夹里的完整页面地址。
-@Composable
-private fun SettingsHeader(canClose: Boolean, onClose: () -> Unit) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = "连接服务器", color = colors.textPrimary, fontSize = metrics.fontDisplay)
-            // 标题→说明单独给一档（spacingSm），不跟卡片间距（spacingMd）共用：
-            // 说明文字在当前宽度下会折成两行，8dp 时第二行会顶到标题下缘，看起来像标题的续行。
-            Spacer(modifier = Modifier.height(metrics.spacingSm))
-            Text(
-                text = "填拾光集服务端在局域网里的地址，填完可以先测试再保存",
-                color = colors.textFaint,
-                fontSize = metrics.fontCaption,
-            )
-        }
-        if (canClose) {
-            AppIconButton(onClick = onClose) {
-                CloseIcon(color = colors.textPrimary)
-            }
-        }
-    }
-}
-
 /**
  * 地址输入区。
  *
@@ -266,10 +217,17 @@ private fun AddressField(
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(text = "服务器地址", color = colors.textFaint, fontSize = metrics.fontCaption)
-        Spacer(modifier = Modifier.height(metrics.spacingXs))
-
+    // 输入区缩进到标题文字起始处（图标宽 + 间距）：与卡片内其它行的左边缘对齐，
+    // 否则输入框会比上面的标题更靠左，看着像另一个层级的东西
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = metrics.sizeRowIcon + metrics.spacingSm,
+                end = metrics.spacingMd,
+                bottom = metrics.spacingSm,
+            ),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -372,17 +330,26 @@ private fun ConnectionStatusCard(state: HomeUiState) {
         is ConnectionTestState.Failure -> colors.textSecondary to "连接失败：${testState.message}"
     }
 
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(metrics.sizeDot)
-                    .clip(RoundedCornerShape(metrics.radiusPill))
-                    .background(dotColor),
-            )
-            Spacer(modifier = Modifier.width(metrics.spacingSm))
-            Text(text = message, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
-        }
+    // 状态已经长在「连接」这张卡里，不再套第二层卡片 —— 套了会多出一圈边距，
+    // 看起来像卡片里又贴了一张卡片
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = metrics.sizeRowIcon + metrics.spacingSm,
+                end = metrics.spacingMd,
+                bottom = metrics.spacingSm,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(metrics.sizeDot)
+                .clip(RoundedCornerShape(metrics.radiusPill))
+                .background(dotColor),
+        )
+        Spacer(modifier = Modifier.width(metrics.spacingSm))
+        Text(text = message, color = colors.textSecondary, fontSize = metrics.fontSubtitle)
     }
 }
 
@@ -398,7 +365,13 @@ private fun ConnectionIdleHint(text: String) {
     val metrics = AppTheme.metrics
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = metrics.spacingXs),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = metrics.sizeRowIcon + metrics.spacingSm,
+                end = metrics.spacingMd,
+                bottom = metrics.spacingSm,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -449,14 +422,13 @@ private const val PORT_FIELD_WIDTH_UNITS = 3f
 private const val TESTING_MESSAGE = "正在连接服务器…"
 
 /**
- * 账号块：登录入口与登录态摘要。
+ * 账号块：登录态摘要与账号相关动作。
  *
- * 未登录只给「登录」（点开弹层）；已登录显示有效期摘要 + 「退出登录」。
  * 有效期写"30 天内有效 / 3 天内有效"而不是精确时刻：那个时刻是客户端按服务端 TTL 推算的，
  * 显示成精确时间会让人以为它是权威值（真正的判定在服务端）。
  *
- * "服务端未设置密码"的提示放在这里而不是弹层里：登录弹层关掉就看不到了，
- * 而这条提示是"安全性建议"，应该在设置页一直留着。
+ * "服务端未设置密码"的提示留在块内：这条是安全性建议，应该在设置页一直看得到，
+ * 不能放进登录弹层（弹层一关就没了）。
  */
 @Composable
 private fun AccountCard(
@@ -467,225 +439,57 @@ private fun AccountCard(
 ) {
     val colors = AppTheme.colors
     val metrics = AppTheme.metrics
+    // 分隔线缩进到标题文字起始处：与行内图标右边缘对齐，线不会顶到图标下面
+    val dividerIndent = metrics.sizeRowIcon + metrics.spacingSm
 
-    AppCard {
-        Text(text = "账号", color = colors.textFaint, fontSize = metrics.fontCaption)
-        Spacer(modifier = Modifier.height(metrics.spacingXs))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = state.authSummary,
-                color = colors.textPrimary,
-                fontSize = metrics.fontSubtitle,
-                modifier = Modifier.weight(1f),
-            )
-            if (state.auth.loggedIn) {
-                AppPillButton(
-                    text = "退出登录",
-                    onClick = onLogout,
-                    variant = PillVariant.Secondary,
-                    size = PillSize.Compact,
-                )
-            } else {
-                AppPillButton(
-                    text = "登录",
-                    onClick = onLogin,
-                    size = PillSize.Compact,
-                )
-            }
-        }
-        // 改密入口只在登录后给：服务端 /api/change-password 需要鉴权
-        // （未设密码的服务器要先"空密码登录"拿到 token，才能设置第一个密码）
+    AppCard(padding = 0.dp) {
+        AppSettingsRow(
+            title = "登录状态",
+            value = state.authSummary,
+            leading = { UserIcon(color = colors.textSecondary) },
+        )
+
+        AppDivider(indent = dividerIndent)
+        AppSettingsRow(
+            title = if (state.auth.loggedIn) "修改密码" else "登录",
+            trailing = { ChevronRightIcon(color = colors.textGhost) },
+            // 改密入口只在登录后给：服务端 /api/change-password 需要鉴权
+            // （未设密码的服务器要先"空密码登录"拿到 token，才能设置第一个密码）
+            onClick = if (state.auth.loggedIn) onOpenChangePassword else onLogin,
+        )
+
         if (state.auth.loggedIn) {
-            Spacer(modifier = Modifier.height(metrics.spacingXs))
-            AppPillButton(
-                text = "修改密码",
-                onClick = onOpenChangePassword,
-                variant = PillVariant.Secondary,
-                size = PillSize.Compact,
+            AppDivider(indent = dividerIndent)
+            AppSettingsRow(
+                title = "退出登录",
+                danger = true,
+                onClick = onLogout,
             )
         }
+
         if (state.auth.noPassword) {
-            Spacer(modifier = Modifier.height(metrics.spacingXs))
             Text(
                 text = "这台服务器还没有设置访问密码，任何人都能直接进入，建议尽快在服务端设置",
                 color = colors.textFaint,
                 fontSize = metrics.fontMicro,
+                modifier = Modifier.padding(
+                    start = dividerIndent,
+                    end = metrics.spacingMd,
+                    bottom = metrics.spacingSm,
+                ),
             )
         }
     }
 }
 
 /**
- * 应用更新区。
+ * 「服务器地址」行右侧的状态摘要。
  *
- * 位置与依赖都很克制：它不读服务器地址、不读登录态，因为「连接服务器」页在**还没连上**时就要显示，
- * 而更新包来自 GitHub —— 连不连得上自家服务端与能不能升级是两件事。
- *
- * 失败一律内联显示在本卡片里（不写全局那一行提示槽）：检查更新是次要动作，
- * 它失败绝不能盖掉「登录已过期」「保存失败」这类与用户当前操作直接相关的提示。
+ * 只说连没连上；具体失败原因在下面那一行展开 —— 摘要位置窄，塞长句会被挤成两行。
  */
-@Composable
-private fun UpdateCard(
-    state: HomeUiState,
-    onCheckUpdate: () -> Unit,
-    onDownloadUpdate: () -> Unit,
-    onCancelUpdate: () -> Unit,
-) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-    val currentVersion = state.localVersionName.ifEmpty { "未知" }
-
-    AppCard {
-        Text(text = "应用更新", color = colors.textFaint, fontSize = metrics.fontCaption)
-        Spacer(Modifier.fillMaxWidth().height(metrics.spacingXs))
-        Text(
-            text = "当前版本 $currentVersion",
-            color = colors.textSecondary,
-            fontSize = metrics.fontMicro,
-        )
-        Spacer(Modifier.fillMaxWidth().height(metrics.spacingSm))
-        UpdateStatusBlock(
-            update = state.update,
-            currentVersion = currentVersion,
-            onCheckUpdate = onCheckUpdate,
-            onDownloadUpdate = onDownloadUpdate,
-            onCancelUpdate = onCancelUpdate,
-        )
-    }
+private fun connectionSummary(state: HomeUiState): String = when (state.testState) {
+    ConnectionTestState.Idle -> "未连接"
+    ConnectionTestState.Testing -> "连接中…"
+    is ConnectionTestState.Success -> "已连接"
+    is ConnectionTestState.Failure -> "连接失败"
 }
-
-// 状态分发：每种状态一块小组件，避免一个函数里塞八种分支
-@Composable
-private fun UpdateStatusBlock(
-    update: UpdateUiState,
-    currentVersion: String,
-    onCheckUpdate: () -> Unit,
-    onDownloadUpdate: () -> Unit,
-    onCancelUpdate: () -> Unit,
-) {
-    when (update) {
-        UpdateUiState.Idle -> AppPillButton(
-            text = "检查更新",
-            onClick = onCheckUpdate,
-            variant = PillVariant.Secondary,
-        )
-
-        UpdateUiState.Checking -> AppPillButton(
-            text = "检查中…",
-            onClick = onCheckUpdate,
-            variant = PillVariant.Secondary,
-            enabled = false,
-        )
-
-        is UpdateUiState.Available -> UpdateAvailableBlock(update, onDownloadUpdate)
-        is UpdateUiState.Downloading -> UpdateDownloadingBlock(update, onCancelUpdate)
-        UpdateUiState.Latest -> UpdateStatusText("已是最新版本 $currentVersion")
-        UpdateUiState.InstallStarted -> UpdateStatusText("已调起系统安装界面，请在系统提示里确认安装")
-        is UpdateUiState.NeedPermission -> UpdatePermissionBlock(update.appLabel, onDownloadUpdate)
-        is UpdateUiState.Failed -> UpdateFailedBlock(update.message, onCheckUpdate)
-    }
-}
-
-// 有新版本：版本号 + 体积 + 更新说明 + 下载按钮
-@Composable
-private fun UpdateAvailableBlock(update: UpdateUiState.Available, onDownloadUpdate: () -> Unit) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-    val release = update.release
-
-    Text(
-        text = "新版本 ${release.versionName}",
-        color = colors.textPrimary,
-        fontSize = metrics.fontSubtitle,
-    )
-    if (release.sizeBytes > 0) {
-        Text(
-            text = "体积 ${formatBytes(release.sizeBytes)}",
-            color = colors.textFaint,
-            fontSize = metrics.fontMicro,
-        )
-    }
-    if (release.releaseNotes.isNotEmpty()) {
-        Spacer(Modifier.fillMaxWidth().height(metrics.spacingXs))
-        Text(
-            text = release.releaseNotes,
-            color = colors.textSecondary,
-            fontSize = metrics.fontMicro,
-        )
-    }
-    Spacer(Modifier.fillMaxWidth().height(metrics.spacingSm))
-    AppPillButton(text = "下载并安装", onClick = onDownloadUpdate)
-}
-
-// 下载中：进度文案 + 取消（取消回到可再次下载，不报错）
-@Composable
-private fun UpdateDownloadingBlock(
-    update: UpdateUiState.Downloading,
-    onCancelUpdate: () -> Unit,
-) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Text(
-        text = "正在下载 ${formatProgress(update.downloadedBytes, update.totalBytes)}",
-        color = colors.textPrimary,
-        fontSize = metrics.fontCaption,
-    )
-    Spacer(Modifier.fillMaxWidth().height(metrics.spacingSm))
-    AppPillButton(text = "取消", onClick = onCancelUpdate, variant = PillVariant.Ghost)
-}
-
-// 需授权：把"接下来做什么"写清楚，用户才知道去系统设置里开哪一项
-@Composable
-private fun UpdatePermissionBlock(appLabel: String, onDownloadUpdate: () -> Unit) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Text(
-        text = "请先允许「$appLabel」安装未知应用，然后回到这里重新点一次「下载并安装」",
-        color = colors.textPrimary,
-        fontSize = metrics.fontCaption,
-    )
-    Spacer(Modifier.fillMaxWidth().height(metrics.spacingSm))
-    AppPillButton(text = "重新下载并安装", onClick = onDownloadUpdate)
-}
-
-// 失败：内联原因 + 重试（不弹 toast、不占用全局提示槽）
-@Composable
-private fun UpdateFailedBlock(message: String, onCheckUpdate: () -> Unit) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Text(text = message, color = colors.textPrimary, fontSize = metrics.fontCaption)
-    Spacer(Modifier.fillMaxWidth().height(metrics.spacingSm))
-    AppPillButton(text = "重试", onClick = onCheckUpdate, variant = PillVariant.Secondary)
-}
-
-// 纯文本状态（已最新 / 已调起安装）共用一行
-@Composable
-private fun UpdateStatusText(text: String) {
-    val colors = AppTheme.colors
-    val metrics = AppTheme.metrics
-
-    Text(text = text, color = colors.textSecondary, fontSize = metrics.fontCaption)
-}
-
-// 下载进度文案：总大小未知时只报已下载，不显示百分比（避免出现 3% 才发现总量是猜的）
-private fun formatProgress(downloadedBytes: Long, totalBytes: Long): String {
-    if (totalBytes <= 0L) return formatBytes(downloadedBytes)
-    val percent = (downloadedBytes * PERCENT_SCALE / totalBytes).toInt()
-    return "$percent%（${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}）"
-}
-
-// 字节数转可读文本：更新包是 MB 级，KB/MB 两档足够
-private fun formatBytes(bytes: Long): String {
-    if (bytes < 0L) return "未知大小"
-    val kilobytes = bytes / BYTES_PER_KB
-    if (kilobytes < BYTES_PER_KB) return "${bytes / BYTES_PER_KB} KB"
-    val tenthsOfMegabyte = bytes * TEN / (BYTES_PER_KB * BYTES_PER_KB)
-    return "${tenthsOfMegabyte / TEN}.${tenthsOfMegabyte % TEN} MB"
-}
-
-private const val PERCENT_SCALE = 100L
-private const val BYTES_PER_KB = 1024L
-private const val TEN = 10L

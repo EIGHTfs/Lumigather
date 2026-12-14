@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="dsh-design" content="app 390x844" />
+<title>设置 · Lumigather</title>
+<link rel="stylesheet" href="tokens.css" />
+<link rel="stylesheet" href="app.css" />
+<style>
+  /* ===== 设置一级页：只留连接与账号，其余收进「更多设置」 ===== */
+
+  .navbar {
+    height: 52px;
+    flex: 0 0 52px;
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    padding: 0 var(--space-sm);
+  }
+
+  .navbar__back {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+    transition: background var(--dur) var(--ease), transform var(--dur-fast) var(--ease);
+  }
+
+  .navbar__back:active {
+    background: var(--mist-container);
+    transform: scale(0.92);
+  }
+
+  .navbar__title {
+    margin: 0;
+    text-align: center;
+    font-size: var(--font-title);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .group-label {
+    padding: var(--space-lg) var(--space-xs) var(--space-xs);
+    font-size: var(--font-caption);
+    font-weight: 500;
+    color: var(--ink-ghost);
+    letter-spacing: 0.02em;
+  }
+
+  .group-label:first-child {
+    padding-top: var(--space-xs);
+  }
+
+  .card {
+    background: var(--mist-lowest);
+    border-radius: var(--radius-xl);
+    padding: 0 var(--space-md);
+    box-shadow: var(--shadow-card);
+  }
+
+  .group + .group {
+    margin-top: 4px;
+  }
+
+  /* 行：高 56，单色线性图标 20，行间发丝线缩进对齐文字 */
+  .row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-height: 56px;
+    padding: var(--space-xs) 0;
+  }
+
+  .row + .row::before {
+    content: "";
+    position: absolute;
+    left: 32px;
+    right: 0;
+    top: 0;
+    height: 1px;
+    background: var(--rule-soft);
+  }
+
+  .row__icon {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    display: grid;
+    place-items: center;
+    color: var(--ink-muted);
+  }
+
+  .row__icon--placeholder {
+    visibility: hidden;
+  }
+
+  .row__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+  }
+
+  .row__label {
+    font-size: var(--font-body);
+    color: var(--ink);
+  }
+
+  .row__value {
+    font-size: var(--font-subtitle);
+    color: var(--ink-faint);
+    text-align: right;
+  }
+
+  .row__chevron {
+    flex: 0 0 auto;
+    color: #C3C7CE;
+    display: grid;
+    place-items: center;
+  }
+
+  .row--danger .row__label {
+    color: #B4483F;
+  }
+
+  /* 整行可点：更多设置入口 */
+  .row--link {
+    cursor: pointer;
+  }
+
+  /* 服务器地址：三段输入 */
+  .fields {
+    display: flex;
+    gap: var(--space-xs);
+    padding: 0 0 var(--space-sm) 32px;
+  }
+
+  .field {
+    height: 42px;
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-md);
+    background: var(--mist-low);
+    font-size: var(--font-body);
+    color: var(--ink);
+  }
+
+  .field--scheme {
+    flex: 0 0 auto;
+    color: var(--ink-faint);
+    font-size: var(--font-subtitle);
+  }
+
+  .field--host {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .field--host span {
+    color: var(--ink-faint);
+  }
+
+  .field--port {
+    flex: 0 0 76px;
+    justify-content: flex-end;
+    font-family: var(--font-num);
+  }
+
+  .hintline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 0 var(--space-sm) 32px;
+    font-size: var(--font-caption);
+    color: var(--ink-faint);
+  }
+
+  .hintline__dot {
+    width: 5px;
+    height: 5px;
+    flex: 0 0 5px;
+    border-radius: var(--radius-full);
+    background: var(--ink-ghost);
+  }
+
+  .footnote {
+    padding: var(--space-sm) var(--space-xs) 0;
+    font-size: var(--font-caption);
+    line-height: 1.65;
+    color: var(--ink-faint);
+  }
+
+  .dock__actions {
+    display: flex;
+    gap: var(--space-sm);
+  }
+
+  .dock__actions .btn {
+    flex: 1 1 0;
+  }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="statusbar">
+    <span class="statusbar__clock">9:41</span>
+    <span class="statusbar__icons">
+      <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor" aria-hidden="true">
+        <rect x="0" y="7" width="3" height="4" rx="1" />
+        <rect x="4.5" y="5" width="3" height="6" rx="1" />
+        <rect x="9" y="2.5" width="3" height="8.5" rx="1" />
+        <rect x="13.5" y="0" width="3" height="11" rx="1" />
+      </svg>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor" aria-hidden="true">
+        <path d="M8 9.5a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6Z" />
+        <path d="M4.6 6.2a4.9 4.9 0 0 1 6.8 0l-1.1 1.1a3.3 3.3 0 0 0-4.6 0L4.6 6.2Z" />
+        <path d="M2 3.6a8.6 8.6 0 0 1 12 0l-1.1 1.1a7 7 0 0 0-9.8 0L2 3.6Z" />
+      </svg>
+      <svg width="25" height="12" viewBox="0 0 25 12" fill="none" aria-hidden="true">
+        <rect x="0.5" y="0.5" width="21" height="11" rx="3.2" stroke="currentColor" stroke-opacity="0.4" />
+        <rect x="2" y="2" width="15" height="8" rx="2" fill="currentColor" />
+        <path d="M23 4.2v3.6a2 2 0 0 0 0-3.6Z" fill="currentColor" fill-opacity="0.4" />
+      </svg>
+    </span>
+  </div>
+
+  <div class="navbar">
+    <button class="navbar__back" type="button" aria-label="返回">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 4.5L6.5 10l5.5 5.5" />
+      </svg>
+    </button>
+    <h1 class="navbar__title">设置</h1>
+    <span></span>
+  </div>
+
+  <div class="content">
+    <div class="group">
+      <div class="group-label">连接</div>
+      <div class="card">
+        <div class="row">
+          <span class="row__icon">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <rect x="2.8" y="3.4" width="14.4" height="6.2" rx="1.8" />
+              <rect x="2.8" y="11.4" width="14.4" height="6.2" rx="1.8" />
+              <path d="M5.6 6.5h.01M5.6 14.5h.01" stroke-width="2" />
+            </svg>
+          </span>
+          <span class="row__body">
+            <span class="row__label">服务器地址</span>
+            <span class="row__value">未连接</span>
+          </span>
+        </div>
+        <div class="fields">
+          <span class="field field--scheme">http://</span>
+          <span class="field field--host"><span>10.0.0.2 或 nas.local</span></span>
+          <span class="field field--port num">8081</span>
+        </div>
+        <div class="hintline">
+          <span class="hintline__dot"></span>
+          <span>填好后可以先点「测试连接」确认能通</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-label">账号</div>
+      <div class="card">
+        <div class="row">
+          <span class="row__icon">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <circle cx="10" cy="6.6" r="3.4" />
+              <path d="M3.6 16.8c0-3.2 2.9-5.4 6.4-5.4s6.4 2.2 6.4 5.4" />
+            </svg>
+          </span>
+          <span class="row__body">
+            <span class="row__label">登录状态</span>
+            <span class="row__value">已登录 · 30 天内有效</span>
+          </span>
+        </div>
+        <div class="row">
+          <span class="row__icon row__icon--placeholder"></span>
+          <span class="row__body">
+            <span class="row__label">修改密码</span>
+          </span>
+          <span class="row__chevron">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5.2 3L9.5 7 5.2 11" />
+            </svg>
+          </span>
+        </div>
+        <div class="row row--danger">
+          <span class="row__icon row__icon--placeholder"></span>
+          <span class="row__body">
+            <span class="row__label">退出登录</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-label">更多</div>
+      <div class="card">
+        <div class="row row--link">
+          <span class="row__icon">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M3.4 6.6h13.2M3.4 13.4h13.2" />
+              <circle cx="7.8" cy="6.6" r="2.3" fill="#FBFCFF" stroke="currentColor" stroke-width="1.6" />
+              <circle cx="12.8" cy="13.4" r="2.3" fill="#FBFCFF" stroke="currentColor" stroke-width="1.6" />
+            </svg>
+          </span>
+          <span class="row__body">
+            <span class="row__label">更多设置</span>
+          </span>
+          <span class="row__chevron">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5.2 3L9.5 7 5.2 11" />
+            </svg>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="footnote">保存后立即生效，并进入主界面。地址与账号只在本次安装内保存。</div>
+  </div>
+
+  <div class="dock">
+    <div class="dock__actions">
+      <button class="btn btn--ghost" type="button">测试连接</button>
+      <button class="btn btn--primary" type="button">保存并进入</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

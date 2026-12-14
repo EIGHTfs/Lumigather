@@ -57,6 +57,7 @@ import ui.screens.download.ImageDownloader
 import ui.screens.download.createImageDownloader
 import ui.screens.main.HomeScreen
 import ui.screens.settings.ServerAddressStore
+import ui.screens.settings.MoreSettingsScreen
 import ui.screens.settings.ServerSettingsScreen
 import ui.screens.settings.createServerAddressStore
 import ui.screens.sidebar.CategoryEditSheet
@@ -109,14 +110,45 @@ fun AppRoot(
     // 读 state 的字段即订阅：任何 mutate 都会让下面重画
     val state = stateHolder.state
 
+    // 设置界面内部的两级导航。放本地 remember 而不是塞进 HomeUiState：
+    // 它只是"当前在看哪一页"，没有任何业务含义，也不该被状态层的启动链路重置
+    var moreSettingsOpen by remember { mutableStateOf(false) }
+
     // 启动链路只跑一次：读地址 → 恢复登录态 →（没配就进设置态）分类 → 第一页 → 后台补张数
     LaunchedEffect(stateHolder) { stateHolder.bootstrap() }
     // 服务器自述单独起一条协程：信息性请求，不该挡住首屏的分类与图片加载
     LaunchedEffect(stateHolder) { stateHolder.refreshHostInfo() }
 
-    registerBackHandling(state = state, stateHolder = stateHolder)
+    // 设置界面整个关掉时把二级页复位：不然下次再进来会直接落在「更多设置」上
+    LaunchedEffect(state.settingsOpen) {
+        if (!state.settingsOpen) {
+            moreSettingsOpen = false
+        }
+    }
+
+    registerBackHandling(
+        state = state,
+        stateHolder = stateHolder,
+        moreSettingsOpen = moreSettingsOpen,
+        onCloseMoreSettings = { moreSettingsOpen = false },
+    )
 
     if (state.settingsOpen) {
+        // 二级页：外观与更新。返回键由 registerBackHandling 接管，先回一级页
+        if (moreSettingsOpen) {
+            MoreSettingsScreen(
+                themeMode = themeMode,
+                onThemeChange = onThemeChange,
+                state = state,
+                // 更新用 AppRoot 的作用域：二级页只是设置界面的一个分支，
+                // 退回一级页不该把正在下载的任务一起取消
+                onCheckUpdate = { scope.launch { stateHolder.checkUpdate() } },
+                onDownloadUpdate = { scope.launch { stateHolder.downloadAndInstallUpdate() } },
+                onCancelUpdate = stateHolder::cancelUpdate,
+                onBack = { moreSettingsOpen = false },
+                modifier = modifier,
+            )
+        } else {
         ServerSettingsScreen(
             state = state,
             onToggleScheme = stateHolder::toggleAddressScheme,
@@ -127,8 +159,7 @@ fun AppRoot(
             onLogin = stateHolder::openLoginSheet,
             onLogout = { scope.launch { stateHolder.logout() } },
             onClose = stateHolder::closeSettings,
-            themeMode = themeMode,
-            onThemeChange = onThemeChange,
+            onOpenMoreSettings = { moreSettingsOpen = true },
             // 改密：输入走同步更新，提交要用挂起（一次网络往返）
             onOpenChangePassword = stateHolder::openChangePasswordSheet,
             onOldPasswordChange = stateHolder::updateChangePasswordOld,
@@ -136,13 +167,9 @@ fun AppRoot(
             onConfirmPasswordChange = stateHolder::updateChangePasswordConfirm,
             onSubmitChangePassword = { scope.launch { stateHolder.submitChangePassword() } },
             onDismissChangePassword = stateHolder::closeChangePasswordSheet,
-            // 更新用 AppRoot 这个 composable 的作用域（不是设置页内部的）：设置页只是它的一个分支，
-            // 关掉设置页不该把正在下载的任务一起取消
-            onCheckUpdate = { scope.launch { stateHolder.checkUpdate() } },
-            onDownloadUpdate = { scope.launch { stateHolder.downloadAndInstallUpdate() } },
-            onCancelUpdate = stateHolder::cancelUpdate,
             modifier = modifier,
         )
+        }
     } else {
         // 下载用 AppRoot 自己的作用域而不是 MainScaffold 的：下载是一次有副作用的写文件动作，
         // 半路被取消会留下未完成的相册条目。而 MainScaffold 会随"进设置界面"被移出组合，
@@ -202,11 +229,18 @@ fun AppRoot(
  * 目录上级排在侧栏之后：侧栏是叠加层，先关叠加层再退目录。
  */
 @Composable
-private fun registerBackHandling(state: HomeUiState, stateHolder: HomeStateHolder) {
+private fun registerBackHandling(
+    state: HomeUiState,
+    stateHolder: HomeStateHolder,
+    moreSettingsOpen: Boolean,
+    onCloseMoreSettings: () -> Unit,
+) {
     // goUp 是 suspend（要发请求拉上一级），而 BackHandler 回调不是挂起上下文，所以借一个 scope。
     val actionScope = rememberCoroutineScope()
     when {
         state.loginSheetOpen -> BackHandler { stateHolder.closeLoginSheet() }
+        // 二级页开着时先回一级页：直接退掉整个设置界面会让用户丢掉刚看到的层级
+        state.settingsOpen && moreSettingsOpen -> BackHandler { onCloseMoreSettings() }
         state.settingsOpen && state.hasSavedAddress -> BackHandler { stateHolder.closeSettings() }
         state.settingsOpen -> Unit
         state.leftSidebarOpen || state.rightSidebarOpen -> BackHandler { stateHolder.closeSidebars() }

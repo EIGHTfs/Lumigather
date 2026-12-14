@@ -44,6 +44,10 @@ internal object RawColors {
     // 主色种子：蓝紫，浅色主题直接用，暗色主题提亮后使用
     val accentSeed = Color(0xFF4B67B4.toInt())
 
+    // 危险动作（退出登录、删除这类不可撤销的操作）：暗红。
+    // 不用纯红 —— 纯红在浅蓝灰底上刺眼，且读起来像「出错了」；暗一档才读成「请慎重」
+    val dangerSeed = Color(0xFFB4483F.toInt())
+
     // 暗色（night 夜）三基色：规范只给了顶/底/基准三档，其余层级由这三档混出
     val nightTop = Color(0xFF1D222C.toInt())
     val nightBottom = Color(0xFF1B1C23.toInt())
@@ -72,6 +76,9 @@ internal object RawAlpha {
 
     /** 暗色主色提亮比例：种子色直接铺在深底上对比不足 */
     const val DarkLiftPrimary = 0.18f
+
+    // 暗色危险色提亮比例：暗红压在 night 底上几乎看不出是红，要比主色提得更多才认得出
+    const val DarkLiftDanger = 0.32f
 
     /** 暗色文字降级三档的比例下限，依次对应 secondary / faint / ghost */
     const val DarkTextSecondary = 0.22f
@@ -156,4 +163,16 @@ internal object RawSize {
     /** 投影：静止 2、浮起面板 6 */
     val elevationResting: Dp = 2.dp
     val elevationRaised: Dp = 6.dp
+
+    // 设置行标准高度：一行一件事 + 44dp 可点区，56 是两者的折中
+    val row: Dp = 56.dp
+
+    // 设置行左侧图标方框：比 inlineIcon(16) 大一圈，撑得起「一行一件事」的视觉重量
+    val rowIcon: Dp = 20.dp
+
+    // 分段控件单项高度：比 chip 紧凑档(34) 略高，让二选一的选中块看着更实在
+    val segment: Dp = 36.dp
+
+    // 分段容器内缩：选中块四周留一圈容器底色，才有「浮起」而不是「整块换色」
+    val segmentInset: Dp = 2.dp
 }

@@ -23,6 +23,7 @@ import com.tencent.kuikly.compose.ui.graphics.lerp
  * @property textGhost 占位符与禁用态
  * @property primary 主操作色（选中胶囊、主按钮、强调数字）
  * @property onPrimary 铺在主色上的文字/图标
+ * @property danger 不可撤销动作的文字色（退出登录、删除）；只用于文字，不做大色块
  * @property rule 极少数必须的分隔线
  * @property shadow 投影底色（透明度已含在内，调用方直接用，不要再自己乘 alpha）
  */
@@ -43,6 +44,7 @@ data class Colors(
     val textGhost: Color,
     val primary: Color,
     val onPrimary: Color,
+    val danger: Color,
     val rule: Color,
     val shadow: Color,
 ) {
@@ -68,6 +70,7 @@ data class Colors(
             textGhost = RawColors.inkGhost,
             primary = RawColors.accentSeed,
             onPrimary = RawColors.mistLowest,
+            danger = RawColors.dangerSeed,
             rule = RawColors.ruleLight,
             shadow = RawColors.shadowInk.copy(alpha = RawAlpha.ShadowOnLight),
         )
@@ -94,6 +97,7 @@ data class Colors(
             textGhost = lerp(RawColors.mistLowest, RawColors.nightBase, RawAlpha.DarkTextGhost),
             primary = lerp(RawColors.accentSeed, RawColors.mistLowest, RawAlpha.DarkLiftPrimary),
             onPrimary = RawColors.nightBase,
+            danger = lerp(RawColors.dangerSeed, RawColors.mistLowest, RawAlpha.DarkLiftDanger),
             rule = lerp(RawColors.nightTop, RawColors.mistLowest, RawAlpha.DarkLiftRule),
             shadow = RawColors.shadowInk.copy(alpha = RawAlpha.ShadowOnDark),
         )
