@@ -20,6 +20,8 @@ import com.eightfs.lumigather.data.AppUpdatePlatform
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.CategoryCountStore
+import com.eightfs.lumigather.data.VIRTUAL_COUNT_FAVORITES
+import com.eightfs.lumigather.data.VIRTUAL_COUNT_GUEST
 import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.relativePath
 import com.eightfs.lumigather.data.SearchHit
@@ -286,6 +288,9 @@ data class HomeUiState(
     // 收藏条目的规范化 src 集合：判断"当前这张图收没收藏"用它（O(1)，且不依赖列表顺序）
     val favoriteSrcs: Set<String> = emptySet(),
     val guestImages: List<ImageItem> = emptyList(),
+    // 收藏 / 游客的张数：列表还没拉回来时先显示上次缓存的值，拉回来后用列表长度覆盖
+    val favoriteCount: Int = 0,
+    val guestCount: Int = 0,
     val favoritesLoading: Boolean = false,
     val guestLoading: Boolean = false,
     // 正在添加/移除的那条 src（非空 = 操作中 → 按钮禁用，防连点）
@@ -341,12 +346,12 @@ data class HomeUiState(
 
             ContentFilter.Favorites -> TopBarContent(
                 title = "收藏",
-                subtitle = if (favoriteImages.isEmpty()) null else "${favoriteImages.size} 张",
+                subtitle = if (favoriteCount == 0) null else "$favoriteCount 张",
             )
 
             ContentFilter.Guest -> TopBarContent(
                 title = "游客",
-                subtitle = if (guestImages.isEmpty()) null else "${guestImages.size} 张",
+                subtitle = if (guestCount == 0) null else "$guestCount 张",
             )
 
             ContentFilter.Search -> TopBarContent(
@@ -378,8 +383,8 @@ data class HomeUiState(
                 }
             }
 
-            ContentFilter.Favorites -> "收藏 · ${favoriteImages.size}"
-            ContentFilter.Guest -> "游客 · ${guestImages.size}"
+            ContentFilter.Favorites -> "收藏 · $favoriteCount"
+            ContentFilter.Guest -> "游客 · $guestCount"
             ContentFilter.Search -> "搜索 · ${searchResult?.size ?: 0} 个目录"
         }
 
@@ -689,6 +694,11 @@ class HomeStateHolder(
         repositoryProvider = { repository },
         tokenProvider = { authTokenStore.read()?.token.orEmpty() },
         onRequestLogin = authController::openLoginSheet,
+        // 张数缓存：列表拉回来后写一次，下次启动首屏就能先显示
+        categoryCountStoreProvider = { categoryCountStoreProvider?.invoke() ?: createCategoryCountStore() },
+        serverKeyProvider = {
+            runCatching { ServerAddressRules.normalize(addressStore.read()).orEmpty() }.getOrDefault("")
+        },
     )
 
     // 当前生效的仓库；地址未配置时为 null（此时界面在设置态）。
@@ -710,11 +720,32 @@ class HomeStateHolder(
         // 先恢复登录态：它只依赖本地存储与当前时间，与服务器是否可达无关
         restoreAuthSession()
         attachRepository(savedAddress)
+        // 首屏先显示上次的张数：收藏/游客的张数要等列表拉回来才有，不先填就是「0」
+        applyCachedVirtualCounts()
         refreshContent()
-        // 收藏与游客列表是游客可见的公共数据，启动时顺手拉一次：左栏两个入口要显示数量，
-        // 不拉的话用户会看到"收藏 0"以为自己的收藏丢了
-        favorite.loadFavorites()
-        favorite.loadGuestUploads()
+    }
+
+    /**
+     * 用本地缓存把收藏 / 游客的张数先填上。
+     *
+     * 读不到就当没有 —— 缓存是增强不是真源，不影响后面真正拉列表。
+     */
+    private fun applyCachedVirtualCounts() {
+        val store = runCatching {
+            categoryCountStoreProvider?.invoke() ?: createCategoryCountStore()
+        }.getOrNull() ?: return
+        val serverKey = runCatching {
+            ServerAddressRules.normalize(addressStore.read()).orEmpty()
+        }.getOrDefault("")
+        if (serverKey.isBlank()) return
+        val cached = runCatching { store.readVirtualCounts(serverKey) }.getOrNull().orEmpty()
+        if (cached.isEmpty()) return
+        mutate {
+            it.copy(
+                favoriteCount = cached[VIRTUAL_COUNT_FAVORITES] ?: it.favoriteCount,
+                guestCount = cached[VIRTUAL_COUNT_GUEST] ?: it.guestCount,
+            )
+        }
     }
 
     // 设置界面：地址读写、连接测试、进/出设置界面都委托给设置子状态机。
@@ -1217,7 +1248,12 @@ class HomeStateHolder(
 
     // 地址落定之后的主链路：分类 → 第一页 → 后台补张数（全部在浏览子状态机里）
     private suspend fun refreshContent() {
-        browse.refreshContent()
+        // 收藏/游客在分类落定后立刻拉（回调），与首屏页、张数探测并行 ——
+        // 它们的分类归一变需要 state.categories，所以不能抢在分类之前
+        browse.refreshContent(onCategoriesReady = {
+            favorite.loadFavorites()
+            favorite.loadGuestUploads()
+        })
         // 初次加载要等浏览子状态机选出第一个分类才知道目录，所以这里是"分类落定后立刻扫"；
         // 用户切分类时走 selectFilter()，那条路径是真并行。
         archive.loadArchives(state.selectedCategoryView?.rootPath.orEmpty())
@@ -1225,9 +1261,8 @@ class HomeStateHolder(
 
     // 换服务器后要把"所有来自服务器的数据"重新拉一遍：分类图之外还有收藏与游客上传
     private suspend fun reloadAfterAddressChange() {
+        // 收藏/游客的重新加载已包含在 refreshContent 的 onCategoriesReady 回调里
         refreshContent()
-        favorite.loadFavorites()
-        favorite.loadGuestUploads()
     }
 }
 

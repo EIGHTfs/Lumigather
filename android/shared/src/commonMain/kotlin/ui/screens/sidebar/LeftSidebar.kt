@@ -318,14 +318,14 @@ private fun VirtualViewRows(state: HomeUiState, onSelectFilter: (ContentFilter) 
             glyph = "",
             iconSlot = { HeartIcon(filled = true, color = AppTheme.colors.textSecondary) },
             title = "收藏",
-            count = state.favoriteImages.size,
+            count = state.favoriteCount,
             selected = state.filter == ContentFilter.Favorites,
             onClick = { onSelectFilter(ContentFilter.Favorites) },
         )
         VirtualViewRow(
             glyph = GLYPH_GUEST,
             title = "游客",
-            count = state.guestImages.size,
+            count = state.guestCount,
             selected = state.filter == ContentFilter.Guest,
             onClick = { onSelectFilter(ContentFilter.Guest) },
         )

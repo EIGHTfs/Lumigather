@@ -67,6 +67,7 @@ class TopBarContentTest {
         val favorites = HomeUiState(
             filter = ContentFilter.Favorites,
             favoriteImages = listOf(image("a.jpg"), image("b.jpg")),
+            favoriteCount = 2,
         )
         assertEquals("收藏", favorites.topBarContent.title)
         assertEquals("2 张", favorites.topBarContent.subtitle)

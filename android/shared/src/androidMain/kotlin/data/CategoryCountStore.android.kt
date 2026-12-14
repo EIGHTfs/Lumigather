@@ -19,6 +19,7 @@ import ui.screens.settings.AndroidHostContext
 import ui.screens.settings.SETTINGS_PREFERENCES_NAME
 
 private const val KEY_CATEGORY_COUNTS = "category_counts_v1"
+private const val KEY_VIRTUAL_COUNTS = "virtual_counts_v1"
 
 private class SharedPreferencesCategoryCountStore(
     private val context: Context,
@@ -30,7 +31,7 @@ private class SharedPreferencesCategoryCountStore(
     override fun readCounts(serverKey: String): Map<String, Int> {
         if (serverKey.isBlank()) return emptyMap()
         return runCatching {
-            val table = readTable()
+            val table = readTable(KEY_CATEGORY_COUNTS)
             val perServer = table.optJSONObject(serverKey) ?: return emptyMap()
             val result = mutableMapOf<String, Int>()
             perServer.keys().forEach { name ->
@@ -46,7 +47,7 @@ private class SharedPreferencesCategoryCountStore(
         if (serverKey.isBlank() || counts.isEmpty()) return
         // 静默：写不进去只意味着「下次启动没有旧数字可先显示」，不该影响这次刷新
         runCatching {
-            val table = readTable()
+            val table = readTable(KEY_CATEGORY_COUNTS)
             val perServer = JSONObject()
             counts.forEach { (name, count) -> perServer.put(name, count) }
             table.put(serverKey, perServer)
@@ -54,18 +55,48 @@ private class SharedPreferencesCategoryCountStore(
         }
     }
 
+    override fun readVirtualCounts(serverKey: String): Map<String, Int> {
+        if (serverKey.isBlank()) return emptyMap()
+        return runCatching {
+            val perServer = readTable(KEY_VIRTUAL_COUNTS).optJSONObject(serverKey) ?: return emptyMap()
+            val result = mutableMapOf<String, Int>()
+            perServer.keys().forEach { key ->
+                val count = perServer.optInt(key, -1)
+                if (count >= 0) result[key] = count
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    override fun writeVirtualCount(serverKey: String, key: String, count: Int) {
+        if (serverKey.isBlank() || count < 0) return
+        runCatching {
+            val table = readTable(KEY_VIRTUAL_COUNTS)
+            // 只改这一个键，另一个留着：收藏与游客是两个独立列表
+            val perServer = table.optJSONObject(serverKey) ?: JSONObject()
+            perServer.put(key, count)
+            table.put(serverKey, perServer)
+            preferences.edit().putString(KEY_VIRTUAL_COUNTS, table.toString()).apply()
+        }
+    }
+
     override fun clearServer(serverKey: String) {
         if (serverKey.isBlank()) return
         runCatching {
-            val table = readTable()
+            val table = readTable(KEY_CATEGORY_COUNTS)
             table.remove(serverKey)
-            preferences.edit().putString(KEY_CATEGORY_COUNTS, table.toString()).apply()
+            val virtualTable = readTable(KEY_VIRTUAL_COUNTS)
+            virtualTable.remove(serverKey)
+            preferences.edit()
+                .putString(KEY_CATEGORY_COUNTS, table.toString())
+                .putString(KEY_VIRTUAL_COUNTS, virtualTable.toString())
+                .apply()
         }
     }
 
     // 读整张表：坏数据（不是合法 JSON）当作空表，不要让一次解析失败永久瘫痪缓存
-    private fun readTable(): JSONObject {
-        val raw = preferences.getString(KEY_CATEGORY_COUNTS, "").orEmpty()
+    private fun readTable(preferenceKey: String): JSONObject {
+        val raw = preferences.getString(preferenceKey, "").orEmpty()
         if (raw.isBlank()) return JSONObject()
         return runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
     }

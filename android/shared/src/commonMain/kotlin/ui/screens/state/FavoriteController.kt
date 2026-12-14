@@ -12,6 +12,7 @@ package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiError
 import com.eightfs.lumigather.data.ApiResult
+import com.eightfs.lumigather.data.CategoryCountStore
 import com.eightfs.lumigather.data.CategoryView
 import com.eightfs.lumigather.data.FavoriteEntry
 import com.eightfs.lumigather.data.FavoriteRequest
@@ -19,6 +20,8 @@ import com.eightfs.lumigather.data.ImageRef
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.MediaSrc
 import com.eightfs.lumigather.data.UploadedEntry
+import com.eightfs.lumigather.data.VIRTUAL_COUNT_FAVORITES
+import com.eightfs.lumigather.data.VIRTUAL_COUNT_GUEST
 import com.eightfs.lumigather.data.toImageItem
 
 class FavoriteController(
@@ -26,6 +29,9 @@ class FavoriteController(
     private val repositoryProvider: () -> LumigatherRepository?,
     private val tokenProvider: () -> String,
     private val onRequestLogin: () -> Unit,
+    // 收藏/游客张数缓存：列表拉回来后写一次，下次启动首屏先显示它
+    private val categoryCountStoreProvider: (() -> CategoryCountStore)? = null,
+    private val serverKeyProvider: () -> String = { "" },
 ) {
 
     /** 拉收藏列表（游客也能看）。失败给中文提示，不静默。 */
@@ -192,9 +198,11 @@ class FavoriteController(
             it.copy(
                 favoriteImages = images,
                 favoriteSrcs = uniqueEntries.map { it.src }.toSet(),
+                favoriteCount = images.size,
                 favoritesLoading = false,
             )
         }
+        writeVirtualCount(VIRTUAL_COUNT_FAVORITES, images.size)
     }
 
     /**
@@ -246,6 +254,8 @@ class FavoriteController(
                 favoriteImages = emptyList(),
                 favoriteSrcs = emptySet(),
                 guestImages = emptyList(),
+                favoriteCount = 0,
+                guestCount = 0,
                 favoritesLoading = false,
                 guestLoading = false,
                 favoriteActionSrc = "",
@@ -258,7 +268,15 @@ class FavoriteController(
             // 上传项的 url 与 src 都是相对地址（/uploads/xxx）；优先用 url（服务端明确给的可加载地址）
             entry.toImageItem(ImageRef.File(activeRepository.resolveMediaUrl(entry.url.ifBlank { entry.src })))
         }
-        channel.mutate { it.copy(guestImages = images, guestLoading = false) }
+        channel.mutate { it.copy(guestImages = images, guestCount = images.size, guestLoading = false) }
+        writeVirtualCount(VIRTUAL_COUNT_GUEST, images.size)
+    }
+
+    private fun writeVirtualCount(key: String, count: Int) {
+        val store = runCatching { categoryCountStoreProvider?.invoke() }.getOrNull() ?: return
+        val serverKey = runCatching { serverKeyProvider() }.getOrDefault("")
+        if (serverKey.isBlank()) return
+        runCatching { store.writeVirtualCount(serverKey, key, count) }
     }
 
     // 失败提示统一成「做什么 + 为什么」：只说"失败"用户没法判断该重试还是该去登录

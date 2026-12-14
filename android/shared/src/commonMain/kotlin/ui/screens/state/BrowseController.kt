@@ -12,6 +12,8 @@
 package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiResult
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import com.eightfs.lumigather.data.CachedLayer
 import com.eightfs.lumigather.data.CategoryCountStore
 import com.eightfs.lumigather.data.CategoryView
@@ -77,7 +79,7 @@ class BrowseController(
      * 张数统计放最后且不阻塞首屏：8 个分类各要扫一次盘（实测冷启动合计 25 秒），
      * 等它等于白屏 25 秒。
      */
-    suspend fun refreshContent() {
+    suspend fun refreshContent(onCategoriesReady: (suspend () -> Unit)? = null) {
         val activeRepository = repositoryProvider() ?: return
         channel.mutate { it.copy(isLoadingCategories = true, categoryError = null) }
         refreshServerStatus(activeRepository)
@@ -105,10 +107,16 @@ class BrowseController(
                 }
                 // 能拉到分类说明这台服务器可用：让设置态知道"现在有地址可退回了"
                 onServerReady()
-                if (initialCategoryName == null) return
-                // 切到该分类会自动带出它上次停留的目录层（restorePathFromMemory）
-                loadCategory(initialCategoryName)
-                fillCategoryCounts(categories.map { it.name })
+                // 分类已落进 state：此后互不依赖的三件事并行 ——
+                // 外部回调（收藏/游客加载）、首屏页、8 个分类的张数探测
+                coroutineScope {
+                    if (onCategoriesReady != null) launch { onCategoriesReady() }
+                    if (initialCategoryName != null) {
+                        // 切到该分类会自动带出它上次停留的目录层（restorePathFromMemory）
+                        launch { loadCategory(initialCategoryName) }
+                        launch { fillCategoryCounts(categories.map { it.name }) }
+                    }
+                }
             }
         }
     }

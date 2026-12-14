@@ -11,12 +11,22 @@
 
 package com.eightfs.lumigather.data
 
+/** 收藏 / 游客上传：虚拟分类的两把钥匙，和真实分类名分开存，避免重名 */
+const val VIRTUAL_COUNT_FAVORITES = "favorites"
+const val VIRTUAL_COUNT_GUEST = "guest"
+
 interface CategoryCountStore {
     /** 读某服务器下各分类的张数；没有记录返回空表。 */
     fun readCounts(serverKey: String): Map<String, Int>
 
     /** 记一整批张数（整体替换该服务器的表）。 */
     fun writeCounts(serverKey: String, counts: Map<String, Int>)
+
+    /** 读虚拟分类（收藏 / 游客）上次的张数；没有记录返回空表。 */
+    fun readVirtualCounts(serverKey: String): Map<String, Int>
+
+    /** 记一个虚拟分类的张数（键用 VIRTUAL_COUNT_*）。 */
+    fun writeVirtualCount(serverKey: String, key: String, count: Int)
 
     /** 清掉某服务器的记录（换服务器或清缓存时用）。 */
     fun clearServer(serverKey: String)
