@@ -13,7 +13,9 @@ package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiResult
 import com.eightfs.lumigather.data.CachedLayer
+import com.eightfs.lumigather.data.CategoryCountStore
 import com.eightfs.lumigather.data.CategoryView
+import com.eightfs.lumigather.data.CountState
 import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.DirPage
 import com.eightfs.lumigather.data.DEFAULT_COUNT_CONCURRENCY
@@ -34,6 +36,8 @@ class BrowseController(
     private val onServerReady: () -> Unit,
     // 目录位置记忆：读/写都只发生在这一层（UI 不需要任何回调）
     private val dirMemoryStoreProvider: (() -> DirMemoryStore)? = null,
+    // 分类张数缓存：启动先用上次的值，后台再刷新（省掉一轮 8 次扫盘，实测合计 3 秒多）
+    private val categoryCountStoreProvider: (() -> CategoryCountStore)? = null,
     // 当前服务器的规范化 key：多服务器隔离用，由 facade 注入（它才有地址存储）
     private val serverKeyProvider: () -> String = { "" },
     // 按层缓存：命中则零请求秒切；可注入以便测试计数请求次数
@@ -62,6 +66,11 @@ class BrowseController(
         runCatching { dirMemoryStoreProvider?.invoke() }.getOrNull()
     }
 
+    // 张数缓存：拿不到就当作没有缓存，不能因为它让分类加载失败
+    private val categoryCountStore: CategoryCountStore? by lazy {
+        runCatching { categoryCountStoreProvider?.invoke() }.getOrNull()
+    }
+
     /**
      * 主链路：服务端状态 → 分类列表 → 第一个分类的第一页 → 后台补各分类张数。
      *
@@ -80,12 +89,15 @@ class BrowseController(
 
             is ApiResult.Ok -> {
                 val categories = result.value
+                // 先用上次缓存的张数把数字填上：不用等这一轮 8 次扫盘（实测合计 3 秒多）。
+                // 缓存可能已经旧了 —— 后台的 fillCategoryCounts 马上会再刷一遍并覆盖
+                val categoriesWithCounts = applyCachedCounts(categories)
                 // 启动恢复：优先回到上次看的那个分类；没有记忆/记忆失效就用第一个
-                val initialCategoryName = resolveInitialCategoryName(categories)
+                val initialCategoryName = resolveInitialCategoryName(categoriesWithCounts)
                 channel.mutate {
                     it.copy(
                         isLoadingCategories = false,
-                        categories = categories,
+                        categories = categoriesWithCounts,
                         serverTitle = activeRepository.title,
                         // 筛选值是"分类"这一支；选谁由上面的恢复逻辑决定
                         filter = ContentFilter.Category(initialCategoryName.orEmpty()),
@@ -564,6 +576,22 @@ class BrowseController(
     }
 
     /**
+     * 用本地缓存的张数把分类数字填上。
+     *
+     * 只给「缓存里有」的分类填：没见过的分类仍保持 UNKNOWN，等后台探测。
+     * 缓存是增强不是真源 —— 读不到就当没有，不影响后面的刷新。
+     */
+    private fun applyCachedCounts(categories: List<CategoryView>): List<CategoryView> {
+        val store = categoryCountStore ?: return categories
+        val cached = runCatching { store.readCounts(serverKeyProvider()) }.getOrNull().orEmpty()
+        if (cached.isEmpty()) return categories
+        return categories.map { category ->
+            val count = cached[category.name] ?: return@map category
+            category.copy(imageCount = count, countState = CountState.READY)
+        }
+    }
+
+    /**
      * 后台补各分类张数。并发上限 3：单个请求要扫盘（实测最慢 3.4 秒），
      * 8 个全并发会把 NAS 的盘压住，3 个是"明显变快又不打爆"的折中。
      *
@@ -580,6 +608,14 @@ class BrowseController(
                     if (existing.name == updated.name) updated else existing
                 })
             }
+        }
+        // 整批刷完写一次缓存：每个分类写一次 = 8 次序列化，没必要
+        val store = categoryCountStore ?: return
+        val counts = activeRepository.categories()
+            .filter { it.countState == CountState.READY }
+            .associate { it.name to it.imageCount }
+        if (counts.isNotEmpty()) {
+            runCatching { store.writeCounts(serverKeyProvider(), counts) }
         }
     }
 }

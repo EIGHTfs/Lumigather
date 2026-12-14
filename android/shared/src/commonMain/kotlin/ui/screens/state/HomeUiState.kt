@@ -19,6 +19,7 @@ import com.eightfs.lumigather.data.AppUpdateClient
 import com.eightfs.lumigather.data.AppUpdatePlatform
 import com.eightfs.lumigather.data.AuthTokenStore
 import com.eightfs.lumigather.data.CategoryView
+import com.eightfs.lumigather.data.CategoryCountStore
 import com.eightfs.lumigather.data.DirMemoryStore
 import com.eightfs.lumigather.data.relativePath
 import com.eightfs.lumigather.data.SearchHit
@@ -38,6 +39,7 @@ import com.eightfs.lumigather.data.ImageItem
 import com.eightfs.lumigather.data.LumigatherRepository
 import com.eightfs.lumigather.data.MediaSrc
 import com.eightfs.lumigather.data.createAppUpdatePlatform
+import com.eightfs.lumigather.data.createCategoryCountStore
 import com.eightfs.lumigather.data.createDirMemoryStore
 import com.eightfs.lumigather.data.currentEpochMillis
 import ui.screens.createDefaultHttpTransport
@@ -572,6 +574,8 @@ class HomeStateHolder(
     private val appUpdatePlatformProvider: (() -> AppUpdatePlatform)? = null,
     // 目录位置记忆：默认走真实 SharedPreferences；单测注入内存实现
     private val dirMemoryStoreProvider: (() -> DirMemoryStore)? = null,
+    // 分类张数缓存：同上，默认 SharedPreferences；单测注入内存实现
+    private val categoryCountStoreProvider: (() -> CategoryCountStore)? = null,
     // 层校验结果的上报口：默认打印；测试注入计数/断言。校验本身不改变界面显示。
     private val onValidationIssues: (List<ValidationIssue>) -> Unit = { issues ->
         issues.forEach { issue ->
@@ -627,6 +631,8 @@ class HomeStateHolder(
         onServerReady = settings::markAddressSaved,
         // 目录位置记忆：读/写都只发生在浏览子状态机内部，UI 不需要任何回调
         dirMemoryStoreProvider = { dirMemoryStoreProvider?.invoke() ?: createDirMemoryStore() },
+        // 张数缓存：同样默认走真实 SharedPreferences
+        categoryCountStoreProvider = { categoryCountStoreProvider?.invoke() ?: createCategoryCountStore() },
         // 多服务器隔离的 key：规范化后的 baseUrl（换地址即换 key，旧记忆自然不命中）
         serverKeyProvider = {
             runCatching { ServerAddressRules.normalize(addressStore.read()).orEmpty() }.getOrDefault("")
