@@ -1,0 +1,1457 @@
+{
+  "formatVersion": 1,
+  "description": "Lumigather（拾光集）HTTP API 契约 —— P0 核心端点。字段名/类型/可空/隐含语义只在这里定义，不要在注释和文档里各写一遍；test/api-contract.test.cjs 用真实 handler 响应校验本文件（真实响应键 ⊆ 契约键集合、required 都在、类型/可空匹配）。改端点字段必须同批改这里，门禁会红。",
+  "schema": {
+    "note": "JSON Schema 子集：type（string|number|boolean|object|array|null）、properties、required（字段名数组）、items、enum、$ref（#/$defs/<名>）、nullable:true（允许 null）。对象默认闭集（additionalProperties 缺省 false）：真实响应里出现契约未声明的键，门禁判失败；确实开放的对象显式写 additionalProperties: true 并在 description 说明为什么。",
+    "statusCodes": "responses 的键是 HTTP 状态码字符串；门禁只校验实际观察到的状态码必须已声明、且响应体符合对应结构。"
+  },
+  "$defs": {
+    "ImageItem": {
+      "type": "object",
+      "description": "图片条目（索引/接口共用）。url 由 path 派生：'/api/media?file=' + encodeURIComponent(path)。width/height 可空（读不到尺寸）。注意：/api/images 非递归分支的条目**没有** width/height 字段（可缺省级字段）。",
+      "required": [
+        "name",
+        "path",
+        "url",
+        "size",
+        "modified"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "文件名（不含目录）"
+        },
+        "path": {
+          "type": "string",
+          "description": "绝对路径"
+        },
+        "url": {
+          "type": "string",
+          "description": "取图地址：/api/media?file=<encodeURIComponent(path)>（压缩包内图才是 /api/zip/img?…）"
+        },
+        "size": {
+          "type": "string",
+          "description": "人类可读大小（如 '1.2 MB'），不是字节数"
+        },
+        "modified": {
+          "type": "string",
+          "description": "ISO 8601 修改时间"
+        },
+        "width": {
+          "type": "number",
+          "nullable": true,
+          "description": "像素宽；读不出尺寸时 null。非递归 /api/images 条目无此字段"
+        },
+        "height": {
+          "type": "number",
+          "nullable": true,
+          "description": "像素高；同 width"
+        }
+      }
+    },
+    "DirNode": {
+      "type": "object",
+      "description": "/api/images?recursive=true 的 dirs[] 节点（前端目录树/分组直接用它，不再从图片路径自行推导）",
+      "required": [
+        "name",
+        "relPath",
+        "count",
+        "mtime",
+        "hasSub"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "目录名（末段）"
+        },
+        "relPath": {
+          "type": "string",
+          "description": "相对本次请求 path 的路径（不含 root 前缀）"
+        },
+        "count": {
+          "type": "number",
+          "description": "该目录（含子树）的图片数；此接口里**永不为负**"
+        },
+        "mtime": {
+          "type": "number",
+          "description": "该子树里最新图片的 mtime（ms）"
+        },
+        "hasSub": {
+          "type": "boolean",
+          "description": "是否还有更深层子目录"
+        }
+      }
+    },
+    "SubdirNode": {
+      "type": "object",
+      "description": "/api/dir 的 subdirs[] 节点。count/mtime/hasSub 在『无递归缓存回落单层扫描』时是占位：count=-1、mtime=0、hasSub=true。",
+      "required": [
+        "name",
+        "relPath",
+        "root",
+        "sig",
+        "count",
+        "mtime",
+        "hasSub"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "目录名（末段）"
+        },
+        "relPath": {
+          "type": "string",
+          "description": "相对 root 的路径"
+        },
+        "root": {
+          "type": "string",
+          "description": "所属根（与请求的 root 一致）"
+        },
+        "sig": {
+          "type": "number",
+          "description": "目录 mtime 指纹（前端判断是否需要重拉）"
+        },
+        "count": {
+          "type": "number",
+          "description": "含子树图片数；**-1 表示未知**（单层扫描不知道深层，不是 0）；0 才是确定没有图。把 -1 当 0 会把有图目录误判成空目录"
+        },
+        "mtime": {
+          "type": "number",
+          "description": "子树最新图片 mtime（ms）；未知时 0"
+        },
+        "hasSub": {
+          "type": "boolean",
+          "description": "是否含更深层子目录；未知时 true（宁可按有处理，前端据此按需再拉）"
+        },
+        "leafImages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageItem"
+          },
+          "description": "仅当无更深层子目录（hasSub=false）时附带的该目录直图；hasSub=true 时可能缺省"
+        }
+      }
+    },
+    "Favorite": {
+      "type": "object",
+      "description": "收藏记录。src 必须经规范化（绝对 URL 裁成 pathname+search；补前导 /）后再存/查重/删除；查重与删除都是对 src 字符串精确匹配。width/height 双来源：写入时客户端可带，服务端读不到会按 src 反解本地文件读文件头补齐——只读、内存缓存、**不回写数据文件**（GET 无写副作用）。",
+      "required": [
+        "src",
+        "addedAt"
+      ],
+      "properties": {
+        "src": {
+          "type": "string",
+          "description": "规范化后的取图地址（/api/media?file=… 或压缩包内图地址）"
+        },
+        "name": {
+          "type": "string",
+          "description": "文件名（客户端提交才有）"
+        },
+        "title": {
+          "type": "string"
+        },
+        "cat": {
+          "type": "string",
+          "description": "收藏时所在分类名（写的是分类的 name，不是 label）"
+        },
+        "dir": {
+          "type": "string",
+          "description": "所在目录名"
+        },
+        "size": {
+          "type": "string",
+          "description": "人类可读大小"
+        },
+        "root": {
+          "type": "string",
+          "description": "所属根路径"
+        },
+        "width": {
+          "type": "number",
+          "nullable": true,
+          "description": "像素宽（老记录可缺；GET 时按 src 反解补齐）"
+        },
+        "height": {
+          "type": "number",
+          "nullable": true,
+          "description": "像素高（同 width）"
+        },
+        "addedAt": {
+          "type": "number",
+          "description": "收藏时间（ms epoch）"
+        }
+      }
+    },
+    "Brand": {
+      "type": "object",
+      "description": "品牌默认值（标题/图标为空时的兜底链：环境变量 → 项目根 .env → 清单 brand 段 → 内置默认，恒有值）",
+      "required": [
+        "title",
+        "logo",
+        "icon",
+        "displayTitle"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "logo": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "displayTitle": {
+          "type": "string"
+        }
+      }
+    },
+    "Category": {
+      "type": "object",
+      "description": "分类定义（配置里的 categories[]）",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "分类唯一标识（收藏 cat 写它，不是 label）"
+        },
+        "label": {
+          "type": "string",
+          "description": "展示名（可与 name 不同）"
+        },
+        "color": {
+          "type": "string"
+        }
+      }
+    },
+    "Directory": {
+      "type": "object",
+      "description": "图片目录配置（directories[]）；未落在此清单下的路径不扫描、不建索引",
+      "required": [
+        "path",
+        "category"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "绝对路径"
+        },
+        "category": {
+          "type": "string",
+          "description": "归属分类 name"
+        }
+      }
+    },
+    "PublicConfig": {
+      "type": "object",
+      "description": "站点配置公开形态：配置对象原样展开后补派生字段。凭据（passwordHash/passwordSalt、autoUpdate.githubToken）**按 key 递归剥离**，autoUpdate 只回 hasGithubToken 布尔。因会透传用户自定义键，故 additionalProperties:true；下面列出的键是确定的/已知的，做类型校验。",
+      "additionalProperties": true,
+      "required": [
+        "title",
+        "categories",
+        "directories",
+        "fsRoot",
+        "fsRoots",
+        "imagesPerRow",
+        "brand"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "站点标题（可能为空串，前端回退 brand）"
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Category"
+          }
+        },
+        "directories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Directory"
+          }
+        },
+        "excludeDirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "旧排除字段（兼容）；现改用 excludedDirNames/excludeDirs 追加语义"
+        },
+        "excludedDirNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "追加的系统目录名黑名单（内置 8 项 + .Trash- 前缀始终生效）"
+        },
+        "favicon": {
+          "type": "string"
+        },
+        "fsRoot": {
+          "type": "string",
+          "description": "向后兼容：单根（取第一个根）"
+        },
+        "fsRoots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "多根：全部允许的根（由配置 directories/fsRoot/env 推出）"
+        },
+        "imagesPerRow": {
+          "type": "number",
+          "description": "每行图片数（配置值或默认 20）"
+        },
+        "autoUpdate": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "自动更新配置（原样展开，但 githubToken 被剥掉，只留 hasGithubToken: boolean）"
+        },
+        "brand": {
+          "$ref": "#/$defs/Brand"
+        }
+      }
+    }
+  },
+  "endpoints": {
+    "GET /api/status": {
+      "method": "GET",
+      "path": "/api/status",
+      "auth": "public",
+      "description": "登录态与进程信息（前端据此决定跳登录页还是进主界面；启停脚本/监控也用它判活）。**登录态必须看 authed**（服务端按 session 判定）；needsAuth 只是『密码已设置』，设过密码就恒 true——用 !needsAuth 判登录会把已登录用户判成未登录（收藏提示『请先登录』的事故根因）。",
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "ok",
+            "needsSetup",
+            "needsAuth",
+            "authed",
+            "port",
+            "uptimeSec",
+            "version"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            },
+            "needsSetup": {
+              "type": "boolean",
+              "description": "尚未设置访问密码（true 时界面走首次设置）"
+            },
+            "needsAuth": {
+              "type": "boolean",
+              "description": "已设置访问密码 —— 只表示『密码已设置』，**不等于**已登录；登录态看 authed"
+            },
+            "authed": {
+              "type": "boolean",
+              "description": "当前请求的会话已登录（按 session 判定）——判断登录态只看它"
+            },
+            "port": {
+              "type": "number",
+              "description": "实际监听端口：取本次请求的 socket.localPort（--port/PORT 覆盖时配置值会是旧值，不能当真相）"
+            },
+            "uptimeSec": {
+              "type": "number",
+              "description": "进程已运行秒数"
+            },
+            "version": {
+              "type": "string",
+              "description": "package.json 版本号；读不到时空串"
+            }
+          }
+        }
+      }
+    },
+    "POST /api/login": {
+      "method": "POST",
+      "path": "/api/login",
+      "auth": "public",
+      "description": "登录。成功回 token 并下发 HttpOnly cookie（cookie 按 host 隔离不看端口：多入口场景前端可自存 token 用 Bearer 兜底）。未设密码时直接放行（noPassword:true）。",
+      "body": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "访问密码"
+          },
+          "remember": {
+            "type": "boolean",
+            "description": "勾选『记住此设备』→ 用 sessionRememberHours（默认 720h/30 天）；否则 sessionHours（默认 72h/3 天）"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "ok",
+            "token",
+            "cookieName"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            },
+            "token": {
+              "type": "string",
+              "description": "会话 token：同一值已写入 Set-Cookie；同时回传给脚本/多入口场景做 Bearer 兜底"
+            },
+            "cookieName": {
+              "type": "string",
+              "description": "会话 cookie 名"
+            },
+            "noPassword": {
+              "type": "boolean",
+              "description": "未设置密码时直接放行（此时附带 message）"
+            },
+            "message": {
+              "type": "string",
+              "description": "仅 noPassword 分支的提示文案"
+            }
+          }
+        },
+        "401": {
+          "type": "object",
+          "required": [
+            "ok",
+            "error"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                false
+              ]
+            },
+            "error": {
+              "type": "string",
+              "description": "「密码错误」"
+            }
+          }
+        }
+      }
+    },
+    "POST /api/logout": {
+      "method": "POST",
+      "path": "/api/logout",
+      "auth": "public",
+      "description": "登出：销毁会话并下发清空 cookie 的 Set-Cookie。前端还必须清掉本地保存的 token —— 否则 Bearer 兜底会把刚登出的会话『自动登录』回来。",
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          }
+        }
+      }
+    },
+    "POST /api/change-password": {
+      "method": "POST",
+      "path": "/api/change-password",
+      "auth": "login",
+      "description": "设置/修改访问密码。已设过密码时必须带正确的 oldPassword（否则 403）；新密码至少 4 位。",
+      "body": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "新密码（长度至少 4）"
+          },
+          "oldPassword": {
+            "type": "string",
+            "description": "旧密码：已设过密码时必填"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          }
+        },
+        "400": {
+          "type": "object",
+          "required": [
+            "ok",
+            "error"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                false
+              ]
+            },
+            "error": {
+              "type": "string",
+              "description": "「密码至少 4 位」"
+            }
+          }
+        },
+        "403": {
+          "type": "object",
+          "required": [
+            "ok",
+            "error"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                false
+              ]
+            },
+            "error": {
+              "type": "string",
+              "description": "「旧密码错误」"
+            }
+          }
+        }
+      }
+    },
+    "GET /api/lumigather": {
+      "method": "GET",
+      "path": "/api/lumigather",
+      "auth": "public",
+      "description": "读取站点配置（公开形态：凭据已按 key 递归剥离，autoUpdate 只回 hasGithubToken 布尔）+ brand。兼容别名 GET /api/gallery 走同一处理器。",
+      "responses": {
+        "200": {
+          "$ref": "#/$defs/PublicConfig"
+        }
+      }
+    },
+    "POST /api/lumigather": {
+      "method": "POST",
+      "path": "/api/lumigather",
+      "auth": "login",
+      "description": "保存站点配置（需登录）。**只认 6 个字段白名单**：title / favicon / categories / directories / excludeDirs / fsRoot —— 其它字段（含 excludedDirNames 等）在此被忽略。响应回写入后的公开配置。",
+      "body": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "favicon": {
+            "type": "string"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Category"
+            }
+          },
+          "directories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Directory"
+            }
+          },
+          "excludeDirs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fsRoot": {
+            "type": "string"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/PublicConfig"
+            }
+          ],
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          }
+        },
+        "401": {
+          "type": "object",
+          "required": [
+            "error",
+            "needsLogin"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "description": "unauthorized（ctx.requireAuth 写出的未登录响应）"
+            },
+            "needsLogin": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          }
+        }
+      }
+    },
+    "GET /api/images": {
+      "method": "GET",
+      "path": "/api/images",
+      "auth": "public",
+      "description": "某目录的图片列表（recursive=true 时递归并带 dirs 目录树；默认走按需索引，目录 mtime 未变直接复用）。**分页语义**：count 是命中总数、returned 是本页实际条数（分页后）；不传 limit（或非法/≤0）⇒ 全量返回（与引入分页前一致）。200 有多个变体（缺目录 / 未配置目录），共有 path/count/images 三个必需键。 客户端两步装载：第一步只取当前层立即出图，第二步 recursive 全量补齐（带 skip）。",
+      "query": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "description": "根路径（不传=默认根；超出允许范围的会被钳回默认根）"
+          },
+          "path": {
+            "type": "string",
+            "description": "相对 root 的子路径（默认 ''）"
+          },
+          "recursive": {
+            "type": "string",
+            "description": "字符串 'true' 才递归（'1' 不算）；递归时带 dirs"
+          },
+          "skip": {
+            "type": "string",
+            "description": "前端两步装载第二步用：跳过已加载子树的结果必须与第一步求并集（不能整份替换），否则第一层已加载的图会消失"
+          },
+          "noCache": {
+            "type": "string",
+            "description": "字符串 'true' 跳过外层进程内缓存标记"
+          },
+          "limit": {
+            "type": "string",
+            "description": "可选分页大小（字符串数字）；缺省/非法/≤0=不分页"
+          },
+          "offset": {
+            "type": "string",
+            "description": "可选分页起点"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "path",
+            "count",
+            "images"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "实际扫描的绝对路径"
+            },
+            "root": {
+              "type": "string",
+              "description": "解析后的根（缺目录/未配置变体可能没有）"
+            },
+            "recursive": {
+              "type": "boolean",
+              "description": "本次是否递归（非递归分支无此字段）"
+            },
+            "count": {
+              "type": "number",
+              "description": "命中图片**总数**（不受分页影响）"
+            },
+            "total": {
+              "type": "number",
+              "description": "同 count（后加字段，与 count 同值）"
+            },
+            "offset": {
+              "type": "number",
+              "description": "分页起点（未分页时 0）"
+            },
+            "limit": {
+              "type": "number",
+              "description": "分页大小（未传时 0 = 不分页）"
+            },
+            "returned": {
+              "type": "number",
+              "description": "本次响应 images 的条数（本页条数）——与 count（总数）不是一回事，别混用"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ImageItem"
+              }
+            },
+            "dirs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DirNode"
+              },
+              "description": "仅 recursive=true 时填充，否则空数组"
+            },
+            "unconfigured": {
+              "type": "boolean",
+              "description": "为 true 表示该路径不落在任何已配置目录下：仍是 200 正常返回空结果（不是错误），前端按空处理"
+            }
+          }
+        },
+        "403": {
+          "type": "object",
+          "required": [
+            "error",
+            "path",
+            "count",
+            "images"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "enum": [
+                "blocked-by-blacklist"
+              ],
+              "description": "命中系统路径黑名单（读盘前就拒）"
+            },
+            "path": {
+              "type": "string"
+            },
+            "count": {
+              "type": "number",
+              "enum": [
+                0
+              ]
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ImageItem"
+              }
+            }
+          }
+        },
+        "500": {
+          "type": "object",
+          "required": [
+            "error",
+            "images"
+          ],
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ImageItem"
+              }
+            }
+          }
+        }
+      }
+    },
+    "GET /api/directories": {
+      "method": "GET",
+      "path": "/api/directories",
+      "auth": "public",
+      "description": "目录浏览器：列某根下的直接子目录（设置页『添加图片目录』用）。已登录可向上浏览到浏览天花板（browseRoot）；未登录限制在已配置目录的公共前缀内。返回 clamped=true 表示请求越界被钳回（前端提示『已到最上层』）；canUp=还有上一级。命中黑名单直接 403（不静默退回默认根）。",
+      "query": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "description": "要列出的目录（越界会被钳回）"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "root",
+            "items",
+            "limit",
+            "clamped",
+            "canUp"
+          ],
+          "properties": {
+            "root": {
+              "type": "string",
+              "description": "实际列出的目录"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "直接子目录名（已排除系统目录）"
+            },
+            "limit": {
+              "type": "string",
+              "description": "浏览天花板（路径字符串）"
+            },
+            "clamped": {
+              "type": "boolean",
+              "description": "true=请求越界被钳回到 limit"
+            },
+            "canUp": {
+              "type": "boolean",
+              "description": "是否还能向上一级（到文件系统根为 false）"
+            }
+          }
+        },
+        "403": {
+          "type": "object",
+          "required": [
+            "error",
+            "root",
+            "items",
+            "limit",
+            "clamped"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "enum": [
+                "blocked-by-blacklist"
+              ]
+            },
+            "root": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "limit": {
+              "type": "string"
+            },
+            "clamped": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "GET /api/dir": {
+      "method": "GET",
+      "path": "/api/dir",
+      "auth": "public",
+      "description": "按需加载单层目录（安卓端主用；有递归缓存时秒取，否则单层扫）。未配置目录返回 200 空结果 + unconfigured:true（不是 404）。子目录统计在无递归缓存时是占位值：count=-1（未知）、mtime=0、hasSub=true。",
+      "query": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "相对 root 的路径（默认 ''）"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "root",
+            "path",
+            "subdirs",
+            "images",
+            "sig"
+          ],
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string",
+              "description": "相对 root 的路径（原样回显）"
+            },
+            "subdirs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SubdirNode"
+              }
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ImageItem"
+              }
+            },
+            "sig": {
+              "type": "number",
+              "description": "该目录的 mtime 指纹（前端判断是否需要重拉）"
+            },
+            "unconfigured": {
+              "type": "boolean",
+              "description": "同 /api/images：未配置目录仍 200 返回空"
+            }
+          }
+        },
+        "500": {
+          "type": "object",
+          "required": [
+            "error",
+            "subdirs",
+            "images"
+          ],
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "subdirs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SubdirNode"
+              }
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ImageItem"
+              }
+            }
+          }
+        }
+      }
+    },
+    "GET /api/uploaded": {
+      "method": "GET",
+      "path": "/api/uploaded",
+      "auth": "public",
+      "description": "列出项目本地 uploads/ 的图片（游客上传的图）。数组按文件名排序；src/url 每次重新生成（都是 /api/media?file=…），不存旧地址。width/height 可空。",
+      "responses": {
+        "200": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "src",
+              "url",
+              "name",
+              "title",
+              "cat",
+              "dirId",
+              "dirName",
+              "size",
+              "width",
+              "height"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "存盘文件名（时间戳前缀）"
+              },
+              "src": {
+                "type": "string",
+                "description": "取图地址：/api/media?file=<encoded abs>"
+              },
+              "url": {
+                "type": "string",
+                "description": "同 src"
+              },
+              "name": {
+                "type": "string",
+                "description": "文件名"
+              },
+              "title": {
+                "type": "string",
+                "description": "文件名去扩展名"
+              },
+              "cat": {
+                "type": "string",
+                "enum": [
+                  "guest"
+                ],
+                "description": "固定 'guest'（游客）"
+              },
+              "dirId": {
+                "type": "string",
+                "enum": [
+                  "Uploaded"
+                ]
+              },
+              "dirName": {
+                "type": "string",
+                "enum": [
+                  "Uploaded"
+                ]
+              },
+              "size": {
+                "type": "string",
+                "description": "人类可读大小"
+              },
+              "width": {
+                "type": "number",
+                "nullable": true
+              },
+              "height": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          }
+        },
+        "500": {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "POST /api/upload": {
+      "method": "POST",
+      "path": "/api/upload",
+      "auth": "mixed",
+      "description": "上传图片（multipart）。**targetDir 语义**：带 targetDir ⇒ 必须登录、目录必须真实存在，写入该真实目录；不带 targetDir ⇒ 游客可传，写入数据根 uploads/。白名单之外还要过路径校验。",
+      "query": {
+        "type": "object",
+        "properties": {
+          "targetDir": {
+            "type": "string",
+            "description": "目标绝对目录（带它=登录上传到真实目录；不带=游客写 uploads/）"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "id",
+            "url",
+            "name",
+            "size"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "存盘文件名（时间戳前缀 + 原名）"
+            },
+            "url": {
+              "type": "string",
+              "description": "取图地址 /api/media?file=<encoded abs path>"
+            },
+            "name": {
+              "type": "string",
+              "description": "原始文件名"
+            },
+            "size": {
+              "type": "string",
+              "description": "人类可读大小"
+            },
+            "targetDir": {
+              "type": "string",
+              "description": "仅带 targetDir 分支才回显"
+            }
+          }
+        },
+        "400": {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "description": "「目录无效」或「No file」"
+            }
+          }
+        },
+        "401": {
+          "type": "object",
+          "required": [
+            "error",
+            "needsLogin"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "description": "unauthorized"
+            },
+            "needsLogin": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          }
+        },
+        "500": {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "GET /api/favorites": {
+      "method": "GET",
+      "path": "/api/favorites",
+      "auth": "public",
+      "description": "收藏列表（游客可看）。读时按 src 反解本地文件补 width/height（只读、内存缓存、不回写）。",
+      "responses": {
+        "200": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Favorite"
+          }
+        }
+      }
+    },
+    "POST /api/favorites": {
+      "method": "POST",
+      "path": "/api/favorites",
+      "auth": "login",
+      "description": "添加收藏（需登录）。src 先规范化（绝对 URL → pathname+search；补前导 /）再查重/存储。已存在时 200 + alreadyExists:true（不重复写）。尺寸：客户端带 width/height 就用它，没带则按 src 读本地文件头兜底，仍读不到就不写这两个字段。",
+      "body": {
+        "type": "object",
+        "required": [
+          "src"
+        ],
+        "properties": {
+          "src": {
+            "type": "string",
+            "description": "取图地址（可带完整 URL，服务端会规范化）"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "cat": {
+            "type": "string",
+            "description": "分类 name（不是 label）"
+          },
+          "dir": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "root": {
+            "type": "string"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "ok",
+            "favorites"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            },
+            "alreadyExists": {
+              "type": "boolean",
+              "description": "true=该 src 已收藏，本次未新增"
+            },
+            "favorites": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Favorite"
+              }
+            }
+          }
+        },
+        "400": {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "description": "「src required」"
+            }
+          }
+        },
+        "401": {
+          "type": "object",
+          "required": [
+            "error",
+            "needsLogin"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "description": "unauthorized"
+            },
+            "needsLogin": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          }
+        }
+      }
+    },
+    "DELETE /api/favorites": {
+      "method": "DELETE",
+      "path": "/api/favorites",
+      "auth": "login",
+      "description": "移除收藏（需登录）。body 里的 src 同样先规范化（否则用绝对地址来删会『删不掉』——存的是相对形态）；按 src 精确匹配过滤。",
+      "body": {
+        "type": "object",
+        "required": [
+          "src"
+        ],
+        "properties": {
+          "src": {
+            "type": "string"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "ok",
+            "favorites"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            },
+            "favorites": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Favorite"
+              }
+            }
+          }
+        },
+        "400": {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "description": "「src required」"
+            }
+          }
+        },
+        "401": {
+          "type": "object",
+          "required": [
+            "error",
+            "needsLogin"
+          ],
+          "properties": {
+            "error": {
+              "type": "string",
+              "description": "unauthorized"
+            },
+            "needsLogin": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          }
+        }
+      }
+    },
+    "GET /api/zip/scan": {
+      "method": "GET",
+      "path": "/api/zip/scan",
+      "auth": "public",
+      "description": "列某目录下的压缩包（zip/7z/rar）及其内图片列表。hasIni=包内含 .ini（3DMigoto mod：贴图倒置需 180° 翻转）；speed=ini 的 $speed（动画帧间隔换算用）；gifUrl=服务端判定该包可合成动图时给出的现成地址（帧长/翻转/是否合成的判据全在服务端，客户端拿到就用、不自己判帧）。白名单之外的路径被拒（403）。 客户端对同目录并发只打一条请求（在途去重），无 TTL 缓存——外部文件变动靠手动刷新感知。",
+      "query": {
+        "type": "object",
+        "required": [
+          "dir"
+        ],
+        "properties": {
+          "dir": {
+            "type": "string",
+            "description": "要扫描的绝对目录路径（必须在允许的根内）"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "ok",
+            "zips"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            },
+            "zips": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "name",
+                  "images",
+                  "hasIni",
+                  "speed",
+                  "gifUrl"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "压缩包绝对路径"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "压缩包文件名"
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "size"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "包内图片文件名"
+                        },
+                        "size": {
+                          "type": "number",
+                          "description": "解压后字节数（uncompSize）"
+                        }
+                      }
+                    }
+                  },
+                  "hasIni": {
+                    "type": "boolean",
+                    "description": "包内含 .ini（3DMigoto mod → 贴图倒置，需 180° 翻转）"
+                  },
+                  "speed": {
+                    "type": "number",
+                    "nullable": true,
+                    "description": "ini 的 $speed（换算 GIF 帧间隔）；无 ini / 无 $speed 时 null"
+                  },
+                  "gifUrl": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "服务端判定可合成动图时的现成地址（/api/zip/gif?path=…）；否则 null"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "type": "object",
+          "required": [
+            "ok",
+            "error"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                false
+              ]
+            },
+            "error": {
+              "type": "string",
+              "description": "「目录无效」"
+            }
+          }
+        },
+        "403": {
+          "type": "object",
+          "required": [
+            "ok",
+            "error"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "enum": [
+                false
+              ]
+            },
+            "error": {
+              "type": "string",
+              "description": "路径不在白名单内（Forbidden）"
+            }
+          }
+        }
+      }
+    }
+  }
+}
