@@ -1,3 +1,4 @@
+// @ts-check
 /* 国际化：语言字典装载、取词、index.html 静态文本填充。
  *
  * 语言码与字典存在 state 里（state.lang / state.i18n），因为语言影响多个模块的渲染文案。
@@ -37,15 +38,15 @@ export function t(key, vars) {
 // 一次性填充 index.html 的 data-i18n 静态文本
 export function applyI18nStatic() {
   document.querySelectorAll('[data-i18n]').forEach(el => {
-    const key = el.dataset.i18n;
+    const key = (/** @type {HTMLElement} */ (el)).dataset.i18n;
     if (state.i18n[key] != null) el.textContent = state.i18n[key];
   });
   document.querySelectorAll('[data-i18n-ph]').forEach(el => {
-    const key = el.dataset.i18nPh;
-    if (state.i18n[key] != null) el.placeholder = state.i18n[key];
+    const key = (/** @type {HTMLElement} */ (el)).dataset.i18nPh;
+    if (state.i18n[key] != null) (/** @type {HTMLInputElement} */ (el)).placeholder = state.i18n[key];
   });
   document.querySelectorAll('[data-i18n-title]').forEach(el => {
-    const key = el.dataset.i18nTitle;
-    if (state.i18n[key] != null) el.title = state.i18n[key];
+    const key = (/** @type {HTMLElement} */ (el)).dataset.i18nTitle;
+    if (state.i18n[key] != null) (/** @type {HTMLElement} */ (el)).title = state.i18n[key];
   });
 }

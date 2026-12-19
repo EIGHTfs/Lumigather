@@ -1,3 +1,4 @@
+// @ts-check
 /* DOM 元素引用集中处。
  *
  * 为什么集中：脚本在 </body> 前加载，本模块求值时节点已就绪（与内联脚本同一下载时机），
@@ -12,9 +13,9 @@ export const dom = {
   breadcrumb: document.getElementById("breadcrumb"),
   dirTree: document.getElementById("dirTree"),
   lightbox: document.getElementById("lightbox"),
-  lbImgCur: document.getElementById("lbImgCur"),
-  lbImgPrev: document.getElementById("lbImgPrev"),
-  lbImgNext: document.getElementById("lbImgNext"),
+  lbImgCur: /** @type {HTMLImageElement} */ (document.getElementById("lbImgCur")),
+  lbImgPrev: /** @type {HTMLImageElement} */ (document.getElementById("lbImgPrev")),
+  lbImgNext: /** @type {HTMLImageElement} */ (document.getElementById("lbImgNext")),
   lbCarousel: document.getElementById("lbCarousel"),
   lbInfo: document.getElementById("lbInfo"),
   empty: document.getElementById("empty"),
@@ -28,8 +29,8 @@ export const dom = {
   settingsPanel: document.getElementById("settingsPanel"),
   settingsBtn: document.getElementById("settingsBtn"),
   settingsLogoutBtn: document.getElementById("settingsLogout"),
-  galleryTitleInput: document.getElementById("galleryTitleInput"),
-  faviconInput: document.getElementById("faviconInput"),
+  galleryTitleInput: /** @type {HTMLInputElement} */ (document.getElementById("galleryTitleInput")),
+  faviconInput: /** @type {HTMLInputElement} */ (document.getElementById("faviconInput")),
   categoryList: document.getElementById("categoryList"),
   dirList: document.getElementById("dirList"),
 
@@ -37,12 +38,12 @@ export const dom = {
   loginBtn: document.getElementById("loginBtn"),
   loginModal: document.getElementById("loginModal"),
   loginClose: document.getElementById("loginClose"),
-  loginPassword: document.getElementById("loginPassword"),
+  loginPassword: /** @type {HTMLInputElement} */ (document.getElementById("loginPassword")),
   loginError: document.getElementById("loginError"),
   loginSubmit: document.getElementById("loginSubmit"),
 
   passwordSettings: document.getElementById("passwordSettings"),
 
   uploadBtn: document.getElementById("uploadBtn"),
-  fileInput: document.getElementById("fileInput"),
+  fileInput: /** @type {HTMLInputElement} */ (document.getElementById("fileInput")),
 };

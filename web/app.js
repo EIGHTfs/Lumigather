@@ -86,9 +86,18 @@
     breadcrumb: document.getElementById("breadcrumb"),
     dirTree: document.getElementById("dirTree"),
     lightbox: document.getElementById("lightbox"),
-    lbImgCur: document.getElementById("lbImgCur"),
-    lbImgPrev: document.getElementById("lbImgPrev"),
-    lbImgNext: document.getElementById("lbImgNext"),
+    lbImgCur: (
+      /** @type {HTMLImageElement} */
+      document.getElementById("lbImgCur")
+    ),
+    lbImgPrev: (
+      /** @type {HTMLImageElement} */
+      document.getElementById("lbImgPrev")
+    ),
+    lbImgNext: (
+      /** @type {HTMLImageElement} */
+      document.getElementById("lbImgNext")
+    ),
     lbCarousel: document.getElementById("lbCarousel"),
     lbInfo: document.getElementById("lbInfo"),
     empty: document.getElementById("empty"),
@@ -101,19 +110,31 @@
     settingsPanel: document.getElementById("settingsPanel"),
     settingsBtn: document.getElementById("settingsBtn"),
     settingsLogoutBtn: document.getElementById("settingsLogout"),
-    galleryTitleInput: document.getElementById("galleryTitleInput"),
-    faviconInput: document.getElementById("faviconInput"),
+    galleryTitleInput: (
+      /** @type {HTMLInputElement} */
+      document.getElementById("galleryTitleInput")
+    ),
+    faviconInput: (
+      /** @type {HTMLInputElement} */
+      document.getElementById("faviconInput")
+    ),
     categoryList: document.getElementById("categoryList"),
     dirList: document.getElementById("dirList"),
     loginBtn: document.getElementById("loginBtn"),
     loginModal: document.getElementById("loginModal"),
     loginClose: document.getElementById("loginClose"),
-    loginPassword: document.getElementById("loginPassword"),
+    loginPassword: (
+      /** @type {HTMLInputElement} */
+      document.getElementById("loginPassword")
+    ),
     loginError: document.getElementById("loginError"),
     loginSubmit: document.getElementById("loginSubmit"),
     passwordSettings: document.getElementById("passwordSettings"),
     uploadBtn: document.getElementById("uploadBtn"),
-    fileInput: document.getElementById("fileInput")
+    fileInput: (
+      /** @type {HTMLInputElement} */
+      document.getElementById("fileInput")
+    )
   };
 
   // web/src/util.js
@@ -216,16 +237,27 @@
   }
   function applyI18nStatic() {
     document.querySelectorAll("[data-i18n]").forEach((el) => {
-      const key = el.dataset.i18n;
+      const key = (
+        /** @type {HTMLElement} */
+        el.dataset.i18n
+      );
       if (state.i18n[key] != null) el.textContent = state.i18n[key];
     });
     document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
-      const key = el.dataset.i18nPh;
-      if (state.i18n[key] != null) el.placeholder = state.i18n[key];
+      const key = (
+        /** @type {HTMLElement} */
+        el.dataset.i18nPh
+      );
+      if (state.i18n[key] != null) /** @type {HTMLInputElement} */
+      el.placeholder = state.i18n[key];
     });
     document.querySelectorAll("[data-i18n-title]").forEach((el) => {
-      const key = el.dataset.i18nTitle;
-      if (state.i18n[key] != null) el.title = state.i18n[key];
+      const key = (
+        /** @type {HTMLElement} */
+        el.dataset.i18nTitle
+      );
+      if (state.i18n[key] != null) /** @type {HTMLElement} */
+      el.title = state.i18n[key];
     });
   }
 
@@ -376,7 +408,10 @@
   `;
     nav.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const filter = btn.dataset.filter;
+        const filter = (
+          /** @type {HTMLElement} */
+          btn.dataset.filter
+        );
         if (filter === "all") {
           if (state.activeDir) {
             navByDir[state.activeDir] = state.currentPath;
@@ -536,8 +571,14 @@
     dom.breadcrumb.innerHTML = html;
     dom.breadcrumb.querySelectorAll("[data-nav-root]").forEach(
       (el) => el.addEventListener("click", () => {
-        const root = el.dataset.root;
-        const path = el.dataset.path || "";
+        const root = (
+          /** @type {HTMLElement} */
+          el.dataset.root
+        );
+        const path = (
+          /** @type {HTMLElement} */
+          el.dataset.path || ""
+        );
         if (root === "all") {
           state.activeDir = null;
           state.currentPath = "";
@@ -1312,7 +1353,10 @@
     }
   }
   function refreshAutoUpdateSettings() {
-    const el = document.querySelector("auto-update-settings");
+    const el = (
+      /** @type {{ refresh?: () => void } | null} */
+      document.querySelector("auto-update-settings")
+    );
     if (el && typeof el.refresh === "function") el.refresh();
   }
   async function doLogout() {
@@ -1348,8 +1392,12 @@
   `).join("");
     dom.categoryList.querySelectorAll(".cat-name-input").forEach((inp) => {
       inp.addEventListener("input", (e) => {
-        const idx = +e.target.dataset.idx;
-        state.categories[idx].label = e.target.value;
+        const input = (
+          /** @type {HTMLInputElement} */
+          e.target
+        );
+        const idx = +input.dataset.idx;
+        state.categories[idx].label = input.value;
         renderNavBtns();
         renderDirTree();
         renderDirectories();
@@ -1359,8 +1407,12 @@
     });
     dom.categoryList.querySelectorAll(".cat-color-input").forEach((inp) => {
       inp.addEventListener("input", (e) => {
-        const idx = +e.target.dataset.idx;
-        state.categories[idx].color = e.target.value;
+        const input = (
+          /** @type {HTMLInputElement} */
+          e.target
+        );
+        const idx = +input.dataset.idx;
+        state.categories[idx].color = input.value;
         renderNavBtns();
         renderDirTree();
         renderDirectories();
@@ -1370,7 +1422,8 @@
     });
     dom.categoryList.querySelectorAll(".category-del").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const idx = +btn.dataset.idx;
+        const idx = +/** @type {HTMLElement} */
+        btn.dataset.idx;
         const removed = state.categories[idx].name;
         state.categories.splice(idx, 1);
         state.directories.forEach((d) => {
@@ -1402,7 +1455,11 @@
   `).join("");
     dom.dirList.querySelectorAll(".dir-path-input").forEach((inp) => {
       inp.addEventListener("input", (e) => {
-        state.directories[+e.target.dataset.idx].path = e.target.value;
+        const input = (
+          /** @type {HTMLInputElement} */
+          e.target
+        );
+        state.directories[+input.dataset.idx].path = input.value;
         renderDirTree();
         requestRebuild();
         saveSettings();
@@ -1410,14 +1467,19 @@
     });
     dom.dirList.querySelectorAll(".dir-cat-select").forEach((sel) => {
       sel.addEventListener("change", (e) => {
-        state.directories[+e.target.dataset.idx].category = e.target.value;
+        const select = (
+          /** @type {HTMLSelectElement} */
+          e.target
+        );
+        state.directories[+select.dataset.idx].category = select.value;
         renderDirTree();
         saveSettings(true);
       });
     });
     dom.dirList.querySelectorAll(".dir-del").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.directories.splice(+btn.dataset.idx, 1);
+        state.directories.splice(+/** @type {HTMLElement} */
+        btn.dataset.idx, 1);
         if (state.activeDir && !state.directories.find((d) => d.path === state.activeDir)) state.activeDir = null;
         renderDirectories();
         renderDirTree();
@@ -1444,7 +1506,10 @@
     li.className = "category-add-inline";
     li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">${icon("check", { size: "sm" })}</button>`;
     dom.categoryList.appendChild(li);
-    const input = li.querySelector(".cat-name-input");
+    const input = (
+      /** @type {HTMLInputElement} */
+      li.querySelector(".cat-name-input")
+    );
     const btn = li.querySelector(".cat-confirm");
     input.focus();
     function confirmAdd() {
@@ -1492,7 +1557,10 @@
   `;
     dom.dirList.appendChild(li);
     let cwd = window.__LUMIGATHER_FS_ROOT || "/";
-    const upBtn = li.querySelector(".db-up");
+    const upBtn = (
+      /** @type {HTMLButtonElement} */
+      li.querySelector(".db-up")
+    );
     async function loadDirList(root) {
       try {
         const data = await window.API.apiGet(`/directories?root=${encodeURIComponent(root)}`);
@@ -1504,7 +1572,8 @@
         const ul = li.querySelector(".db-list");
         ul.innerHTML = (data.items || []).map((name) => `<li class="db-item" data-name="${escapeHTML(name)}">${icon("folder", { size: "sm" })} ${escapeHTML(name)}</li>`).join("");
         ul.querySelectorAll(".db-item").forEach((item) => {
-          item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + item.dataset.name));
+          item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + /** @type {HTMLElement} */
+          item.dataset.name));
         });
       } catch (e) {
         li.querySelector(".db-list").innerHTML = `<li style="color:var(--muted)">无法读取</li>`;
@@ -1633,7 +1702,10 @@
       fileInput
     } = dom;
     function bindHeaderLayout() {
-      const header = document.querySelector(".header");
+      const header = (
+        /** @type {HTMLElement | null} */
+        document.querySelector(".header")
+      );
       if (!header) return;
       const applyHeaderHeight = () => {
         const height = header.offsetHeight;
@@ -1885,8 +1957,12 @@
         sortBar.setAttribute("count", String(subDirs.length));
         sortBar.setAttribute("count-label", t("folderCount"));
         sortBar.addEventListener("sort-change", (event) => {
-          state.sortBy = event.detail.field;
-          state.sortOrder = event.detail.order;
+          const detail = (
+            /** @type {CustomEvent<{ field: string, order: string }>} */
+            event.detail
+          );
+          state.sortBy = detail.field;
+          state.sortOrder = detail.order;
           render();
         });
         sortBarWrap.appendChild(sortBar);
@@ -2182,7 +2258,14 @@
       applyImageRowWrap(window.__LUMIGATHER_IMAGES_PER_ROW);
     }
     dirTree.addEventListener("click", (e) => {
-      const item = e.target.closest(".dir-item");
+      const target = (
+        /** @type {HTMLElement} */
+        e.target
+      );
+      const item = (
+        /** @type {HTMLElement | null} */
+        target.closest(".dir-item")
+      );
       if (!item) return;
       const root = item.dataset.root;
       const path = item.dataset.path || "";
@@ -2227,7 +2310,11 @@
     });
     if (searchBar) {
       searchBar.addEventListener("search-change", (event) => {
-        const query = event.detail && event.detail.query;
+        const detail = (
+          /** @type {CustomEvent<{ query?: string }>} */
+          event.detail
+        );
+        const query = detail && detail.query;
         if (String(query || "").trim()) runSearch(query);
         else clearSearchResult();
       });
@@ -2285,7 +2372,10 @@
       lbDragEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
     }, { passive: true });
     lightbox.addEventListener("mousedown", (e) => {
-      if (e.target.closest("button")) return;
+      if (
+        /** @type {HTMLElement} */
+        e.target.closest("button")
+      ) return;
       e.preventDefault();
       lbDragStart(e.clientX, e.clientY);
     });
@@ -2358,13 +2448,15 @@
       if (e.key === "Enter") doLogin();
     });
     galleryTitleInput.addEventListener("input", (e) => {
-      state.galleryTitle = e.target.value;
+      state.galleryTitle = /** @type {HTMLInputElement} */
+      e.target.value;
       applyBrandText();
       applyTabMeta();
       saveSettings();
     });
     faviconInput.addEventListener("input", (e) => {
-      state.favicon = e.target.value || "";
+      state.favicon = /** @type {HTMLInputElement} */
+      e.target.value || "";
       applyTabMeta();
       saveSettings();
     });
@@ -2401,9 +2493,16 @@
     let gridDrag = null;
     let gridDragMoved = false;
     document.addEventListener("mousedown", (e) => {
-      const grid = e.target.closest(".dir-grid");
+      const target = (
+        /** @type {HTMLElement} */
+        e.target
+      );
+      const grid = (
+        /** @type {HTMLElement | null} */
+        target.closest(".dir-grid")
+      );
       if (!grid) return;
-      if (e.target.closest("button, input, a, label")) return;
+      if (target.closest("button, input, a, label")) return;
       gridDrag = { grid, startX: e.clientX, scrollLeft: grid.scrollLeft };
       gridDragMoved = false;
     });

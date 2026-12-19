@@ -1,3 +1,4 @@
+// @ts-check
 /* 品牌链：标签页标题、顶部栏文字、标签页图标。
  *
  * 优先级固定为「设置页的值 > 品牌默认值」，品牌只兜底、绝不覆盖用户设置；
@@ -48,6 +49,7 @@ export function applyTabMeta() {
   }
   // 浏览器标签页图标：只拿图片/URL 写 href，Emoji 一律不写（否则标签页坏图）
   if (isImageRef(href)) {
+    /** @type {HTMLLinkElement | null} */
     let iconLink = document.querySelector('link[rel="icon"]');
     if (!iconLink) { iconLink = document.createElement("link"); iconLink.rel = "icon"; document.head.appendChild(iconLink); }
     iconLink.href = href;

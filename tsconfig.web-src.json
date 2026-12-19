@@ -1,0 +1,19 @@
+// 网页端 ESM 源码（web/src/**）的独立 TS 检查配置。
+// 为什么单独一份：web/src 是浏览器 ESM（esbuild 打包成 web/app.js），模块体系与根 tsconfig.json
+// 的 Node/CJS 程序（server + test）不同 —— 必须 module:ESNext + moduleResolution:bundler；
+// 混在一起会把 ESM import 语法按 CJS 解析、报一堆模块错误。
+// 只检查不产出（noEmit）：产物仍由 scripts/build-web.mjs 生成，web/src 照旧直接跑。
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "es2022",
+    "lib": ["dom", "es2022"],
+    "skipLibCheck": true
+  },
+  "include": ["web/src/**/*.js", "web/web-globals.d.ts", "shared/api-types.d.ts"]
+}

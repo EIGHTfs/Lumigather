@@ -28,6 +28,10 @@ interface Window {
   API_ROOT: string;
   API_BASE: string;
   API_AVAILABLE: boolean;
+  /** FS 根（main.js 取 /api/lumigather 后写入，旧脚本/内联读它） */
+  __LUMIGATHER_FS_ROOT: string;
+  /** 每行图片数的服务端下发值（main.js 写入；取不到时 20） */
+  __LUMIGATHER_IMAGES_PER_ROW: number;
 }
 
 /**

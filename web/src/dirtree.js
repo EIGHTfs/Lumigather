@@ -1,3 +1,4 @@
+// @ts-check
 /* 侧边栏目录树：把服务端下发的子目录事实组装成树并渲染。
  *
  * 目录事实的唯一来源是服务端（state.dirTreeByRoot，由 /api/images?recursive=true 的 dirs 字段合并而来），

@@ -23,7 +23,7 @@
     "build:web": "node scripts/build-web.mjs",
     "build:web:check": "node scripts/build-web.mjs --check",
     "check:android-api-contract": "node scripts/check-android-api-contract.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web-src.json"
   },
   "keywords": [
     "gallery",

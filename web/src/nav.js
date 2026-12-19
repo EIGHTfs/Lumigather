@@ -1,3 +1,4 @@
+// @ts-check
 /* 导航：顶部分类按钮、面包屑、每个根目录各自的路径记忆、后退/前进历史栈。
  *
  * 三条容易踩的约束：
@@ -41,7 +42,7 @@ export function renderNavBtns() {
   `;
   nav.querySelectorAll(".nav-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      const filter = btn.dataset.filter;
+      const filter = (/** @type {HTMLElement} */ (btn)).dataset.filter;
       if (filter === "all") {
         // "全部" → 回到概览
         if (state.activeDir) { navByDir[state.activeDir] = state.currentPath; saveNav(); }
@@ -207,8 +208,8 @@ export function renderBreadcrumb(items, totalImgs) {
   dom.breadcrumb.innerHTML = html;
   dom.breadcrumb.querySelectorAll("[data-nav-root]").forEach(el =>
     el.addEventListener("click", () => {
-      const root = el.dataset.root;
-      const path = el.dataset.path || "";
+      const root = (/** @type {HTMLElement} */ (el)).dataset.root;
+      const path = (/** @type {HTMLElement} */ (el)).dataset.path || "";
       if (root === "all") { state.activeDir = null; state.currentPath = ""; }
       else { state.activeDir = root; state.currentPath = path; }
       saveNav();

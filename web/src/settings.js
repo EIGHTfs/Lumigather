@@ -1,3 +1,4 @@
+// @ts-check
 /* 设置面板：标题/图标、分类、目录、本地上传图列表、自动更新时间、密码设置与保存。
  *
  * 保存是**防抖自动保存**（400ms）：所有编辑都直接改 state 再 saveSettings()，
@@ -45,23 +46,25 @@ export function renderCategories() {
 
   dom.categoryList.querySelectorAll(".cat-name-input").forEach(inp => {
     inp.addEventListener("input", e => {
-      const idx = +e.target.dataset.idx;
-      state.categories[idx].label = e.target.value;
+      const input = /** @type {HTMLInputElement} */ (e.target);
+      const idx = +input.dataset.idx;
+      state.categories[idx].label = input.value;
       renderNavBtns(); renderDirTree(); renderDirectories(); requestRebuild();
       saveSettings();
     });
   });
   dom.categoryList.querySelectorAll(".cat-color-input").forEach(inp => {
     inp.addEventListener("input", e => {
-      const idx = +e.target.dataset.idx;
-      state.categories[idx].color = e.target.value;
+      const input = /** @type {HTMLInputElement} */ (e.target);
+      const idx = +input.dataset.idx;
+      state.categories[idx].color = input.value;
       renderNavBtns(); renderDirTree(); renderDirectories(); requestRebuild();
       saveSettings();
     });
   });
   dom.categoryList.querySelectorAll(".category-del").forEach(btn => {
     btn.addEventListener("click", () => {
-      const idx = +btn.dataset.idx;
+      const idx = +(/** @type {HTMLElement} */ (btn)).dataset.idx;
       const removed = state.categories[idx].name;
       state.categories.splice(idx, 1);
       // 引用被删分类的目录 → 回退 "all"
@@ -90,21 +93,23 @@ export function renderDirectories() {
 
   dom.dirList.querySelectorAll(".dir-path-input").forEach(inp => {
     inp.addEventListener("input", e => {
-      state.directories[+e.target.dataset.idx].path = e.target.value;
+      const input = /** @type {HTMLInputElement} */ (e.target);
+      state.directories[+input.dataset.idx].path = input.value;
       renderDirTree(); requestRebuild();
       saveSettings();
     });
   });
   dom.dirList.querySelectorAll(".dir-cat-select").forEach(sel => {
     sel.addEventListener("change", e => {
-      state.directories[+e.target.dataset.idx].category = e.target.value;
+      const select = /** @type {HTMLSelectElement} */ (e.target);
+      state.directories[+select.dataset.idx].category = select.value;
       renderDirTree();
       saveSettings(true);   // 分类归属变了 ⇒ 重新拉图
     });
   });
   dom.dirList.querySelectorAll(".dir-del").forEach(btn => {
     btn.addEventListener("click", () => {
-      state.directories.splice(+btn.dataset.idx, 1);
+      state.directories.splice(+(/** @type {HTMLElement} */ (btn)).dataset.idx, 1);
       if (state.activeDir && !state.directories.find(d => d.path === state.activeDir)) state.activeDir = null;
       renderDirectories(); renderDirTree(); requestRebuild();
       saveSettings(true);
@@ -133,7 +138,7 @@ export function openAddCategoryInline() {
   li.className = "category-add-inline";
   li.innerHTML = `<input type="text" class="cat-name-input" placeholder="${escapeHTML(t("newCategoryName"))}" autofocus/><button class="cat-confirm">${icon("check", { size: "sm" })}</button>`;
   dom.categoryList.appendChild(li);
-  const input = li.querySelector(".cat-name-input");
+  const input = /** @type {HTMLInputElement} */ (li.querySelector(".cat-name-input"));
   const btn = li.querySelector(".cat-confirm");
   input.focus();
   function confirmAdd() {
@@ -176,7 +181,7 @@ export function openAddDirectoryBrowser() {
   `;
   dom.dirList.appendChild(li);
   let cwd = window.__LUMIGATHER_FS_ROOT || "/";
-  const upBtn = li.querySelector(".db-up");
+  const upBtn = /** @type {HTMLButtonElement} */ (li.querySelector(".db-up"));
   async function loadDirList(root) {
     try {
       const data = await window.API.apiGet(`/directories?root=${encodeURIComponent(root)}`);
@@ -191,7 +196,7 @@ export function openAddDirectoryBrowser() {
       ul.innerHTML = (data.items || []).map(name => `<li class="db-item" data-name="${escapeHTML(name)}">${icon("folder", { size: "sm" })} ${escapeHTML(name)}</li>`).join("");
       ul.querySelectorAll(".db-item").forEach(item => {
         // cwd 为 "/" 时不拼出 "//name"
-        item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + item.dataset.name));
+        item.addEventListener("click", () => loadDirList((cwd === "/" ? "" : cwd) + "/" + (/** @type {HTMLElement} */ (item)).dataset.name));
       });
     } catch (e) {
       li.querySelector(".db-list").innerHTML = `<li style="color:var(--muted)">无法读取</li>`;

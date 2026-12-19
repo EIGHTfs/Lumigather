@@ -1,3 +1,4 @@
+// @ts-check
 /* 登录态：状态查询、按钮可见性、登录弹窗与登出。
  *
  * 界面规则（按登录态三态切换，别改成"都显示"）：
@@ -96,7 +97,7 @@ export async function doLogin() {
  *  组件是在页面加载时挂载的，那时用户可能还没登录 ⇒ 会停在「需要登录」；
  *  登录/登出后调用它的公开 refresh()，无需整页刷新。 */
 function refreshAutoUpdateSettings() {
-  const el = document.querySelector("auto-update-settings");
+  const el = /** @type {{ refresh?: () => void } | null} */ (document.querySelector("auto-update-settings"));
   if (el && typeof el.refresh === "function") el.refresh();
 }
 

@@ -1,3 +1,4 @@
+// @ts-check
 /* 图库前端主脚本。
  *
  * GIF 合成判定在服务端：前端只读接口返回的 gifUrl（null = 不合成），不做任何帧/规则判定。
@@ -44,7 +45,7 @@ import { DEFAULT_ORDER } from "./sort/index.js";
   // .sidebar 的 top、.settings-panel 的 top/height 三处都在消费它 ⇒ 用 ResizeObserver
   // 量真实 offsetHeight 回写，不写死估算值（顶栏行在窄屏改成 auto，所以不会反过来影响自身高度）。
   function bindHeaderLayout() {
-    const header = document.querySelector(".header");
+    const header = /** @type {HTMLElement | null} */ (document.querySelector(".header"));
     if (!header) return;
     const applyHeaderHeight = () => {
       const height = header.offsetHeight;
@@ -374,8 +375,9 @@ gallery.appendChild(grid);
       sortBar.setAttribute("count", String(subDirs.length));
       sortBar.setAttribute("count-label", t("folderCount"));
       sortBar.addEventListener("sort-change", (event) => {
-        state.sortBy = event.detail.field;
-        state.sortOrder = event.detail.order;
+        const detail = /** @type {CustomEvent<{ field: string, order: string }>} */ (event).detail;
+        state.sortBy = detail.field;
+        state.sortOrder = detail.order;
         render();
       });
       sortBarWrap.appendChild(sortBar);
@@ -679,7 +681,8 @@ gallery.appendChild(grid);
   /* ─── Events ─── */
   // “如果它已展开（是 ancestor），点击应该折叠它（而不是导航到它）。如果是未展开，点击就是展开它并导航到它”
   dirTree.addEventListener("click", e => {
-    const item = e.target.closest(".dir-item");
+    const target = /** @type {HTMLElement} */ (e.target);
+    const item = /** @type {HTMLElement | null} */ (target.closest(".dir-item"));
     if (!item) return;
     const root = item.dataset.root;
     const path = item.dataset.path || "";
@@ -732,7 +735,8 @@ gallery.appendChild(grid);
   // 顶栏搜索：组件只派发 search-change（防抖 200ms），这里决定「搜」还是「清空」
   if (searchBar) {
     searchBar.addEventListener("search-change", (event) => {
-      const query = event.detail && event.detail.query;
+      const detail = /** @type {CustomEvent<{ query?: string }>} */ (event).detail;
+      const query = detail && detail.query;
       if (String(query || "").trim()) runSearch(query);
       else clearSearchResult();
     });
@@ -794,7 +798,7 @@ gallery.appendChild(grid);
   lightbox.addEventListener("touchend", e => { lbDragEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY); }, { passive: true });
   // 鼠标拖拽（桌面端，与卡片行预览滑动一致）
   lightbox.addEventListener("mousedown", e => {
-    if (e.target.closest("button")) return;   // 不拦截按钮点击
+    if ((/** @type {HTMLElement} */ (e.target)).closest("button")) return;   // 不拦截按钮点击
     e.preventDefault();
     lbDragStart(e.clientX, e.clientY);
   });
@@ -879,13 +883,13 @@ gallery.appendChild(grid);
   loginPassword.addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
 
   galleryTitleInput.addEventListener("input", e => {
-    state.galleryTitle = e.target.value;   // 清空 = 没设过 → 回退品牌链，不再写死 "Gallery"
+    state.galleryTitle = (/** @type {HTMLInputElement} */ (e.target)).value;   // 清空 = 没设过 → 回退品牌链，不再写死 "Gallery"
     applyBrandText();
     applyTabMeta();
     saveSettings();
   });
   faviconInput.addEventListener("input", e => {
-    state.favicon = e.target.value || "";
+    state.favicon = (/** @type {HTMLInputElement} */ (e.target)).value || "";
     applyTabMeta();
     saveSettings();
   });
@@ -931,9 +935,10 @@ gallery.appendChild(grid);
   let gridDrag = null;
   let gridDragMoved = false;
   document.addEventListener("mousedown", e => {
-    const grid = e.target.closest(".dir-grid");
+    const target = /** @type {HTMLElement} */ (e.target);
+    const grid = /** @type {HTMLElement | null} */ (target.closest(".dir-grid"));
     if (!grid) return;
-    if (e.target.closest("button, input, a, label")) return;
+    if (target.closest("button, input, a, label")) return;
     gridDrag = { grid, startX: e.clientX, scrollLeft: grid.scrollLeft };
     gridDragMoved = false;
   });
