@@ -170,6 +170,10 @@ function collectContractFields(schema, defs, out = new Set(), seenRefs = new Set
   }
 
   if (schema.items) collectContractFields(schema.items, defs, out, seenRefs);
+
+  // ndjson 响应：每行结构挂在 `lines` 上（不是 properties / items）。
+  // 例如 GET /api/search：{ type: "ndjson", lines: { $ref: "#/$defs/SearchEntryLine" } }
+  if (schema.lines) collectContractFields(schema.lines, defs, out, seenRefs);
   for (const key of ["oneOf", "anyOf", "allOf"]) {
     if (Array.isArray(schema[key])) {
       for (const branch of schema[key]) collectContractFields(branch, defs, out, seenRefs);
