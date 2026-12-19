@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { Readable } = require('node:stream');
+const { Readable, Writable } = require('node:stream');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -65,12 +65,17 @@ const lumigather = require(path.join(ROOT, 'server', 'routes', 'lumigather.js'))
 const upload = require(path.join(ROOT, 'server', 'routes', 'upload.js'));
 const favorites = require(path.join(ROOT, 'server', 'routes', 'favorites.js'));
 const authRoutesAdapter = require(path.join(ROOT, 'server', 'routes', 'auth.js'));
+const searchRoute = require(path.join(ROOT, 'server', 'routes', 'search.js'));
+const hostRoute = require(path.join(ROOT, 'server', 'routes', 'host.js'));
+const autoUpdateAdapter = require(path.join(ROOT, 'server', 'routes', 'auto-update.js'));
+const autoUpdate = require(path.join(ROOT, 'server', 'lib', 'auto-update.js'));
 const { auth, createConfig } = require(path.join(ROOT, 'server', 'infra', 'index.js'));
 const configSchema = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', 'config.schema.json'), 'utf8'));
 
 auth.init({ sessionFile: path.join(sandbox, 'sessions.json'), cookieName: 'session' });
 const cfg = createConfig({ configFile: CONFIG_FILE, schema: configSchema });
 const authTable = authRoutesAdapter.init({ cfg });
+const auTable = autoUpdateAdapter.init({ cfg });
 
 // ─── 契约校验器（JSON Schema 子集） ───
 // 只实现契约里用到的关键字：$ref、allOf、type、enum、nullable、properties、required、additionalProperties、items
@@ -160,26 +165,75 @@ function checkValue(schema, value, at, errors) {
   }
 }
 
-// ─── 假 req / res ───
+// ─── 假 req / res（res 是真 Writable：二进制 handler 走 fs.createReadStream().pipe(res)） ───
 function makeRes() {
-  return {
-    statusCode: 0,
-    headers: {},
-    body: undefined,
-    writeHead(code, headers) {
-      this.statusCode = code;
-      if (headers) Object.assign(this.headers, headers);
+  const chunks = [];
+  let resolveEnded;
+  const res = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(Buffer.from(chunk));
+      callback();
     },
-    setHeader(name, value) {
-      this.headers[String(name).toLowerCase()] = value;
-    },
-    getHeader(name) {
-      return this.headers[String(name).toLowerCase()];
-    },
-    end(body) {
-      this.body = body === undefined ? '' : String(body);
-    },
+  });
+  res.statusCode = 0;
+  res.headers = {};
+  res.ended = new Promise((resolve) => {
+    resolveEnded = resolve;
+  });
+  res.writeHead = function (code, headers) {
+    this.statusCode = code;
+    if (headers) Object.assign(this.headers, headers);
   };
+  res.setHeader = function (name, value) {
+    this.headers[String(name).toLowerCase()] = value;
+  };
+  res.getHeader = function (name) {
+    return this.headers[String(name).toLowerCase()];
+  };
+  let finished = false;
+  const nativeEnd = res.end.bind(res);
+  res.end = function (chunk, encoding, callback) {
+    if (typeof chunk === 'function') {
+      callback = chunk;
+      chunk = undefined;
+      encoding = undefined;
+    } else if (typeof encoding === 'function') {
+      callback = encoding;
+      encoding = undefined;
+    }
+    if (chunk !== undefined && chunk !== null) {
+      chunks.push(
+        Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), typeof encoding === 'string' ? encoding : 'utf8')
+      );
+    }
+    res.body = Buffer.concat(chunks);
+    if (!finished) {
+      finished = true;
+      resolveEnded();
+    }
+    if (typeof callback === 'function') nativeEnd(callback);
+    else nativeEnd();
+    return res;
+  };
+  return res;
+}
+
+/** 取响应头（大小写不敏感：writeHead 保留原键名，setHeader 存小写） */
+function headerOf(res, name) {
+  const want = String(name).toLowerCase();
+  const key = Object.keys(res.headers || {}).find((k) => k.toLowerCase() === want);
+  return key === undefined ? undefined : res.headers[key];
+}
+
+/** 等 handler 真正结束响应（二进制 pipe 是异步的）；超时判失败而不是挂死 */
+function waitEnded(res, ms = 5000) {
+  return Promise.race([
+    res.ended,
+    new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(new Error(`handler 未结束响应（${ms}ms 超时）`)), ms);
+      if (timer.unref) timer.unref();
+    }),
+  ]);
 }
 
 function makeReq(method, opts = {}) {
@@ -193,14 +247,20 @@ function makeReq(method, opts = {}) {
   return req;
 }
 
-/** 调 auth 路由表（createRoute 生成的 routeHandler，签名 (req,res,url,ctx)） */
-async function callAuthTable(publicOnly, method, pathname, opts = {}) {
+/** 调路由表（createRoute 生成的 routeHandler，签名 (req,res,url,ctx)） */
+async function callTableRoute(table, method, pathname, ctx, opts = {}) {
   const res = makeRes();
   const req = makeReq(method, opts);
-  const table = publicOnly ? authTable.public : authTable;
-  const matched = await table(req, res, { pathname, query: opts.query || {} }, { cfg, auth });
-  assert.equal(matched, true, `auth 路由表未匹配 ${method} ${pathname}`);
+  const matched = await table(req, res, { pathname, query: opts.query || {} }, ctx);
+  assert.equal(matched, true, `路由表未匹配 ${method} ${pathname}`);
+  await waitEnded(res);
   return res;
+}
+
+/** 调 auth 路由表（publicOnly=true 走 .public） */
+function callAuthTable(publicOnly, method, pathname, opts = {}) {
+  const table = publicOnly ? authTable.public : authTable;
+  return callTableRoute(table, method, pathname, { cfg, auth }, opts);
 }
 
 /** 模拟 app.js 的 requireAuth（未登录写 401 {error:"unauthorized",needsLogin:true} 并返回 false） */
@@ -215,12 +275,24 @@ function requireAuthStub(allow) {
 /** 调业务 handler：业务 handler 的签名全是 (第一参数, res, ...其余) */
 function callHandler(fn, firstArg, tail = []) {
   const res = makeRes();
-  const result = fn(firstArg, res, ...tail);
-  return Promise.resolve(result).then(() => res);
+  let result;
+  try {
+    result = fn(firstArg, res, ...tail);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+  return Promise.resolve(result).then(() => waitEnded(res)).then(() => res);
 }
 
 // ─── 契约断言 ───
 const exercised = new Set();
+
+/** Content-Type 匹配：字符串精确比较；以 * 结尾按前缀；数组任选其一 */
+function ctMatches(declared, actual) {
+  const wanted = Array.isArray(declared) ? declared : [declared];
+  const ct = String(actual === undefined ? '' : actual);
+  return wanted.some((pattern) => (pattern.endsWith('*') ? ct.startsWith(pattern.slice(0, -1)) : ct === pattern));
+}
 
 /** 校验一次真实响应，并记录「端点 + 状态码」已被门禁打到 */
 function expectContract(endpointKey, res) {
@@ -234,9 +306,63 @@ function expectContract(endpointKey, res) {
     responseSchema,
     `${endpointKey} 返回了契约未声明的状态码 ${status}（契约已声明：${Object.keys(ep.responses || {}).join(', ')}）`
   );
+  const typeList = describeSchema(responseSchema).types;
+  const contentType = headerOf(res, 'content-type');
+
+  // ndjson：逐行按 lines schema 校验 + 校验声明过的响应头
+  if (typeList.includes('ndjson')) {
+    if (responseSchema.contentType !== undefined) {
+      assert.ok(
+        ctMatches(responseSchema.contentType, contentType),
+        `${endpointKey}: Content-Type 期望 ${responseSchema.contentType} 实际 ${contentType}`
+      );
+    }
+    const raw = res.body ? res.body.toString('utf8') : '';
+    const lines = raw.split('\n').filter((l) => l.trim());
+    const errors = [];
+    lines.forEach((line, idx) => {
+      let record;
+      try {
+        record = JSON.parse(line);
+      } catch (_) {
+        errors.push(`行[${idx}]: 不是 JSON → ${line.slice(0, 80)}`);
+        return;
+      }
+      checkValue(responseSchema.lines, record, `${endpointKey} 行[${idx}]`, errors);
+    });
+    const declaredHeaders = responseSchema.headers || {};
+    for (const [name, meta] of Object.entries(declaredHeaders)) {
+      if (meta.required && headerOf(res, name) === undefined) errors.push(`缺响应头 ${name}`);
+    }
+    const declaredLower = new Set(Object.keys(declaredHeaders).map((k) => k.toLowerCase()));
+    for (const key of Object.keys(res.headers || {})) {
+      const lower = key.toLowerCase();
+      if (lower.startsWith('x-search-') && !declaredLower.has(lower)) errors.push(`响应含契约未声明的头 "${key}"`);
+    }
+    const uniqueErrors = [...new Set(errors)];
+    assert.deepEqual(uniqueErrors, [], `${endpointKey} → ${status} 响应与契约不符：\n  - ` + uniqueErrors.join('\n  - '));
+    exercised.add(`${endpointKey} ${statusText}`);
+    return lines.map((line) => JSON.parse(line));
+  }
+
+  // binary / text / empty：只校验状态码已声明 + Content-Type（契约声明了才比）；empty 还要求无 body
+  if (typeList.includes('binary') || typeList.includes('text') || typeList.includes('empty')) {
+    if (responseSchema.contentType !== undefined) {
+      assert.ok(
+        ctMatches(responseSchema.contentType, contentType),
+        `${endpointKey} ${status}: Content-Type 期望 ${JSON.stringify(responseSchema.contentType)} 实际 ${JSON.stringify(contentType)}`
+      );
+    }
+    if (typeList.includes('empty')) {
+      assert.equal(res.body.length, 0, `${endpointKey} ${status}: 声明空响应体，实际 ${res.body.length} 字节`);
+    }
+    exercised.add(`${endpointKey} ${statusText}`);
+    return res.body;
+  }
+
   let body;
   try {
-    body = JSON.parse(res.body);
+    body = JSON.parse(res.body ? res.body.toString('utf8') : '');
   } catch (_) {
     assert.fail(`${endpointKey} ${status}: 响应不是 JSON → ${String(res.body).slice(0, 120)}`);
   }
@@ -807,6 +933,213 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     body = expectContract('GET /api/zip/scan', res);
     assert.equal(res.statusCode, 403);
     assert.equal(body.ok, false);
+  });
+
+  await t.test('GET /api/search：ndjson 行结构 + 响应头（命中 / limit / 空 q / roots 未知）', async () => {
+    // 索引已由前面的 /api/images 递归请求落盘（c1：imgs 与 imgs/sub 两个目录条目）
+    let res = await callHandler(searchRoute.apiSearch, { q: 'a.png' }, []);
+    let lines = expectContract('GET /api/search', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(lines.length, 1, '只有 imgs 这个条目含 a.png');
+    assert.equal(headerOf(res, 'X-Search-Matched'), '1');
+    assert.equal(headerOf(res, 'X-Search-Returned'), '1');
+    assert.equal(headerOf(res, 'X-Search-Unknown-Roots'), undefined);
+    assert.ok(lines[0].k && Array.isArray(lines[0].items), '每行是目录条目原结构');
+    assert.ok(lines[0].dir.startsWith(IMG_DIR));
+
+    // limit 作用在去重之后：命中 2 条，只回 1 条，Matched 不回缩
+    res = await callHandler(searchRoute.apiSearch, { q: '.png', limit: '1' }, []);
+    lines = expectContract('GET /api/search', res);
+    assert.equal(lines.length, 1);
+    assert.equal(headerOf(res, 'X-Search-Returned'), '1');
+    assert.equal(headerOf(res, 'X-Search-Matched'), '2', '索引 2 个目录条目都含 .png');
+
+    // 空关键词：直接 200 空 body、0/0
+    res = await callHandler(searchRoute.apiSearch, { q: '   ' }, []);
+    lines = expectContract('GET /api/search', res);
+    assert.equal(lines.length, 0);
+    assert.equal(headerOf(res, 'X-Search-Matched'), '0');
+    assert.equal(headerOf(res, 'X-Search-Returned'), '0');
+
+    // roots 指向未知仓库：无命中 + X-Search-Unknown-Roots 回显
+    res = await callHandler(searchRoute.apiSearch, { q: 'a.png', roots: 'nope' }, []);
+    lines = expectContract('GET /api/search', res);
+    assert.equal(lines.length, 0);
+    assert.equal(headerOf(res, 'X-Search-Unknown-Roots'), 'nope');
+  });
+
+  await t.test('GET /api/media：200 图片字节 + Content-Type / 304 / 404 / 403 越界', async () => {
+    const file = path.join(IMG_DIR, 'a.png');
+    let res = await callHandler(browse.apiMedia, { file }, [{}]);
+    const bytes = expectContract('GET /api/media', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(headerOf(res, 'Content-Type'), 'image/png');
+    assert.ok(Buffer.isBuffer(bytes) && Buffer.compare(bytes, PNG) === 0, '响应体应等于原图字节');
+    const etag = headerOf(res, 'ETag');
+    assert.ok(etag, '应带 ETag');
+
+    // 304：带 If-None-Match 再次请求 → 无 body
+    res = await callHandler(browse.apiMedia, { file }, [{ 'if-none-match': etag }]);
+    expectContract('GET /api/media', res);
+    assert.equal(res.statusCode, 304);
+
+    // 404：文件不存在（writeHead(404)，无 Content-Type）
+    res = await callHandler(browse.apiMedia, { file: path.join(IMG_DIR, 'missing.png') }, [{}]);
+    expectContract('GET /api/media', res);
+    assert.equal(res.statusCode, 404);
+
+    // 403：文件存在但不在允许根内
+    const secret = path.join(BLOCKED_DIR, 'secret.txt');
+    fs.writeFileSync(secret, 'x');
+    res = await callHandler(browse.apiMedia, { file: secret }, [{}]);
+    expectContract('GET /api/media', res);
+    assert.equal(res.statusCode, 403);
+  });
+
+  await t.test('GET /api/zip/img：200 包内图片 / 404 条目不存在 / 403 zip slip', async () => {
+    const zp = path.join(IMG_DIR, 'mod_pack.zip');
+    let res = await callHandler(archive.apiZipImg, { path: zp, file: 'frame01.png' }, []);
+    const bytes = expectContract('GET /api/zip/img', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(headerOf(res, 'Content-Type'), 'image/png');
+    assert.ok(Buffer.isBuffer(bytes) && bytes.length > 0);
+
+    // 404：包内无此条目（writeHead(404) 无 Content-Type）
+    res = await callHandler(archive.apiZipImg, { path: zp, file: 'nope.png' }, []);
+    expectContract('GET /api/zip/img', res);
+    assert.equal(res.statusCode, 404);
+
+    // 403：zip slip（第二层校验独立于包的允许根校验）
+    res = await callHandler(archive.apiZipImg, { path: zp, file: '../../etc/passwd' }, []);
+    expectContract('GET /api/zip/img', res);
+    assert.equal(res.statusCode, 403);
+  });
+
+  await t.test('GET /api/zip/gif：200 image/gif / 400 非序列帧 / 400 压缩包无效 / 403 越界', async () => {
+    const zp = path.join(IMG_DIR, 'mod_pack.zip');
+    let res = await callHandler(archive.apiZipGif, { path: zp }, []);
+    const bytes = expectContract('GET /api/zip/gif', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(headerOf(res, 'Content-Type'), 'image/gif');
+    assert.ok(Buffer.isBuffer(bytes) && bytes.slice(0, 3).toString('latin1') === 'GIF', '应为 GIF 字节流');
+
+    // 400：包内帧不成序列
+    res = await callHandler(archive.apiZipGif, { path: path.join(IMG_DIR, 'plain.zip') }, []);
+    let body = expectContract('GET /api/zip/gif', res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(body.error, '压缩包内非序列帧');
+
+    // 400：压缩包不存在
+    res = await callHandler(archive.apiZipGif, { path: path.join(IMG_DIR, 'nope.zip') }, []);
+    body = expectContract('GET /api/zip/gif', res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(body.error, '压缩包无效');
+
+    // 403：存在但不在允许根内
+    const trap = path.join(BLOCKED_DIR, 'trap.zip');
+    fs.writeFileSync(trap, Buffer.from('not a zip'));
+    res = await callHandler(archive.apiZipGif, { path: trap }, []);
+    body = expectContract('GET /api/zip/gif', res);
+    assert.equal(res.statusCode, 403);
+    assert.equal(body.error, '压缩包无效');
+  });
+
+  await t.test('GET /api/gif：200 image/gif（目录序列帧）/ 400 非序列帧目录 / 403 越界', async () => {
+    const seqDir = path.join(IMG_DIR, 'seq');
+    fs.mkdirSync(seqDir, { recursive: true });
+    for (const n of ['01', '02', '03']) fs.writeFileSync(path.join(seqDir, `f${n}.png`), PNG);
+
+    let res = await callHandler(archive.apiGif, { dir: seqDir }, []);
+    const bytes = expectContract('GET /api/gif', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(headerOf(res, 'Content-Type'), 'image/gif');
+    assert.equal(bytes.slice(0, 3).toString('latin1'), 'GIF');
+
+    // 400：目录里不成序列（只有 a.png/target.png/mod_pack.zip… 等非序列文件）
+    res = await callHandler(archive.apiGif, { dir: IMG_DIR }, []);
+    let body = expectContract('GET /api/gif', res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(body.ok, false);
+
+    // 403：目录不在允许根内
+    res = await callHandler(archive.apiGif, { dir: BLOCKED_DIR }, []);
+    body = expectContract('GET /api/gif', res);
+    assert.equal(res.statusCode, 403);
+
+    // 400：目录不存在
+    res = await callHandler(archive.apiGif, { dir: path.join(IMG_DIR, 'no-such-dir') }, []);
+    expectContract('GET /api/gif', res);
+    assert.equal(res.statusCode, 400);
+  });
+
+  await t.test('GET /api/host：主机名 + 平台 + 版本 + IP（可空字段 null 不炸）', async () => {
+    const res = await callHandler(hostRoute.apiHost, makeReq('GET'), []);
+    const body = expectContract('GET /api/host', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(typeof body.hostname, 'string');
+    assert.ok(body.hostname.length > 0);
+    assert.equal(typeof body.platform, 'string');
+    assert.ok(body.version === null || typeof body.version === 'string');
+    assert.ok(body.ip === null || typeof body.ip === 'string');
+  });
+
+  await t.test('auto-update ×4：status / config（停用）/ check 400 / restart（stub 替掉真实重启）', async () => {
+    let res = await callTableRoute(auTable, 'GET', '/api/auto-update/status', { cfg, auth });
+    let body = expectContract('GET /api/auto-update/status', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(body.ok, true);
+    assert.equal(typeof body.status.enabled, 'boolean');
+    assert.ok(!('githubToken' in body.config), 'status 的 config 必须脱敏（无 githubToken）');
+
+    // 改配置（停用：避免真起 watcher / 定时器）；沙箱配置，不动真实 config.json
+    res = await callTableRoute(auTable, 'POST', '/api/auto-update/config', { cfg, auth }, {
+      body: { enabled: false, mode: 'watch', interval: 3600 },
+    });
+    body = expectContract('POST /api/auto-update/config', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(body.ok, true);
+    assert.equal(body.autoUpdate.enabled, false);
+    assert.equal(body.autoUpdate.interval, 3600);
+
+    // 停用 + 非 github 模式下手动检查 → 400（不会去打 GitHub）
+    res = await callTableRoute(auTable, 'POST', '/api/auto-update/check', { cfg, auth }, { body: {} });
+    body = expectContract('POST /api/auto-update/check', res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(body.ok, false);
+
+    // 重启：真实 scheduleRestart 会起 2 秒定时器改进程（会把测试进程重启）→ 用 stub 接住
+    let restartCalls = 0;
+    const origScheduleRestart = autoUpdate.scheduleRestart;
+    autoUpdate.scheduleRestart = () => {
+      restartCalls += 1;
+    };
+    try {
+      res = await callTableRoute(auTable, 'POST', '/api/auto-update/restart', { cfg, auth }, { body: {} });
+      body = expectContract('POST /api/auto-update/restart', res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(body.ok, true);
+      assert.equal(body.message, '2 秒后重启');
+      assert.equal(restartCalls, 1, 'handler 必须调到 scheduleRestart（被 stub 接住）');
+    } finally {
+      autoUpdate.scheduleRestart = origScheduleRestart;
+    }
+  });
+
+  await t.test('兼容别名 /api/gallery（GET/POST）与 /api/lumigather 同响应', async () => {
+    let res = await callHandler(lumigather.apiGetConfig, makeReq('GET'), [{}]);
+    expectContract('GET /api/gallery', res);
+
+    const body = {
+      title: '契约门禁',
+      categories: [{ name: 'c1', label: 'C1' }],
+      directories: [{ path: IMG_DIR, category: 'c1' }],
+    };
+    res = await callHandler(lumigather.apiPostConfig, makeReq('POST', { body }), [
+      { requireAuth: requireAuthStub(true) },
+    ]);
+    const out = expectContract('POST /api/gallery', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(out.ok, true);
   });
 
   // 收尾：契约里声明的每个端点都必须被门禁实际打到过（防止「声明了但没人验证」）
