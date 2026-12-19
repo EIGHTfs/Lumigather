@@ -1972,7 +1972,7 @@
       "method": "GET",
       "path": "/api/auto-update/status",
       "auth": "login",
-      "description": "自动更新配置 + 运行状态（需登录，故不在 publicRoutes）。config 是 config.autoUpdate 的副本**删掉 githubToken**（脱敏）后原样返回（用户手改的 githubRepo/githubBranch 等会透传，故 additionalProperties:true）；status 是内存/状态文件推导出的运行态（见 $defs/AutoUpdateStatus）。",
+      "description": "自动更新配置 + 运行状态（需登录，故不在 publicRoutes）。config 是 config.autoUpdate 的对外视图：**剥离 githubToken**（明文 PAT 永不回传），只以 hasGithubToken 布尔告知是否已配 token（与 POST /api/auto-update/config 的 autoUpdate、以及 /api/lumigather 的 autoUpdate 同口径）；用户手改的 githubRepo/githubBranch 等键会透传，故 additionalProperties:true。status 是内存/状态文件推导出的运行态（见 $defs/AutoUpdateStatus）。",
       "responses": {
         "200": {
           "type": "object",
@@ -1991,7 +1991,7 @@
             "config": {
               "type": "object",
               "additionalProperties": true,
-              "description": "config.autoUpdate 去掉 githubToken 后的副本；用户可能在配置文件里手改任意键 ⇒ 开放对象",
+              "description": "config.autoUpdate 剥离 githubToken 后的副本，并补 hasGithubToken 布尔；用户可能在配置文件里手改任意键 ⇒ 开放对象",
               "properties": {
                 "enabled": {
                   "type": "boolean"
@@ -2011,8 +2011,15 @@
                 "githubBranch": {
                   "type": "string",
                   "description": "仅配置文件手改，前端不提交"
+                },
+                "hasGithubToken": {
+                  "type": "boolean",
+                  "description": "是否已配 githubToken（只回布尔，token 本身永不回传）"
                 }
-              }
+              },
+              "required": [
+                "hasGithubToken"
+              ]
             },
             "status": {
               "$ref": "#/$defs/AutoUpdateStatus"
@@ -2025,7 +2032,7 @@
       "method": "POST",
       "path": "/api/auto-update/config",
       "auth": "login",
-      "description": "改自动更新启停 / 模式 / 间隔（需登录）。githubRepo / githubBranch / githubToken 三个字段**不接受 body 覆盖**，只从现配置继承（前端不提交）。写配置后会 stop() 再 start() 重挂监控。⚠️ 已知不一致（待修）：GET status 明确删除 githubToken，而本端点回显内部 next（含继承到的 githubToken）；契约按现状声明了该可选字段并标注 —— 修掉泄露后应从此处移除。",
+      "description": "改自动更新启停 / 模式 / 间隔（需登录）。githubRepo / githubBranch / githubToken 三个字段**不接受 body 覆盖**，只从现配置继承（前端不提交）。写配置后会 stop() 再 start() 重挂监控。响应里的 autoUpdate 与 GET /api/auto-update/status 的 config **同一对外视图**：剥离 githubToken（明文 PAT 永不回传），只回 hasGithubToken 布尔；githubRepo / githubBranch 从配置继承回显。配置存储里的 token 不受影响（仍写入 config.json 供 github 模式使用）。",
       "body": {
         "type": "object",
         "properties": {
@@ -2062,7 +2069,8 @@
               "required": [
                 "enabled",
                 "mode",
-                "interval"
+                "interval",
+                "hasGithubToken"
               ],
               "properties": {
                 "enabled": {
@@ -2082,9 +2090,9 @@
                   "type": "string",
                   "description": "仅当原配置有才继承回显"
                 },
-                "githubToken": {
-                  "type": "string",
-                  "description": "⚠️ 仅当原配置有才继承回显 —— 现状会回显，与 GET status 的脱敏不一致，已知待修"
+                "hasGithubToken": {
+                  "type": "boolean",
+                  "description": "是否已配 githubToken（只回布尔，token 本身永不回传）"
                 }
               }
             }

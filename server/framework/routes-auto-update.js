@@ -8,16 +8,27 @@
 module.exports = function register(api) {
   const { route, sendJson, readBody, cfg, autoUpdate } = api;
 
+  /**
+   * 对外配置视图：剥离 githubToken（明文 PAT 永不回传），只以 hasGithubToken 布尔告知是否已配 token。
+   * GET status 的 config 与 POST config 的 autoUpdate 共用同一形态 —— 避免出现「一个端点脱敏、
+   * 另一个把内部对象原样回显」的不一致（多个端点各自拼字段就会这样漂移）。
+   * 注意：只用于「返回给前端」的副本；cfg.writeConfig / autoUpdate.start 仍用带 token 的原对象。
+   */
+  function publicAutoUpdate(raw) {
+    const config = Object.assign({}, raw && typeof raw === "object" ? raw : {});
+    const hasGithubToken = !!config.githubToken;
+    delete config.githubToken;
+    config.hasGithubToken = hasGithubToken;
+    return config;
+  }
+
   // GET /api/auto-update/status
   route("GET", "/api/auto-update/status", (req, res) => {
     const cfgNow = cfg.readConfig();
     const status = autoUpdate.getStatus();
-    // githubToken 仅存配置文件手改，不回传前端（脱敏为空串）
-    const config = Object.assign({}, cfgNow.autoUpdate || {});
-    delete config.githubToken;
     return sendJson(res, 200, {
       ok: true,
-      config: config,
+      config: publicAutoUpdate(cfgNow.autoUpdate),
       status: status
     });
   });
@@ -53,7 +64,7 @@ module.exports = function register(api) {
       console.log("[auto-update] " + msg);
     });
 
-    return sendJson(res, 200, { ok: true, autoUpdate: next });
+    return sendJson(res, 200, { ok: true, autoUpdate: publicAutoUpdate(next) });
   });
 
   // POST /api/auto-update/check

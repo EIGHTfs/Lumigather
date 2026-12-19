@@ -1090,6 +1090,7 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     assert.equal(body.ok, true);
     assert.equal(typeof body.status.enabled, 'boolean');
     assert.ok(!('githubToken' in body.config), 'status 的 config 必须脱敏（无 githubToken）');
+    assert.equal(body.config.hasGithubToken, false, '未配 token 时 hasGithubToken=false');
 
     // 改配置（停用：避免真起 watcher / 定时器）；沙箱配置，不动真实 config.json
     res = await callTableRoute(auTable, 'POST', '/api/auto-update/config', { cfg, auth }, {
@@ -1100,6 +1101,9 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     assert.equal(body.ok, true);
     assert.equal(body.autoUpdate.enabled, false);
     assert.equal(body.autoUpdate.interval, 3600);
+    assert.ok(!('githubToken' in body.autoUpdate), 'POST config 的 autoUpdate 必须脱敏（无 githubToken）');
+    assert.equal(body.autoUpdate.hasGithubToken, false);
+    assert.ok(!res.body.toString('utf8').includes('githubToken'), '响应体任何位置都不得出现 githubToken 键');
 
     // 停用 + 非 github 模式下手动检查 → 400（不会去打 GitHub）
     res = await callTableRoute(auTable, 'POST', '/api/auto-update/check', { cfg, auth }, { body: {} });
@@ -1123,6 +1127,43 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     } finally {
       autoUpdate.scheduleRestart = origScheduleRestart;
     }
+  });
+
+  await t.test('auto-update：配置里有 githubToken 时 status/config 响应仍不回显（只回 hasGithubToken 布尔）', async () => {
+    const SECRET = 'ghp_contract_gate_secret_token_0123456789';
+    // 手改沙箱配置：塞入 githubToken + githubRepo（模拟配置文件里已配过 token 的部署）
+    const rawCfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    rawCfg.autoUpdate = Object.assign({}, rawCfg.autoUpdate, { githubToken: SECRET, githubRepo: 'owner/repo-1' });
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(rawCfg, null, 2), 'utf8');
+
+    // GET status：不回 token，只回 hasGithubToken:true
+    let res = await callTableRoute(auTable, 'GET', '/api/auto-update/status', { cfg, auth });
+    let body = expectContract('GET /api/auto-update/status', res);
+    assert.equal(res.statusCode, 200);
+    assert.ok(!('githubToken' in body.config), 'status config 不得含 githubToken');
+    assert.equal(body.config.hasGithubToken, true);
+    assert.equal(body.config.githubRepo, 'owner/repo-1', '非凭据字段照常回显');
+    assert.ok(!res.body.toString('utf8').includes(SECRET), '整个响应体不得出现 token 明文');
+
+    // POST config：同样不回 token；hasGithubToken:true；githubRepo 继承回显
+    res = await callTableRoute(auTable, 'POST', '/api/auto-update/config', { cfg, auth }, {
+      body: { enabled: false, mode: 'watch', interval: 1800 },
+    });
+    body = expectContract('POST /api/auto-update/config', res);
+    assert.equal(res.statusCode, 200);
+    assert.ok(!('githubToken' in body.autoUpdate), 'POST config 的 autoUpdate 不得含 githubToken（本次修复点）');
+    assert.equal(body.autoUpdate.hasGithubToken, true);
+    assert.equal(body.autoUpdate.githubRepo, 'owner/repo-1');
+    assert.equal(body.autoUpdate.interval, 1800);
+    assert.ok(!res.body.toString('utf8').includes(SECRET), '整个响应体不得出现 token 明文');
+
+    // 配置存储里的 token 不能被误删（github 模式还要用它）
+    const saved = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    assert.equal(saved.autoUpdate && saved.autoUpdate.githubToken, SECRET, '存储中的 token 必须保留');
+
+    // 清掉沙箱里的 token，避免影响后续（gallery 别名等读同一份配置）
+    delete rawCfg.autoUpdate.githubToken;
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(rawCfg, null, 2), 'utf8');
   });
 
   await t.test('兼容别名 /api/gallery（GET/POST）与 /api/lumigather 同响应', async () => {
