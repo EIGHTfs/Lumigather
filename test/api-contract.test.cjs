@@ -1183,6 +1183,20 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     assert.equal(out.ok, true);
   });
 
+  await t.test('GET /api/index-cache：索引缓存统计（计数与上限，不含路径）', async () => {
+    const res = await callHandler(lumigather.apiIndexCache, makeReq('GET'), [{}]);
+    const body = expectContract('GET /api/index-cache', res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(body.ok, true);
+    assert.equal(typeof body.enabled, 'boolean');
+    assert.equal(typeof body.hit, 'number');
+    assert.equal(typeof body.miss, 'number');
+    assert.equal(typeof body.entries, 'number');
+    assert.equal(typeof body.bytes, 'number');
+    assert.equal(typeof body.limitBytes, 'number');
+    assert.equal(typeof body.hitRate, 'number');
+  });
+
   // 收尾：契约里声明的每个端点都必须被门禁实际打到过（防止「声明了但没人验证」）
   const neverExercised = Object.keys(contract.endpoints).filter(
     (key) => ![...exercised].some((e) => e.startsWith(key + ' '))

@@ -444,4 +444,24 @@ export type ApiPostGalleryResponse = PublicConfig & {
   ok: true;
 };
 
-// 以上：$defs 13 个 + 端点 200 响应 23 个
+/** GET /api/index-cache → 200 */
+export type ApiGetIndexCacheResponse = {
+  ok: boolean;
+  /** 缓存是否启用（LUMIGATHER_INDEX_CACHE=0 时为 false） */
+  enabled: boolean;
+  hit: number;
+  miss: number;
+  stale: number;
+  evict: number;
+  invalidate: number;
+  /** 当前缓存条目数 */
+  entries: number;
+  /** 当前缓存占用字节数 */
+  bytes: number;
+  /** 缓存上限字节数 */
+  limitBytes: number;
+  /** 命中率百分数，保留 1 位；分母 = hit + miss */
+  hitRate: number;
+};
+
+// 以上：$defs 13 个 + 端点 200 响应 24 个

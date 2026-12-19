@@ -2271,6 +2271,70 @@
           }
         }
       }
+    },
+    "GET /api/index-cache": {
+      "method": "GET",
+      "path": "/api/index-cache",
+      "auth": "public",
+      "description": "索引缓存统计（免鉴权：只含计数与上限，不含任何路径或条目内容）。用途：让调用方（含自动化巡检）直接读出「缓存是否真在生效」，不必用耗时间接推断。enabled=false 表示已用 LUMIGATHER_INDEX_CACHE=0 关闭，此时 hit/miss 不增长属正常现象。hitRate 是百分数（保留 1 位），分母 = hit + miss（stale 已计入 miss）。",
+      "responses": {
+        "200": {
+          "type": "object",
+          "required": [
+            "ok",
+            "enabled",
+            "hit",
+            "miss",
+            "stale",
+            "evict",
+            "invalidate",
+            "entries",
+            "bytes",
+            "limitBytes",
+            "hitRate"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "缓存是否启用（LUMIGATHER_INDEX_CACHE=0 时为 false）"
+            },
+            "hit": {
+              "type": "number"
+            },
+            "miss": {
+              "type": "number"
+            },
+            "stale": {
+              "type": "number"
+            },
+            "evict": {
+              "type": "number"
+            },
+            "invalidate": {
+              "type": "number"
+            },
+            "entries": {
+              "type": "number",
+              "description": "当前缓存条目数"
+            },
+            "bytes": {
+              "type": "number",
+              "description": "当前缓存占用字节数"
+            },
+            "limitBytes": {
+              "type": "number",
+              "description": "缓存上限字节数"
+            },
+            "hitRate": {
+              "type": "number",
+              "description": "命中率百分数，保留 1 位；分母 = hit + miss"
+            }
+          }
+        }
+      }
     }
   }
 }

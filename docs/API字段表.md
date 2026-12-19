@@ -1,7 +1,7 @@
 # Lumigather API 契约（自动生成，勿手改）
 
 > 本文件由 `node scripts/gen-api-doc.mjs` 从 `shared/api-contract.json` 生成；改字段请改契约并重新生成，不要在这里手改。
-> 契约 formatVersion：1 ｜ 端点数：27
+> 契约 formatVersion：1 ｜ 端点数：28
 
 ## 端点总览
 
@@ -34,6 +34,7 @@
 | `POST /api/auto-update/restart` | login | 200 | 手动触发重启（需登录） |
 | `GET /api/gallery` | public | 200 | 兼容别名（与 GET /api/lumigather 内部转调同一处理器、响应逐字段相同） |
 | `POST /api/gallery` | login | 200 / 401 | 兼容别名（与 POST /api/lumigather 内部转调同一处理器、响应逐字段相同） |
+| `GET /api/index-cache` | public | 200 | 索引缓存统计（免鉴权：只含计数与上限，不含任何路径或条目内容） |
 
 ## GET /api/status
 
@@ -1034,6 +1035,33 @@
 |---|---|---|---|
 | `error` | string | 是 | unauthorized（ctx.requireAuth 写出的未登录响应） |
 | `needsLogin` | boolean | 是 |  |
+
+---
+
+## GET /api/index-cache
+
+- 鉴权：`public`
+- 说明：索引缓存统计（免鉴权：只含计数与上限，不含任何路径或条目内容）。用途：让调用方（含自动化巡检）直接读出「缓存是否真在生效」，不必用耗时间接推断。enabled=false 表示已用 LUMIGATHER_INDEX_CACHE=0 关闭，此时 hit/miss 不增长属正常现象。hitRate 是百分数（保留 1 位），分母 = hit + miss（stale 已计入 miss）。
+
+**响应**
+
+### 200
+
+- 类型：`object`
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `ok` | boolean | 是 |  |
+| `enabled` | boolean | 是 | 缓存是否启用（LUMIGATHER_INDEX_CACHE=0 时为 false） |
+| `hit` | number | 是 |  |
+| `miss` | number | 是 |  |
+| `stale` | number | 是 |  |
+| `evict` | number | 是 |  |
+| `invalidate` | number | 是 |  |
+| `entries` | number | 是 | 当前缓存条目数 |
+| `bytes` | number | 是 | 当前缓存占用字节数 |
+| `limitBytes` | number | 是 | 缓存上限字节数 |
+| `hitRate` | number | 是 | 命中率百分数，保留 1 位；分母 = hit + miss |
 
 ---
 
