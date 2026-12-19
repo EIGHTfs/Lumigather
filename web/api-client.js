@@ -1,9 +1,15 @@
+// @ts-check
+// 契约类型由 shared/api-contract.json 生成（node scripts/gen-api-types.mjs）：
+/** @typedef {import("../shared/api-types").ApiGetStatusResponse & { authed?: boolean }} StatusCompat */
+/** @typedef {import("../shared/api-types").ApiPostLoginResponse} LoginResponse */
+/** @typedef {import("../shared/api-types").ApiPostUploadResponse} UploadResponse */
 // ─── API Client（零依赖：同源，不再跨端口）───
 // 零依赖：一个进程同时服务静态页与 API，不再需要单独的 :3000 端口
 const API_ROOT = ''; // 同源，相对路径即可
 const API_BASE = '/api';
 
 // 登录 session 通过 HttpOnly cookie 携带，同源自动携带
+/** @type {RequestInit} */
 const FETCH_OPT = { credentials: 'same-origin' };
 
 // ── 会话 cookie 兜底（2026-10-14 实测故障）──────────────────────────────
@@ -12,9 +18,11 @@ const FETCH_OPT = { credentials: 'same-origin' };
 // 服务端 extractToken() 本就支持 Authorization: Bearer（server/auth/auth.js），
 // 故登录时存下服务端返回的 token，此后所有同源 /api 请求自动补上 —— cookie 丢了也能免登录。
 const AUTH_TOKEN_KEY = 'auth-token';
+/** @returns {string} */
 function readAuthToken() {
   try { return localStorage.getItem(AUTH_TOKEN_KEY) || ''; } catch (_) { return ''; }
 }
+/** @param {string} t */
 function saveAuthToken(t) {
   try { t ? localStorage.setItem(AUTH_TOKEN_KEY, t) : localStorage.removeItem(AUTH_TOKEN_KEY); } catch (_) {}
 }
@@ -24,7 +32,7 @@ function saveAuthToken(t) {
   if (typeof orig !== 'function') return;
   window.fetch = function (input, init) {
     try {
-      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const url = typeof input === 'string' ? input : (input && /** @type {any} */ (input).url) || '';
       const sameOrigin = url.startsWith('/') || url.startsWith(location.origin);
       if (sameOrigin && url.indexOf('/api/') !== -1) {
         const t = readAuthToken();
@@ -39,12 +47,17 @@ function saveAuthToken(t) {
 })();
 
 // Convert a relative API url (/api/media?file=...) to absolute (同源直接返回)
+/** @param {string} p @returns {string} */
 function apiUrl(p) {
   if (!p) return p;
   if (p.startsWith('http')) return p;
   return p; // 同源，相对路径直接用
 }
 
+/**
+ * @param {string} path 相对 /api 的路径，如 "/lumigather"
+ * @returns {Promise<any>} 响应 JSON（各端点形状见 shared/api-types.d.ts）
+ */
 async function apiGet(path) {
   try {
     const res = await fetch(API_BASE + path, FETCH_OPT);
@@ -56,6 +69,11 @@ async function apiGet(path) {
   }
 }
 
+/**
+ * @param {string} path
+ * @param {any} [body]
+ * @returns {Promise<any>}
+ */
 async function apiPost(path, body) {
   try {
     const res = await fetch(API_BASE + path, Object.assign({}, FETCH_OPT, {
@@ -71,6 +89,11 @@ async function apiPost(path, body) {
   }
 }
 
+/**
+ * @param {FormData} formData
+ * @param {string} [targetDir] 带它=登录后上传到真实目录；不带=游客写 uploads/
+ * @returns {Promise<UploadResponse>}
+ */
 async function apiUpload(formData, targetDir) {
   try {
     // 登录后带 targetDir 上传到真实目录
@@ -85,6 +108,7 @@ async function apiUpload(formData, targetDir) {
 }
 
 // 登录相关
+/** @returns {Promise<ApiAuthStatus>} */
 async function apiAuthStatus() {
   try {
     // 端点归框架通用件 routes-auth：GET /api/status → { ok, needsSetup, needsAuth, authed, port }
@@ -93,6 +117,7 @@ async function apiAuthStatus() {
     // 会让已登录用户被判未登录（收藏提示「请先登录」根因）
     const res = await fetch(API_BASE + '/status', FETCH_OPT);
     if (!res.ok) throw new Error('HTTP ' + res.status);
+    /** @type {StatusCompat} */
     const d = await res.json();
     return {
       authed: d.authed !== undefined ? !!d.authed : !d.needsAuth, // 兼容旧服务端无 authed 字段
@@ -104,6 +129,10 @@ async function apiAuthStatus() {
     return { authed: false, passwordSet: false, needsSetup: false };
   }
 }
+/**
+ * @param {string} password
+ * @returns {Promise<{ ok: boolean, status: number, data: LoginResponse | null }>} 非 200 时 data=null
+ */
 async function apiLogin(password) {
   const res = await fetch(API_BASE + '/login', {
     method: 'POST',
@@ -111,6 +140,7 @@ async function apiLogin(password) {
     credentials: 'include',
     body: JSON.stringify({ password }),
   });
+  /** @type {LoginResponse | null} */
   const data = res.status === 200 ? await res.json() : null;
   // 2026-10-14：保存服务端返回的 token 作为会话 cookie 兜底（服务端 extractToken 支持 Bearer）。
   //   cookie 按 host 隔离且不看端口，换访问地址就带不上，表现为「刚登录又要登录」。
@@ -119,6 +149,11 @@ async function apiLogin(password) {
 }
 
 // 删除收藏
+/**
+ * @param {string} path
+ * @param {any} [body]
+ * @returns {Promise<any>}
+ */
 async function apiDelete(path, body) {
   try {
     const res = await fetch(API_BASE + path, Object.assign({}, FETCH_OPT, {
@@ -133,6 +168,7 @@ async function apiDelete(path, body) {
     throw e;
   }
 }
+/** @returns {Promise<void>} */
 async function apiLogout() {
   try { await fetch(API_BASE + '/logout', { method: 'POST', credentials: 'include' }); } catch (_) {}
   // 2026-10-14：登出后清掉本地 token，否则 Bearer 兜底会把刚登出的会话又「自动登录」回来
@@ -140,6 +176,7 @@ async function apiLogout() {
 }
 
 // Check if API is available
+/** @returns {Promise<boolean>} */
 async function isAPIAvailable() {
   try {
     await fetch(API_BASE + '/lumigather', FETCH_OPT);
