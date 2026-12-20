@@ -1086,7 +1086,7 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     assert.ok(body.ip === null || typeof body.ip === 'string');
   });
 
-  await t.test('auto-update ×4：status / config（停用）/ check 400 / restart（stub 替掉真实重启）', async () => {
+  await t.test('auto-update ×5：status / config（停用）/ check 400 / apply 400 / restart（stub 替掉真实重启）', async () => {
     let res = await callTableRoute(auTable, 'GET', '/api/auto-update/status', { cfg, auth });
     let body = expectContract('GET /api/auto-update/status', res);
     assert.equal(res.statusCode, 200);
@@ -1111,6 +1111,12 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     // 停用 + 非 github 模式下手动检查 → 400（不会去打 GitHub）
     res = await callTableRoute(auTable, 'POST', '/api/auto-update/check', { cfg, auth }, { body: {} });
     body = expectContract('POST /api/auto-update/check', res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(body.ok, false);
+
+    // 停用 + 非 github 模式下应用更新 → 400（无待应用版本；/apply 与 /check 是检测/更新两步）
+    res = await callTableRoute(auTable, 'POST', '/api/auto-update/apply', { cfg, auth }, { body: {} });
+    body = expectContract('POST /api/auto-update/apply', res);
     assert.equal(res.statusCode, 400);
     assert.equal(body.ok, false);
 

@@ -66,25 +66,34 @@ module.exports = function register(api) {
   });
 
   // POST /api/auto-update/check
-  // 手动触发一次 github 模式检查（不等定时轮询），等待完成后返回检查结果
+  // 手动触发一次「只检测」（仅 github 模式）：等 GitHub 查询返回即回检测结果。
+  //   发现新版本只记 result="available"（带 latestSha），不下载不应用 —— 应用交给 /api/auto-update/apply。
   route("POST", "/api/auto-update/check", async (req, res) => {
     const au = readAutoUpdateConfig();
     if (!au.enabled || au.mode !== "github") {
       return sendJson(res, 400, { ok: false, error: "仅 github 模式支持手动检查" });
     }
-    const before = autoUpdate.getStatus().lastCheck || null;
-    autoUpdate.checkGitHubUpdate(au);
-    // 轮询等待检查完成（网络/下载/应用可能超过 10 秒；检测到新版本时 checkGitHubUpdate 会先写
-    // applying 中间态，路由即可返回「正在下载/应用」）。此处最多等 30 秒，拿不到结果再如实返回 null。
-    let result = null;
-    for (let i = 0; i < 150; i++) {
-      await new Promise((r) => setTimeout(r, 200));
-      const now = autoUpdate.getStatus().lastCheck || null;
-      if (now && now !== before && now.time !== (before && before.time)) { result = now; break; }
-      // 若进程已重启（lastCheck 内存态清空），退出等待
-      if (autoUpdate.getStatus().restarting && now === null) break;
+    const p = autoUpdate.checkGitHubUpdate(au);
+    if (p && typeof p.then === "function") await p;
+    return sendJson(res, 200, { ok: true, check: autoUpdate.getStatus().lastCheck || null });
+  });
+
+  // POST /api/auto-update/apply
+  // 应用「已检测到的新版本」（检测/更新两步的第二步，仅 github 模式）。
+  //   前置：刚检查过且 lastCheck.result === "available"（否则 400，不擅自重新检测）。
+  //   等下载/应用完成后返回 check（updated 时 2 秒后自动重启）。
+  route("POST", "/api/auto-update/apply", async (req, res) => {
+    const au = readAutoUpdateConfig();
+    if (!au.enabled || au.mode !== "github") {
+      return sendJson(res, 400, { ok: false, error: "仅 github 模式支持手动更新" });
     }
-    return sendJson(res, 200, { ok: true, check: result });
+    const lc = autoUpdate.getStatus().lastCheck;
+    if (!lc || lc.result !== "available" || !lc.latestSha) {
+      return sendJson(res, 400, { ok: false, error: "没有已检测到的新版本（请先检查）" });
+    }
+    const p = autoUpdate.applyPendingUpdate(au);
+    if (p && typeof p.then === "function") await p;
+    return sendJson(res, 200, { ok: true, check: autoUpdate.getStatus().lastCheck || null });
   });
 
   // POST /api/auto-update/restart

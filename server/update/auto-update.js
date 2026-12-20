@@ -385,9 +385,15 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
         else if (r !== "skip" && r !== "baseline") failStreak = 0;  // 成功 → 立即回到基础间隔
         scheduleNext();
       };
+      // 检测/更新两步：先 check 只检测；若检测到新版本（available）→ 同轮自动 apply（定时模式仍自动更新）
       const p = checkGitHubUpdate(cfg);
-      if (p && typeof p.then === "function") p.then(settle, settle);
-      else settle();   // 同步返回的分支（重启中 / 未配置 githubRepo）
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (lastCheck && lastCheck.result === "available") return applyPendingUpdate(cfg);
+        }).then(settle, settle);
+      } else {
+        settle();   // 同步返回的分支（重启中 / 未配置 githubRepo）
+      }
     }
 
     doCheck(); // 首次立即检查
@@ -458,27 +464,60 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
         return;
       }
       _log(`github 检测到新版本: ${fmtVersion(state)} → ${newSha.slice(0, 8)}${newDate ? " (" + fmtDateCn(newDate) + " 北京时间)" : ""}`);
-      // 2026-12-20：检测到新版本先记一条 applying 中间态。
-      //    手动 /api/auto-update/check 靠轮询 lastCheck 变化取结果，而下载/应用可能超过它的
-      //    等待上限；没这条时超时返回 null，前端只能显示「服务端未返回结果」。
-      //    先记下，路由立刻能拿到「正在下载/应用」。（apply 完成会用 updated/error 覆盖）
-      lastCheck = { time: Date.now(), result: "applying", message: `检测到新版本 ${newSha.slice(0, 8)}，正在下载/应用（完成会自动重启）`, latestSha: newSha, latestCommitDate: newDate };
-      // 必须 return：调度器的 settle() 靠这个 Promise 落定后才读 lastCheck.result 决定成败。
-      // 不 return 时外层 Promise 会在下载/解压尚未完成时立即 resolve，
-      // 此时 lastCheck 还是上一轮的值 ⇒ 被判 error ⇒ 白退避。
-      return applyGitHubUpdate(repo, branch, token, newSha).then(() => {
-        saveState({ lastSha: newSha, lastCommitDate: newDate, updatedAt: Date.now() });
-        const msg = `已更新到 ${newSha.slice(0, 8)}（${fmtDateCn(newDate)} 北京时间），2 秒后重启`;
-        _log("github 代码已更新，2 秒后重启");
-        lastCheck = { time: Date.now(), result: "updated", message: msg, latestSha: newSha, latestCommitDate: newDate };
-        scheduleRestart();
-      }).catch((e) => {
-        lastCheck = { time: Date.now(), result: "error", message: "更新应用失败: " + (e && e.message || String(e)).slice(0, 200) };
-        _log("github 更新应用失败: " + (e && e.message || String(e)).slice(0, 200));
-      });
+      // 2026-12-20：检测与更新拆成两步 —— 本函数（检查）只报告「有可用更新」并立即返回，
+      //    不下载不应用；应用交给 applyPendingUpdate（定时器下一步 / 手动 POST /api/auto-update/apply）。
+      //    这样 /check 不会因为下载慢而超时，也支持「只检测、不更新」。
+      lastCheck = { time: Date.now(), result: "available", message: `检测到新版本 ${newSha.slice(0, 8)}（${fmtDateCn(newDate)} 北京时间），可点击「立即更新」`, latestSha: newSha, latestCommitDate: newDate };
+      return;
     }).catch((e) => {
       lastCheck = { time: Date.now(), result: "error", message: "检查失败: " + (e && e.message || String(e)).slice(0, 200) };
       _log("github 检查失败: " + (e && e.message || String(e)).slice(0, 200));
+    });
+  }
+
+  /**
+   * 应用已检测到的新版本（检测/更新两步的第二步；与 checkGitHubUpdate 分开）。
+   *   前置：checkGitHubUpdate 已把 lastCheck 置为 available（带 latestSha/latestCommitDate）。
+   *   完成后写 state、lastCheck = updated，并 scheduleRestart（2 秒后重启）。
+   *   没有 available 时不动作（先检查）。
+   */
+  function applyPendingUpdate(cfg) {
+    if (restarting) {
+      _log("github 更新跳过：正在重启中");
+      lastCheck = { time: Date.now(), result: "skip", message: "正在重启中，跳过更新" };
+      return;
+    }
+    const pending = lastCheck;
+    if (!pending || pending.result !== "available" || !pending.latestSha) {
+      lastCheck = { time: Date.now(), result: "skip", message: "没有待应用的新版本（先执行检查）" };
+      return;
+    }
+    const repo = (cfg && cfg.githubRepo) || defaultRepo;
+    const configuredBranch = (cfg && cfg.githubBranch) || "";
+    const token = (cfg && cfg.githubToken) || "";
+    const newSha = pending.latestSha;
+    const newDate = pending.latestCommitDate || "";
+    if (!repo) {
+      lastCheck = { time: Date.now(), result: "error", message: "未配置 githubRepo" };
+      return;
+    }
+    if (!configuredBranch) {
+      return getGitHubDefaultBranch(repo, token)
+        .then((b) => applyPendingUpdate(Object.assign({}, cfg, { githubBranch: b || "main" })))
+        .catch(() => applyPendingUpdate(Object.assign({}, cfg, { githubBranch: "main" })));
+    }
+    const branch = configuredBranch;
+    _log(`github 应用更新: ${repo}@${branch} → ${newSha.slice(0, 8)}`);
+    lastCheck = { time: Date.now(), result: "applying", message: `检测到新版本 ${newSha.slice(0, 8)}，正在下载/应用（完成会自动重启）`, latestSha: newSha, latestCommitDate: newDate };
+    return applyGitHubUpdate(repo, branch, token, newSha).then(() => {
+      saveState({ lastSha: newSha, lastCommitDate: newDate, updatedAt: Date.now() });
+      const msg = `已更新到 ${newSha.slice(0, 8)}（${fmtDateCn(newDate)} 北京时间），2 秒后重启`;
+      _log("github 代码已更新，2 秒后重启");
+      lastCheck = { time: Date.now(), result: "updated", message: msg, latestSha: newSha, latestCommitDate: newDate };
+      scheduleRestart();
+    }).catch((e) => {
+      lastCheck = { time: Date.now(), result: "error", message: "更新应用失败: " + (e && e.message || String(e)).slice(0, 200) };
+      _log("github 更新应用失败: " + (e && e.message || String(e)).slice(0, 200));
     });
   }
 
@@ -859,7 +898,7 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
 
   return {
     start, stop, getStatus, scheduleRestart, doRestart, setShutdownHook,
-    checkGitHubUpdate, getGitHubRefSha, getGitHubLatest,
+    checkGitHubUpdate, applyPendingUpdate, getGitHubRefSha, getGitHubLatest,
     applyGitHubUpdate, isExcluded, copyTreeSafe,
     // 间隔与退避（纯函数，无副作用）—— 导出给 test/ 直接验证，
     // 避免测试为了取值去真的启动监控（那会触发 git pull / GitHub 请求）

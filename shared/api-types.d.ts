@@ -165,12 +165,12 @@ export interface SearchEntryLine {
 export interface AutoUpdateCheck {
   /** 检查时间（ms epoch） */
   time: number;
-  /** skip | error | baseline | latest | updated | applying（具体取值见 update/auto-update.js；applying = 检测到新版本、正在下载/应用） */
+  /** skip | error | baseline | latest | available | applying | updated（具体见 update/auto-update.js；available = 检测到新版本待应用，applying = 正在下载/应用） */
   result: string;
   message: string;
-  /** 仅 baseline/latest/updated/applying 时带 */
+  /** 仅 baseline/latest/available/applying/updated 时带 */
   latestSha?: string;
-  /** 仅 baseline/latest/updated/applying 时带 */
+  /** 仅 baseline/latest/available/applying/updated 时带 */
   latestCommitDate?: string;
 }
 
@@ -425,6 +425,12 @@ export type ApiPostAutoUpdateCheckResponse = {
   check: AutoUpdateCheck | null;
 };
 
+/** POST /api/auto-update/apply → 200 */
+export type ApiPostAutoUpdateApplyResponse = {
+  ok: true;
+  check: AutoUpdateCheck | null;
+};
+
 /** POST /api/auto-update/restart → 200 */
 export type ApiPostAutoUpdateRestartResponse = {
   ok: true;
@@ -460,4 +466,4 @@ export type ApiGetIndexCacheResponse = {
   hitRate: number;
 };
 
-// 以上：$defs 13 个 + 端点 200 响应 24 个
+// 以上：$defs 13 个 + 端点 200 响应 25 个

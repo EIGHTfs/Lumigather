@@ -192,6 +192,7 @@ AU_TEMPLATE.innerHTML = `
     .btn--primary { background: var(--au-accent); border-color: var(--au-accent); color: var(--au-text); }
     .btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--au-accent) 82%, var(--au-text)); }
     .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn[hidden] { display: none; }
     .btn:focus-visible { outline: var(--au-focus-ring) solid var(--au-accent); outline-offset: var(--au-focus-offset); }
     .status { color: var(--au-muted); font-size: var(--au-font-sm); }
     .status[data-tone="ok"] { color: var(--au-ok); }
@@ -305,6 +306,9 @@ AU_TEMPLATE.innerHTML = `
       <button class="btn" id="autoUpdateCheckBtn" type="button" title="立即检查 GitHub 新版本（仅 github 模式）" disabled>
         <svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg>立即检查
       </button>
+      <button class="btn btn--primary" id="autoUpdateApplyBtn" type="button" title="应用已检测到的新版本（先「立即检查」发现新版本才可用）" hidden>
+        <svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#i-refresh"></use></svg>立即更新
+      </button>
       <button class="btn" id="autoUpdateRestartBtn" type="button" title="立即重启（不依赖文件变更检测）" disabled>
         <svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#i-power"></use></svg>立即重启
       </button>
@@ -390,6 +394,7 @@ AU_TEMPLATE.innerHTML = `
 
     disconnectedCallback() {
       if (this._restartTimer) { clearTimeout(this._restartTimer); this._restartTimer = null; }
+      if (this._applyTimer) { clearTimeout(this._applyTimer); this._applyTimer = null; }
     }
 
     // ─── DOM 引用（全部限定在 shadow root 内：shadow 里的 id 在 document 上查不到）───
@@ -403,6 +408,7 @@ AU_TEMPLATE.innerHTML = `
       this._cardEl = root.getElementById("autoUpdateCard");
       this._saveBtn = root.getElementById("autoUpdateSaveBtn");
       this._checkBtn = root.getElementById("autoUpdateCheckBtn");
+      this._applyBtn = root.getElementById("autoUpdateApplyBtn");
       this._restartBtn = root.getElementById("autoUpdateRestartBtn");
       this._statusEl = root.getElementById("autoUpdateStatus");
       this._infoEl = root.getElementById("autoUpdateInfo");
@@ -434,6 +440,7 @@ AU_TEMPLATE.innerHTML = `
       });
       this._saveBtn.addEventListener("click", function () { self._save(); });
       this._checkBtn.addEventListener("click", function () { self._check(); });
+      this._applyBtn.addEventListener("click", function () { self._apply(); });
       this._restartBtn.addEventListener("click", function () { self._restart(); });
     }
 
@@ -526,6 +533,7 @@ AU_TEMPLATE.innerHTML = `
       this._saveBtn.disabled = !usable;
       this._restartBtn.disabled = !usable;
       this._checkBtn.disabled = !usable || s.mode !== "github" || !s.enabled;
+      this._applyBtn.disabled = !usable;
     }
 
     _renderInfo() {
@@ -550,8 +558,9 @@ AU_TEMPLATE.innerHTML = `
       if (st.lastUpdatedAt) rows.push({ key: "更新时间：", value: AU_formatTime(st.lastUpdatedAt), kind: "accent2" });
       if (lastCheck) {
         var lcKind = lastCheck.result === "error" ? "danger"
-          : lastCheck.result === "latest" ? "ok"
+          : lastCheck.result === "latest" || lastCheck.result === "updated" ? "ok"
           : lastCheck.result === "baseline" ? "accent2"
+          : lastCheck.result === "available" || lastCheck.result === "applying" ? "warn"
           : "muted";
         rows.push({
           key: "最近检查：",
@@ -562,6 +571,8 @@ AU_TEMPLATE.innerHTML = `
       } else {
         rows.push({ key: "最近检查：", value: "—", kind: "muted" });
       }
+      // 「立即更新」按钮：仅在检测到可用新版本（available）时露出（隐藏见 .btn[hidden]）
+      this._applyBtn.hidden = !(lastCheck && lastCheck.result === "available");
       if (st.restarting) rows.push({ key: "服务状态：", value: "正在重启…", kind: "warn" });
       this._setBannerRows(rows, s.enabled ? "ok" : "warn");
     }
@@ -644,9 +655,9 @@ AU_TEMPLATE.innerHTML = `
           self._setStatus(self._failText(null, resp), "error");
         } else {
           var c = resp.data.check;
-          if (!c) self._setStatus("检查已触发，但服务端在等待窗口内未返回结果（可能仍在检查/应用更新，或刚重启）", "warn");
+          if (!c) self._setStatus("检查已触发，但服务端未返回检测结果（可能刚重启）", "warn");
           else self._setStatus((c.result || "完成") + "：" + (c.message || "无 message"),
-            c.result === "error" ? "error" : (c.result === "applying" ? "warn" : "ok"));
+            c.result === "error" ? "error" : (c.result === "available" || c.result === "applying" ? "warn" : "ok"));
         }
         self._emit("check", { ok: resp.status === 200, result: (resp.data && resp.data.check) || null });
         self._busy = false;
@@ -655,6 +666,41 @@ AU_TEMPLATE.innerHTML = `
         self._setStatus(self._failText(err, null), "error");
         self._busy = false; self._syncDisabled();
         self._emit("check", { ok: false, error: String(err && err.message || err) });
+      });
+    }
+
+    /** 应用已检测到的新版本（检测/更新两步的第二步）：调用 /apply，成功后 2 秒服务重启 */
+    _apply() {
+      if (this._busy) return;
+      var self = this;
+      this._busy = true; this._syncDisabled();
+      this._setStatus("更新中：正在下载/应用…");
+      this._api("/apply", { body: {} }).then(function (resp) {
+        if (resp.status === 400) {
+          self._setStatus("没有待应用的新版本（" + ((resp.data && resp.data.error) || "请先检查") + "）", "warn");
+        } else if (resp.status !== 200 || !resp.data || resp.data.ok !== true) {
+          self._setStatus(self._failText(null, resp), "error");
+        } else {
+          var c = resp.data.check;
+          if (!c) self._setStatus("更新已触发，但服务端未返回结果（可能已重启）", "warn");
+          else self._setStatus((c.result || "完成") + "：" + (c.message || "无 message"),
+            c.result === "error" ? "error" : (c.result === "applying" ? "warn" : "ok"));
+          // 成功应用后 2 秒服务重启：4 秒后回读状态（页面无需手动刷新）
+          if (c && c.result === "updated") {
+            self._applyTimer = setTimeout(function () {
+              self._applyTimer = null;
+              self._loadStatus(true);
+            }, 4000);
+          }
+        }
+        self._emit("apply", { ok: resp.status === 200, result: (resp.data && resp.data.check) || null });
+        self._busy = false;
+        return self._loadStatus(true);
+      }).catch(function (err) {
+        // 重启瞬间 fetch 可能被掐断：按「可能重启中」提示，稍后回读状态
+        self._setStatus("更新中：服务端连接中断（可能在重启）…", "warn");
+        self._busy = false; self._syncDisabled();
+        self._emit("apply", { ok: false, error: String(err && err.message || err) });
       });
     }
 
