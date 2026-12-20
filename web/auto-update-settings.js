@@ -291,11 +291,11 @@ AU_TEMPLATE.innerHTML = `
     <div class="field interval-field" id="intervalField">
       <div class="field-label">检查间隔</div>
       <div class="interval-wrap">
-        <input type="number" id="auInterval" value="" min="30" max="3600" step="10"
+        <input type="number" id="auInterval" value="" min="30" max="86400" step="10"
                inputmode="numeric" aria-label="检查间隔（秒）" disabled />
         <span class="unit">秒</span>
       </div>
-      <p class="field-hint">按服务端约定：github 模式默认 3600 秒（每次检查要打一次 GitHub API）；填写范围 30 ~ 3600 秒，超出会被纠偏。</p>
+      <p class="field-hint">按服务端约定：github 模式默认 3600 秒（每次检查要打一次 GitHub API）；填写范围 30 ~ 86400 秒，超出会被纠偏。</p>
     </div>
 
     <div class="actions">
@@ -425,12 +425,12 @@ AU_TEMPLATE.innerHTML = `
           self._emit("mode-change", { mode: self._state.mode });
         });
       });
-      // 间隔失焦纠偏：只接受 30 ~ 3600 秒，非法/空值回落到服务端当前值（没有就用 3600）
+      // 间隔失焦纠偏：只接受 30 ~ 86400 秒，非法/空值回落到服务端当前值（没有就用 3600）
       this._intervalIn.addEventListener("blur", function () {
         var fallback = self._state.interval > 0 ? self._state.interval : 3600;
         var n = Number(self._intervalIn.value);
         if (!isFinite(n) || n <= 0) n = fallback;
-        self._intervalIn.value = Math.min(3600, Math.max(30, Math.round(n)));
+        self._intervalIn.value = Math.min(86400, Math.max(30, Math.round(n)));
       });
       this._saveBtn.addEventListener("click", function () { self._save(); });
       this._checkBtn.addEventListener("click", function () { self._check(); });
