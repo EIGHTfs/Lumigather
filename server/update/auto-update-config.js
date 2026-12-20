@@ -8,6 +8,9 @@
 // 文件位置：本文件同目录（server/update/auto-update-config.json）。
 // 环境变量 AUTO_UPDATE_CONFIG_FILE 可覆盖为绝对路径（测试沙箱用）。
 // ============================================================
+// 用户数据导出清单（data-backup 扫这行注释收集）—— 自动更新配置要随备份带走：
+// 换机/重装后导入可恢复 enabled/mode/interval/githubRepo/githubBranch（含 githubToken 若已填）。
+//userdata-manifest.json file server/update/auto-update-config.json desc="自动更新配置"
 "use strict";
 
 const fs = require("fs");
