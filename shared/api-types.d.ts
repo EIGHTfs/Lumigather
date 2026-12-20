@@ -126,10 +126,6 @@ export interface PublicConfig {
   fsRoots: string[];
   /** 每行图片数（配置值或默认 20） */
   imagesPerRow: number;
-  /** 自动更新配置（原样展开，但 githubToken 被剥掉，只留 hasGithubToken: boolean） */
-  autoUpdate?: {
-    [key: string]: unknown;
-  };
   brand: Brand;
   [key: string]: unknown;
 }

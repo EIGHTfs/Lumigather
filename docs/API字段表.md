@@ -178,7 +178,6 @@
 | `fsRoot` | string | 是 | 向后兼容：单根（取第一个根） |
 | `fsRoots` | array<string> | 是 | 多根：全部允许的根（由配置 directories/fsRoot/env 推出） |
 | `imagesPerRow` | number | 是 | 每行图片数（配置值或默认 20） |
-| `autoUpdate` | object | 否 | 自动更新配置（原样展开，但 githubToken 被剥掉，只留 hasGithubToken: boolean） |
 | `brand` | → Brand | 是 |  |
 
 > 该对象为**开放对象**（`additionalProperties: true`）：以上是已声明的已知字段，运行时可能带用户自定义键。
@@ -220,7 +219,6 @@
 | `fsRoot` | string | 是 | 向后兼容：单根（取第一个根） |
 | `fsRoots` | array<string> | 是 | 多根：全部允许的根（由配置 directories/fsRoot/env 推出） |
 | `imagesPerRow` | number | 是 | 每行图片数（配置值或默认 20） |
-| `autoUpdate` | object | 否 | 自动更新配置（原样展开，但 githubToken 被剥掉，只留 hasGithubToken: boolean） |
 | `brand` | → Brand | 是 |  |
 | `ok` | boolean | 是 |  |
 
@@ -979,7 +977,6 @@
 | `fsRoot` | string | 是 | 向后兼容：单根（取第一个根） |
 | `fsRoots` | array<string> | 是 | 多根：全部允许的根（由配置 directories/fsRoot/env 推出） |
 | `imagesPerRow` | number | 是 | 每行图片数（配置值或默认 20） |
-| `autoUpdate` | object | 否 | 自动更新配置（原样展开，但 githubToken 被剥掉，只留 hasGithubToken: boolean） |
 | `brand` | → Brand | 是 |  |
 
 > 该对象为**开放对象**（`additionalProperties: true`）：以上是已声明的已知字段，运行时可能带用户自定义键。
@@ -1021,7 +1018,6 @@
 | `fsRoot` | string | 是 | 向后兼容：单根（取第一个根） |
 | `fsRoots` | array<string> | 是 | 多根：全部允许的根（由配置 directories/fsRoot/env 推出） |
 | `imagesPerRow` | number | 是 | 每行图片数（配置值或默认 20） |
-| `autoUpdate` | object | 否 | 自动更新配置（原样展开，但 githubToken 被剥掉，只留 hasGithubToken: boolean） |
 | `brand` | → Brand | 是 |  |
 | `ok` | boolean | 是 |  |
 
@@ -1170,7 +1166,6 @@
 | `fsRoot` | string | 是 | 向后兼容：单根（取第一个根） |
 | `fsRoots` | array<string> | 是 | 多根：全部允许的根（由配置 directories/fsRoot/env 推出） |
 | `imagesPerRow` | number | 是 | 每行图片数（配置值或默认 20） |
-| `autoUpdate` | object | 否 | 自动更新配置（原样展开，但 githubToken 被剥掉，只留 hasGithubToken: boolean） |
 | `brand` | → Brand | 是 |  |
 
 ### SearchIndexImage

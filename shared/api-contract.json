@@ -309,11 +309,6 @@
           "type": "number",
           "description": "每行图片数（配置值或默认 20）"
         },
-        "autoUpdate": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "自动更新配置（原样展开，但 githubToken 被剥掉，只留 hasGithubToken: boolean）"
-        },
         "brand": {
           "$ref": "#/$defs/Brand"
         }

@@ -39,8 +39,9 @@ const { jsonRes } = require("./lib/util");
 const { CONFIG } = require("./lib/config");
 const authRoutes = require("./routes/auth");
 const autoUpdateRoutes = require("./routes/auto-update");
-// 自动更新实例：定义在 lib/auto-update.js（路由模块自行 require，不经 ctx）
-const autoUpdate = require("./lib/auto-update");
+// 自动更新实例：定义在 update/index.js（路由模块自行 require，不经 ctx）
+const autoUpdate = require("./update");
+const { readAutoUpdateConfig } = require("./update/auto-update-config.js");
 const browse = require("./routes/browse");
 const archive = require("./routes/archive");
 // 站点配置路由（原 gallery.js，随项目更名改为 lumigather.js）
@@ -263,7 +264,7 @@ createServer({
   guestPages: true,
   port: parseInt(process.env.PORT, 10) || 8081,
   onReady(port) {
-    autoUpdate.start(config.readConfig().autoUpdate || { enabled: false });
+    autoUpdate.start(readAutoUpdateConfig());
     // 2026-10-12：IO 探针（每 10s 采样 /proc/self/io，超 2MB/s 打日志并带最热调用点）
     ioMonitor.start({ intervalMs: 10000, logThresholdMBps: 2 });
     console.log(`🎮 Gallery running at http://localhost:${port}  (局域网: http://<本机IP>:${port})`);

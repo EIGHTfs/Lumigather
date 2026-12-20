@@ -7,6 +7,7 @@ uploads/
 server/sessions.json
 server/favorites.json
 server/config.json
+server/update/auto-update-config.json
 .git-push-token
 .git-credentials-local
 # npm 下载产物（dsh-git-push 自动追加，2026-08-20）

@@ -7,6 +7,5 @@
   "fsRoot": { "type": "string", "default": "" },
   "categories": { "type": "array", "default": [] },
   "directories": { "type": "array", "default": [] },
-  "excludeDirs": { "type": "array", "default": ["@eaDir"] },
-  "autoUpdate": { "type": "object", "default": { "enabled": false, "mode": "watch", "interval": 300 } }
+  "excludeDirs": { "type": "array", "default": ["@eaDir"] }
 }

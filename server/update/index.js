@@ -8,9 +8,9 @@
 const fs = require("fs");
 const path = require("path");
 
-const { createAutoUpdate } = require("../update/auto-update.js");
+const { createAutoUpdate } = require("./auto-update.js");
 
-// 项目参数文件与本文件同目录（server/lib/auto-update-params.json）
+// 项目参数文件与本文件同目录（server/update/auto-update-params.json）
 let params = {};
 const paramsPath = path.join(__dirname, "auto-update-params.json");
 try {

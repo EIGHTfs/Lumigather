@@ -1,7 +1,7 @@
 // ============================================================
 // 拾光集 - 配置持久化
 // 配置分两层：
-//   ① 框架层（framework/config-loader）：passwordHash/passwordSalt/autoUpdate 等
+//   ① 框架层（framework/config-loader）：passwordHash/passwordSalt 等
 //      schema 驱动字段，由 createConfig 管理，并负责密码校验与会话时长。
 //   ② 业务层（本模块）：categories / directories / images / excludeDirs / fsRoot 等
 //      画廊自有字段，沿用原本的 loadConfig/saveConfig 语义。
@@ -316,17 +316,14 @@ function stripSecretKeys(value, depth = 0) {
 }
 
 function publicConfig(cfg) {
-  // 凭据必须按键名递归剥离，不能只在顶层挑几个键删掉：autoUpdate.githubToken 是
-  //   明文 GitHub PAT，顶层写法的漏项会让匿名接口 /api/lumigather 把仓库写权限直接发出去。
+  // 凭据必须按键名递归剥离，不能只在顶层挑几个键删掉：嵌套对象里的凭据一样不能下发
+  //   （顶层写法的漏项会让匿名接口 /api/lumigather 把凭据直接发出去）。
+  // autoUpdate 配置已移到独立文件 server/update/auto-update-config.json，不再随站点配置下发；
+  //   旧 config.json 里残留的 autoUpdate 字段也在这里显式剔掉（不通过 rest 透传）。
   const sanitized = stripSecretKeys(cfg);
   const { passwordHash, passwordSalt, autoUpdate, ...rest } = sanitized;
-  const rawAutoUpdate = (cfg && cfg.autoUpdate) || {};
   return {
     ...rest,
-    // 前端需要知道「有没有配 token」才能显示状态，但只回布尔，绝不回值
-    autoUpdate: autoUpdate && typeof autoUpdate === "object"
-      ? { ...autoUpdate, hasGithubToken: !!rawAutoUpdate.githubToken }
-      : autoUpdate,
     title: sanitized.title,         // 原样下发（可能是空串）：由前端按品牌链决定实际显示
     fsRoot: resolveFsRoot(cfg),     // 向后兼容：单根（取第一个根）
     fsRoots: resolveFsRoots(cfg),   // 多根：全部允许的根（前端可用于目录树/限制提示）

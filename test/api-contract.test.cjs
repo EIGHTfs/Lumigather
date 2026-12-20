@@ -37,6 +37,9 @@ fs.writeFileSync(path.join(IMG_DIR, 'sub', 'b.png'), PNG);
 process.env.LUMIGATHER_DATA_DIR = sandbox;
 // 黑名单换成沙箱内目录：403 分支可确定复现，且不依赖系统路径（默认黑名单含 /tmp 会挡住沙箱）
 process.env.LUMIGATHER_BLACKLIST_DIRS = BLOCKED_DIR;
+// 自动更新配置已独立成文件（server/update/auto-update-config.json）：测试指向沙箱，不碰真实文件
+const AU_CONFIG_FILE = path.join(sandbox, 'update', 'auto-update-config.json');
+process.env.AUTO_UPDATE_CONFIG_FILE = AU_CONFIG_FILE;
 delete process.env.LUMIGATHER_FS_ROOT;
 delete process.env.LUMIGATHER_FS_ROOTS;
 
@@ -68,7 +71,7 @@ const authRoutesAdapter = require(path.join(ROOT, 'server', 'routes', 'auth.js')
 const searchRoute = require(path.join(ROOT, 'server', 'routes', 'search.js'));
 const hostRoute = require(path.join(ROOT, 'server', 'routes', 'host.js'));
 const autoUpdateAdapter = require(path.join(ROOT, 'server', 'routes', 'auto-update.js'));
-const autoUpdate = require(path.join(ROOT, 'server', 'lib', 'auto-update.js'));
+const autoUpdate = require(path.join(ROOT, 'server', 'update', 'index.js'));
 const { auth, createConfig } = require(path.join(ROOT, 'server', 'infra', 'index.js'));
 const configSchema = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', 'config.schema.json'), 'utf8'));
 
@@ -1131,10 +1134,11 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
 
   await t.test('auto-update：配置里有 githubToken 时 status/config 响应仍不回显（只回 hasGithubToken 布尔）', async () => {
     const SECRET = 'ghp_contract_gate_secret_token_0123456789';
-    // 手改沙箱配置：塞入 githubToken + githubRepo（模拟配置文件里已配过 token 的部署）
-    const rawCfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-    rawCfg.autoUpdate = Object.assign({}, rawCfg.autoUpdate, { githubToken: SECRET, githubRepo: 'owner/repo-1' });
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(rawCfg, null, 2), 'utf8');
+    // 手改沙箱的独立自动更新配置：塞入 githubToken + githubRepo（模拟已配 token 的部署）
+    fs.mkdirSync(path.dirname(AU_CONFIG_FILE), { recursive: true });
+    fs.writeFileSync(AU_CONFIG_FILE, JSON.stringify({
+      enabled: false, mode: 'watch', interval: 300, githubToken: SECRET, githubRepo: 'owner/repo-1',
+    }, null, 2), 'utf8');
 
     // GET status：不回 token，只回 hasGithubToken:true
     let res = await callTableRoute(auTable, 'GET', '/api/auto-update/status', { cfg, auth });
@@ -1158,12 +1162,12 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     assert.ok(!res.body.toString('utf8').includes(SECRET), '整个响应体不得出现 token 明文');
 
     // 配置存储里的 token 不能被误删（github 模式还要用它）
-    const saved = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-    assert.equal(saved.autoUpdate && saved.autoUpdate.githubToken, SECRET, '存储中的 token 必须保留');
+    const saved = JSON.parse(fs.readFileSync(AU_CONFIG_FILE, 'utf8'));
+    assert.equal(saved.githubToken, SECRET, '存储中的 token 必须保留');
 
-    // 清掉沙箱里的 token，避免影响后续（gallery 别名等读同一份配置）
-    delete rawCfg.autoUpdate.githubToken;
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(rawCfg, null, 2), 'utf8');
+    // 清掉沙箱里的 token，避免影响后续
+    delete saved.githubToken;
+    fs.writeFileSync(AU_CONFIG_FILE, JSON.stringify(saved, null, 2), 'utf8');
   });
 
   await t.test('兼容别名 /api/gallery（GET/POST）与 /api/lumigather 同响应', async () => {

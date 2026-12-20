@@ -16,7 +16,10 @@ const path = require("node:path");
 const configModule = require(path.join(__dirname, "..", "server", "lib", "config.js"));
 const publicConfig = configModule.publicConfig;
 
-test("publicConfig：剥离 autoUpdate 里的 githubToken，只保留布尔标志", () => {
+test("publicConfig：autoUpdate 已移出站点配置，残留对象（含 githubToken）不再下发", () => {
+  // 自动更新配置已挪到独立文件（server/update/auto-update-config.json）——
+  //   旧 config.json 里残留的 autoUpdate 字段不再随公开配置下发（连壳都不给），
+  //   连同里面的 githubToken 也绝不出现。
   const cfg = {
     title: "测试站点",
     autoUpdate: {
@@ -31,17 +34,7 @@ test("publicConfig：剥离 autoUpdate 里的 githubToken，只保留布尔标�
   const serialized = JSON.stringify(safe);
 
   assert.strictEqual(serialized.includes("SHOULD_NEVER_APPEAR"), false, "响应里不得出现 token 值");
-  assert.strictEqual("githubToken" in (safe.autoUpdate || {}), false, "autoUpdate 不得含 githubToken 字段");
-  assert.strictEqual(safe.autoUpdate.hasGithubToken, true, "应回布尔标志表示「已配置」，供前端显示状态");
-  // 非敏感字段必须保留，否则前端功能会坏
-  assert.strictEqual(safe.autoUpdate.githubRepo, "owner/repo");
-  assert.strictEqual(safe.autoUpdate.interval, 3600);
-  assert.strictEqual(safe.autoUpdate.enabled, false);
-});
-
-test("publicConfig：未配置 token 时 hasGithubToken 为 false", () => {
-  const safe = publicConfig({ autoUpdate: { enabled: false, githubRepo: "a/b" } });
-  assert.strictEqual(safe.autoUpdate.hasGithubToken, false);
+  assert.strictEqual("autoUpdate" in safe, false, "旧 config.json 残留的 autoUpdate 字段不得随公开配置下发");
 });
 
 test("publicConfig：passwordHash / passwordSalt 不得出现", () => {

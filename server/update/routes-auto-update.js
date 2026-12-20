@@ -1,18 +1,19 @@
 // ============================================================
 // 路由：自动更新（/api/auto-update）——框架层·通用
-// 2026-09-06 新增：服务端代码自动更新 + 优雅重启
-// 2026-09-16 通用化：无项目特有内容，注入 api.autoUpdate 即可用
+// 自动更新配置在独立 JSON 文件（见 ./auto-update-config.js），不放站点 config.json。
+// 端点：GET status / POST config / POST check / POST restart
 // ============================================================
 "use strict";
 
+const { readAutoUpdateConfig, writeAutoUpdateConfig } = require("./auto-update-config.js");
+
 module.exports = function register(api) {
-  const { route, sendJson, readBody, cfg, autoUpdate } = api;
+  const { route, sendJson, readBody, autoUpdate } = api;
 
   /**
    * 对外配置视图：剥离 githubToken（明文 PAT 永不回传），只以 hasGithubToken 布尔告知是否已配 token。
    * GET status 的 config 与 POST config 的 autoUpdate 共用同一形态 —— 避免出现「一个端点脱敏、
    * 另一个把内部对象原样回显」的不一致（多个端点各自拼字段就会这样漂移）。
-   * 注意：只用于「返回给前端」的副本；cfg.writeConfig / autoUpdate.start 仍用带 token 的原对象。
    */
   function publicAutoUpdate(raw) {
     const config = Object.assign({}, raw && typeof raw === "object" ? raw : {});
@@ -24,22 +25,20 @@ module.exports = function register(api) {
 
   // GET /api/auto-update/status
   route("GET", "/api/auto-update/status", (req, res) => {
-    const cfgNow = cfg.readConfig();
     const status = autoUpdate.getStatus();
     return sendJson(res, 200, {
       ok: true,
-      config: publicAutoUpdate(cfgNow.autoUpdate),
+      config: publicAutoUpdate(readAutoUpdateConfig()),
       status: status
     });
   });
 
   // POST /api/auto-update/config
   // { enabled, mode, interval } —— github 模式的仓库/分支/Token 不在前端设置，
-  // 只存 config 手改；本端点不接收也不覆盖这三个字段。
+  // 只存独立配置 JSON 文件；本端点不接收也不覆盖这三个字段。
   route("POST", "/api/auto-update/config", async (req, res) => {
     const body = await readBody(req);
-    const cfgNow = cfg.readConfig();
-    const cur = cfgNow.autoUpdate || {};
+    const cur = readAutoUpdateConfig();
 
     const next = {
       enabled: body.enabled !== undefined ? !!body.enabled : cur.enabled,
@@ -52,8 +51,7 @@ module.exports = function register(api) {
       if (cur[k] !== undefined) next[k] = cur[k];
     }
 
-    cfgNow.autoUpdate = next;
-    cfg.writeConfig(cfgNow);
+    writeAutoUpdateConfig(next);
 
     // 重新启停监控
     autoUpdate.stop();
@@ -70,8 +68,7 @@ module.exports = function register(api) {
   // POST /api/auto-update/check
   // 手动触发一次 github 模式检查（不等定时轮询），等待完成后返回检查结果
   route("POST", "/api/auto-update/check", async (req, res) => {
-    const cfgNow = cfg.readConfig();
-    const au = cfgNow.autoUpdate || {};
+    const au = readAutoUpdateConfig();
     if (!au.enabled || au.mode !== "github") {
       return sendJson(res, 400, { ok: false, error: "仅 github 模式支持手动检查" });
     }

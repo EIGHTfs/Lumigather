@@ -36,17 +36,20 @@ const { spawn, execSync } = require("child_process");
 // 按已知相对路径逐个试，再用祖先链兜底——无论本文件落在哪都能找到。
 function _findRequireSibling() {
   const direct = [
-    "../infra/require-sibling.js",             // server/<子目录>/ → server/infra/
+    "../infra/require-sibling.js",             // server/<子目录>/ → server/infra/（framework 布局）
+    "../http/require-sibling.js",              // server/<子目录>/ → server/http/（http 布局）
     "./require-sibling.js",                    // 同目录
     "../require-sibling.js",                   // lib/ → 旁边
+    "../framework/http/require-sibling.js",    // 上一层的 framework/http/
+    "../framework/require-sibling.js",         // 上一层 framework/ 平铺版
   ];
   for (const p of direct) {
     try { return require(p); } catch (_) { /* 试下一个 */ }
   }
-  // 祖先链兜底：从本文件目录逐级向上，找 require-sibling.js 或 <dir>/infra/require-sibling.js
+  // 祖先链兜底：从本文件目录逐级向上，找 require-sibling.js 或 <dir>/{infra,http}/require-sibling.js
   let dir = __dirname;
   for (let i = 0; i < 6; i++) {
-    for (const rel of ["require-sibling.js", path.join("infra", "require-sibling.js")]) {
+    for (const rel of ["require-sibling.js", path.join("infra", "require-sibling.js"), path.join("http", "require-sibling.js")]) {
       const cand = path.join(dir, rel);
       try { if (fs.existsSync(cand)) return require(cand); } catch (_) { /* 继续 */ }
     }
@@ -71,7 +74,7 @@ function _frameworkSearchDirs() {
         .filter((e) => e.isDirectory()).map((e) => e.name);
     } catch (_) { names = []; }
     // 认定 framework 根：含这些特征子目录的那一层
-    if (names.includes("infra") || names.includes("framework")) {
+    if (names.includes("infra") || names.includes("framework") || names.includes("core") || names.includes("route") || names.includes("http")) {
       for (const n of names) dirs.push(path.join(dir, n));
       dirs.push(dir);
       break;
@@ -162,6 +165,8 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
   const GITHUB_EXCLUDE = [
     // 运行态配置（含密码/gbCookie/下载路径，本机权威，绝不覆盖）
     "server/config.json",
+    // 自动更新独立配置（含 githubToken，部署本机权威，绝不覆盖）
+    "server/update/auto-update-config.json",
     // 启停入口：重启依赖它们，被远端旧版覆盖会导致「重启变关闭」
     "start.sh",
     "start-linux.sh",
@@ -250,10 +255,12 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
   /**
    * 变更是否应触发重启。
    *
-   * 不该触发重启的两类：
+   * 不该触发重启的三类：
    *   1. 运行态数据文件——由源码注释自动汇总（写文件处标注 //runtime-manifest.json 注释，见 marker-manifest.js），
    *      避免清单与代码脱节：业务运行时频繁写这些文件，触发重启会导致「登录一次重启一次」
-   *   2. 项目通过 extraWatchExclude 追加的路径
+   *   2. public/fragments/ HTML 片段——由 fragment-assembler 按 mtime 热更新，
+   *      改片段刷新即生效，重启反而打断下载任务
+   *   3. 项目通过 extraWatchExclude 追加的路径
    */
   let runtimePaths = [];
   try {
@@ -275,6 +282,8 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
     if (!/\.(js|cjs|html|css|json)$/i.test(filename)) return false;
     const p = String(filename).replace(/\\/g, "/");
     if (p.startsWith("json/")) return false;
+    // 片段由 fragment-assembler 按 mtime 热更新，改片段刷新生效，不重启
+    if (p.includes("public/fragments/") || p.startsWith("fragments/")) return false;
 
     // 运行态清单（源码注释自动生成）
     const base = p.slice(p.lastIndexOf("/") + 1);
@@ -303,8 +312,8 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
       _log(`检测到变更: ${filename}`);
       scheduleRestart();
     });
-    // 递归监控 server/ 下的代码目录（前端静态目录不需要重启，故不在列表里）
-    for (const sub of ["config", "data", "framework", "infra", "lib", "routes", "tool", "update"]) {
+    // 递归监控 server/ 下的代码目录（三项目目录布局不同，取并集；不存在的目录 watchRecursive 会跳过）
+    for (const sub of ["config", "data", "framework", "infra", "lib", "routes", "tool", "update", "utils", "services", "public"]) {
       watchRecursive(path.join(SERVER_DIR, sub));
     }
   }
@@ -449,7 +458,10 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
         return;
       }
       _log(`github 检测到新版本: ${fmtVersion(state)} → ${newSha.slice(0, 8)}${newDate ? " (" + fmtDateCn(newDate) + " 北京时间)" : ""}`);
-      applyGitHubUpdate(repo, branch, token, newSha).then(() => {
+      // 必须 return：调度器的 settle() 靠这个 Promise 落定后才读 lastCheck.result 决定成败。
+      // 不 return 时外层 Promise 会在下载/解压尚未完成时立即 resolve，
+      // 此时 lastCheck 还是上一轮的值 ⇒ 被判 error ⇒ 白退避。
+      return applyGitHubUpdate(repo, branch, token, newSha).then(() => {
         saveState({ lastSha: newSha, lastCommitDate: newDate, updatedAt: Date.now() });
         const msg = `已更新到 ${newSha.slice(0, 8)}（${fmtDateCn(newDate)} 北京时间），2 秒后重启`;
         _log("github 代码已更新，2 秒后重启");
@@ -589,32 +601,39 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
     }).then((v) => { done(); return v; }, (e) => { done(); throw e; });
   }
 
-  /** 找到系统 tar（github 模式解压用） */
+  /** 找到系统 tar（github 模式解压用）
+   *
+   *  探测顺序：环境变量覆盖 → PATH → 平台标准路径；都不行就显式报错并给修复建议。
+   *  不写死 Git for Windows 的默认安装目录（猜位置：用户装非默认盘/绿色版就失效），
+   *  Git for Windows 安装时会把 tar 加进 PATH，PATH 里没有的部署用 AUTO_UPDATE_TAR 指定。
+   */
   function findTar() {
-    if (isWinCompat()) {
-      // Windows：Win10 1803+ 自带 bsdtar（支持 -xzf/-C/--strip-components）；
-      //   git for windows 的 tar 兜底。stdio ignore 避免 >/dev/null 在 cmd 下失效。
-      const winCandidates = [
-        "tar",
-        "C:\\Program Files\\Git\\usr\\bin\\tar.exe",
-        "C:\\Program Files (x86)\\Git\\usr\\bin\\tar.exe",
-      ];
-      for (const c of winCandidates) {
-        try {
-          execSync(`"${c}" --version`, { timeout: 3000, stdio: "ignore" });
-          return c;
-        } catch (_) { /* 下一个 */ }
-      }
-      return "tar";
-    }
-    const candidates = ["/usr/bin/tar", "/bin/tar", "/usr/local/bin/tar", "tar"];
-    for (const c of candidates) {
+    /** 探测某个候选是否真的能跑（只看 --version 是否成功） */
+    function usable(candidate) {
       try {
-        execSync(`"${c}" --version`, { timeout: 3000, stdio: "ignore" });
-        return c;
-      } catch (_) { /* 下一个 */ }
+        execSync(`"${candidate}" --version`, { timeout: 3000, stdio: "ignore" });
+        return true;
+      } catch (_) { return false; }
     }
-    return "tar";
+    // ① 环境变量覆盖：便携部署 / PATH 里没有 tar 的机器
+    const override = String(process.env.AUTO_UPDATE_TAR || "").trim();
+    if (override) {
+      if (usable(override)) return override;
+      _log("AUTO_UPDATE_TAR 指定的 tar 不可用，继续自动探测: " + override);
+    }
+    // ② PATH（Windows 上 Win10 1803+ 自带 bsdtar；装了 Git for Windows 也会进 PATH）
+    if (usable("tar")) return "tar";
+    // ③ 类 Unix 的标准安装位置（FHS 规定，不是猜）
+    if (!isWinCompat()) {
+      for (const candidate of ["/usr/bin/tar", "/bin/tar", "/usr/local/bin/tar"]) {
+        if (usable(candidate)) return candidate;
+      }
+    }
+    throw new Error(
+      "未找到可用的 tar，自动更新无法解压源码包。" +
+      "Windows：确认系统为 Win10 1803+（自带 bsdtar）或已装 Git for Windows（其 tar 会加入 PATH）；" +
+      "其他情况：设置环境变量 AUTO_UPDATE_TAR 指向 tar 可执行文件的完整路径后重启服务"
+    );
   }
 
   /** 安全复制：把 src 下的代码树复制到 dst（覆盖/新增），跳过运行态与敏感路径
@@ -677,21 +696,39 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
     try { fs.writeFileSync(STATE_FILE, JSON.stringify(obj, null, 2), "utf8"); } catch (_) {}
   }
 
-  /** 零依赖 HTTPS GET，跟随 301/302（最多 5 跳），返回 Buffer */
-  function httpsGet(url, headers, redirects) {
+  /** 零依赖 HTTPS GET，跟随 301/302（最多 5 跳），返回 Buffer
+   *
+   *  token 失效自动回退匿名：公开仓库匿名读是通的，但配了过期/作废的
+   *  githubToken 时反而读不到，且两层状态码不一样——
+   *    · api.github.com 带无效 token → 401
+   *    · codeload.github.com 带无效 token → 404（内容域名不暴露仓库是否存在）
+   *  因此带 Authorization 收到 401/403/404 时，去掉该头重试一次；只回退一次，避免无谓循环。
+   *  API 层真正的 404（仓库/分支不存在）也会多走一次匿名，结果仍是 404，无副作用。
+   */
+  function httpsGet(url, headers, redirects, authRetried) {
     redirects = redirects || 0;
     if (redirects > 5) return Promise.reject(new Error("重定向次数过多"));
+    const usedAuth = Boolean(headers && headers.Authorization);
     return new Promise((resolve, reject) => {
       const req = https.get(url, { headers: headers || {} }, (res) => {
         const loc = res.headers.location;
         if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
           res.resume();
           const next = new URL(loc, url).toString();
-          httpsGet(next, headers, redirects + 1).then(resolve, reject);
+          httpsGet(next, headers, redirects + 1, authRetried).then(resolve, reject);
           return;
         }
         if (res.statusCode !== 200) {
           res.resume();
+          // token 无效时回退匿名再试一次：401/403 来自 API，404 来自 codeload
+          const tokenRejected = res.statusCode === 401 || res.statusCode === 403 || res.statusCode === 404;
+          if (usedAuth && !authRetried && tokenRejected) {
+            const anonHeaders = Object.assign({}, headers);
+            delete anonHeaders.Authorization;
+            _log("GitHub token 无效（HTTP " + res.statusCode + "），回退匿名访问重试");
+            httpsGet(url, anonHeaders, redirects, true).then(resolve, reject);
+            return;
+          }
           reject(new Error("HTTP " + res.statusCode + " " + url));
           return;
         }
