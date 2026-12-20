@@ -415,18 +415,18 @@
         },
         "result": {
           "type": "string",
-          "description": "skip | error | baseline | latest | updated（具体取值见 update/auto-update.js）"
+          "description": "skip | error | baseline | latest | updated | applying（具体取值见 update/auto-update.js；applying = 检测到新版本、正在下载/应用）"
         },
         "message": {
           "type": "string"
         },
         "latestSha": {
           "type": "string",
-          "description": "仅 baseline/latest/updated 时带"
+          "description": "仅 baseline/latest/updated/applying 时带"
         },
         "latestCommitDate": {
           "type": "string",
-          "description": "仅 baseline/latest/updated 时带"
+          "description": "仅 baseline/latest/updated/applying 时带"
         }
       }
     },

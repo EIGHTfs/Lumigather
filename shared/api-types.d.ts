@@ -165,12 +165,12 @@ export interface SearchEntryLine {
 export interface AutoUpdateCheck {
   /** 检查时间（ms epoch） */
   time: number;
-  /** skip | error | baseline | latest | updated（具体取值见 update/auto-update.js） */
+  /** skip | error | baseline | latest | updated | applying（具体取值见 update/auto-update.js；applying = 检测到新版本、正在下载/应用） */
   result: string;
   message: string;
-  /** 仅 baseline/latest/updated 时带 */
+  /** 仅 baseline/latest/updated/applying 时带 */
   latestSha?: string;
-  /** 仅 baseline/latest/updated 时带 */
+  /** 仅 baseline/latest/updated/applying 时带 */
   latestCommitDate?: string;
 }
 
