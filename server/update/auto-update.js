@@ -458,6 +458,11 @@ function createAutoUpdate(opts) { // dsh-skip-func-length 既有超长工厂函�
         return;
       }
       _log(`github 检测到新版本: ${fmtVersion(state)} → ${newSha.slice(0, 8)}${newDate ? " (" + fmtDateCn(newDate) + " 北京时间)" : ""}`);
+      // 2026-12-20：检测到新版本先记一条 applying 中间态。
+      //    手动 /api/auto-update/check 靠轮询 lastCheck 变化取结果，而下载/应用可能超过它的
+      //    等待上限；没这条时超时返回 null，前端只能显示「服务端未返回结果」。
+      //    先记下，路由立刻能拿到「正在下载/应用」。（apply 完成会用 updated/error 覆盖）
+      lastCheck = { time: Date.now(), result: "applying", message: `检测到新版本 ${newSha.slice(0, 8)}，正在下载/应用（完成会自动重启）`, latestSha: newSha, latestCommitDate: newDate };
       // 必须 return：调度器的 settle() 靠这个 Promise 落定后才读 lastCheck.result 决定成败。
       // 不 return 时外层 Promise 会在下载/解压尚未完成时立即 resolve，
       // 此时 lastCheck 还是上一轮的值 ⇒ 被判 error ⇒ 白退避。

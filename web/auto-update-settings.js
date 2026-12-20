@@ -644,8 +644,9 @@ AU_TEMPLATE.innerHTML = `
           self._setStatus(self._failText(null, resp), "error");
         } else {
           var c = resp.data.check;
-          if (!c) self._setStatus("检查已触发，但服务端未返回结果（可能刚重启）", "warn");
-          else self._setStatus((c.result || "完成") + "：" + (c.message || "无 message"), c.result === "error" ? "error" : "ok");
+          if (!c) self._setStatus("检查已触发，但服务端在等待窗口内未返回结果（可能仍在检查/应用更新，或刚重启）", "warn");
+          else self._setStatus((c.result || "完成") + "：" + (c.message || "无 message"),
+            c.result === "error" ? "error" : (c.result === "applying" ? "warn" : "ok"));
         }
         self._emit("check", { ok: resp.status === 200, result: (resp.data && resp.data.check) || null });
         self._busy = false;

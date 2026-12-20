@@ -74,9 +74,10 @@ module.exports = function register(api) {
     }
     const before = autoUpdate.getStatus().lastCheck || null;
     autoUpdate.checkGitHubUpdate(au);
-    // 轮询等待检查完成（网络/下载/应用最长约 10 秒），完成后把结果回给前端
+    // 轮询等待检查完成（网络/下载/应用可能超过 10 秒；检测到新版本时 checkGitHubUpdate 会先写
+    // applying 中间态，路由即可返回「正在下载/应用」）。此处最多等 30 秒，拿不到结果再如实返回 null。
     let result = null;
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 150; i++) {
       await new Promise((r) => setTimeout(r, 200));
       const now = autoUpdate.getStatus().lastCheck || null;
       if (now && now !== before && now.time !== (before && before.time)) { result = now; break; }
