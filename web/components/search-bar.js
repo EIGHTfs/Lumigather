@@ -1,7 +1,7 @@
 // 搜索输入框组件（通用件）。本项目主应用**不接入**它 —— 这里只是把「搜索输入」这套交互收敛成一个可复用单文件。
 //
 // 用法（任何页面两行）：
-//   <script src="./search-bar.js"></script>
+//   <script src="./components/search-bar.js"></script>
 //   <search-bar placeholder="搜索…"></search-bar>
 //   document.querySelector("search-bar").addEventListener("search-change", e => console.log(e.detail.query));
 //
@@ -10,7 +10,7 @@
 //   —— 这样它才能被任何项目直接拿走用。
 //
 // 四条约定（与 sort-bar.js / password-settings.js 一致）：
-// 1. 单文件 .js + 独立预览页（search-bar-preview.html）；模板字符串在本文件内，顶层声明统一加
+// 1. 单文件 .js + 独立预览页（../dev/search-bar-preview.html）；模板字符串在本文件内，顶层声明统一加
 //    SEARCH_BAR_ 前缀避免污染宿主全局；不使用 IIFE 包整个组件（审计会把 IIFE 算成一个超长函数）。
 // 2. 颜色/圆角/间距/字号/过渡全部映射到 CSS 变量并带 fallback：宿主定义了同名令牌就跟随宿主主题，
 //    单独打开也能看。规则里不出现裸色值、不出现裸 px。

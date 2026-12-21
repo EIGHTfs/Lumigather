@@ -1,11 +1,11 @@
 // 密码设置组件：单文件通用件（Web Component）。
 //
 // 接入方式（拷到任何项目都能用）：
-//   <script src="./password-settings.js"></script>
+//   <script src="./components/password-settings.js"></script>
 //   <password-settings></password-settings>              <!-- 还没设密码：只显示新密码 + 确认 -->
 //   <password-settings has-password></password-settings>  <!-- 已设密码：多一格「当前密码」 -->
 //
-// 想看效果：打开同目录的 password-settings-preview.html（那里才是使用方示例，含演示数据）。
+// 想看效果：打开../dev/password-settings-preview.html（那里才是使用方示例，含演示数据）。
 // 本文件只有组件本身，不含任何演示数据、演示逻辑。
 //
 // 为什么是 .js 而不是 .html：浏览器不支持 <script src="xxx.html">（MIME 类型不符），

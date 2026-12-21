@@ -18,7 +18,7 @@
     "test/**/*.cjs",
     // 契约生成的文件类型声明 + 网页端手写全局声明（web-globals.d.ts 与 DOM 的 Window 合并）
     "shared/**/*.d.ts",
-    "web/web-globals.d.ts",
+    "web/types/web-globals.d.ts",
     // 网页端试点：仅这一个文件带 @ts-check（web/src/*.js 是 ESM 由 esbuild 打包，暂不改模块体系）
     "web/api-client.js"
   ]

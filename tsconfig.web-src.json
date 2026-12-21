@@ -15,5 +15,5 @@
     "lib": ["dom", "es2022"],
     "skipLibCheck": true
   },
-  "include": ["web/src/**/*.js", "web/web-globals.d.ts", "shared/api-types.d.ts"]
+  "include": ["web/src/**/*.js", "web/types/web-globals.d.ts", "shared/api-types.d.ts"]
 }

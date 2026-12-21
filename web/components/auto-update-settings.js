@@ -1,7 +1,7 @@
 // 自动更新设置组件：单文件通用件。
 //
 // 接入方式：
-//   <script src="./auto-update-settings.js"></script>
+//   <script src="./components/auto-update-settings.js"></script>
 //   <auto-update-settings base-path="/api/auto-update"></auto-update-settings>
 //
 // 为什么是 .js 而不是 .html：浏览器不支持 <script src="xxx.html">（MIME 类型错误），

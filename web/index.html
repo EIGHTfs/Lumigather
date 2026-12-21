@@ -137,7 +137,7 @@
           <ul class="dir-list" id="dirList"></ul>
         </section>
 
-        <!-- Password：单文件 Web Component（./password-settings.js）。
+        <!-- Password：单文件 Web Component（./components/password-settings.js）。
              未设密码只显示「新密码 + 确认」，已设密码由 has-password 属性补出「当前密码」；
              卡片/字段/校验/成功反馈的样式与文案都在组件内部，文案跟随 document.documentElement.lang。
              组件源码只有那一份，页尾 <script src> 引入即注册。 -->
@@ -145,7 +145,7 @@
           <password-settings id="passwordSettings"></password-settings>
         </section>
 
-        <!-- 自动更新：标准 Custom Element，单文件 ./auto-update-settings.js，页尾 <script src> 引入即注册。
+        <!-- 自动更新：标准 Custom Element，单文件 ./components/auto-update-settings.js，页尾 <script src> 引入即注册。
              Shadow DOM 里样式/ID 天然隔离；高度随文档流自适应；`--accent` 等令牌靠 CSS 变量继承跟随主应用主题。
              标题与「更新时间」都由组件自己渲染，这里不再重复放 section-header。 -->
         <section class="settings-section">
@@ -190,10 +190,10 @@
   <script src="./api-client.js?v=48"></script>
   <!-- 通用组件都是标准 Custom Element，单文件 .js：<script src> 引入注册 + 页面里写标签。
        不走 fetch 拉 HTML 再注入 DOM（那会绕过原生 Custom Elements 解析），也不套 iframe。 -->
-  <script src="./auto-update-settings.js"></script>
-  <script src="./sort-bar.js"></script>
-  <script src="./search-bar.js"></script>
-  <script src="./password-settings.js"></script>
+  <script src="./components/auto-update-settings.js"></script>
+  <script src="./components/sort-bar.js"></script>
+  <script src="./components/search-bar.js"></script>
+  <script src="./components/password-settings.js"></script>
   <script src="./app.js?v=48"></script>
 </body>
 </html>

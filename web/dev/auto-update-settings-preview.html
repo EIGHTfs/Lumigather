@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>auto-update-settings 组件预览</title>
 <!--
-  这是「使用方示例」：演示逻辑与说明都在本页，组件本体（./auto-update-settings.js）里零演示数据。
+  这是「使用方示例」：演示逻辑与说明都在本页，组件本体（../components/auto-update-settings.js）里零演示数据。
 
   本页会**真的请求** auto-update 接口（组件自己在挂载时拉 /api/auto-update/status，请求由组件发出）。
   单独打开时若没有同源登录态，组件会如实显示「需要登录 / 未连接」——这是它的降级行为，不是本页的问题。
@@ -82,7 +82,7 @@
   </section>
 </main>
 
-<script src="./auto-update-settings.js"></script>
+<script src="../components/auto-update-settings.js"></script>
 
 <script> // dsh-skip-sensitive
   // 事件订阅示例：组件派发 au:toggle / au:mode-change / au:status / au:save / au:check / au:restart
