@@ -11,10 +11,10 @@
  * 依赖方向：gallery → state / util / i18n / lightbox。data.js 会 import 本模块的 arrangeLayer
  * 做「可见内容指纹」，因此本模块**不得**反向 import data（否则成环）。
  */
-import { state } from "./state.js";
-import { sortItems, DEFAULT_ORDER } from "./sort/index.js";
-import { escapeHTML, icon } from "./util.js";
-import { t } from "./i18n.js";
+import { state } from "../core/state.js";
+import { sortItems, DEFAULT_ORDER } from "../sort/index.js";
+import { escapeHTML, icon } from "../core/util.js";
+import { t } from "../core/i18n.js";
 import { openLightbox } from "./lightbox.js";
 
 /** 当前文件夹的内容：直接子文件夹（分组/折叠后）+ 直接图片 */

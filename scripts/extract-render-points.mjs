@@ -89,10 +89,17 @@ function normalizeRenderText(text) {
 function collectSourceFiles(root) {
   const srcDir = path.join(root, SOURCE_DIR);
   if (fs.existsSync(srcDir)) {
-    // hooks.js 只是渲染入口的转发层（函数体只有一句"调用已注册的实现"），
-    // 把它算成渲染点会凭空多出与真实重建无关的条目，因此不扫描。
-    const names = fs.readdirSync(srcDir).filter(n => n.endsWith(".js") && n !== "hooks.js").sort();
-    if (names.length) return names.map(n => path.join(srcDir, n));
+    // 递归收集（web/src 有 core/ui/data/sort 子目录）；hooks.js 只是渲染入口的转发层
+    // （函数体只有一句"调用已注册的实现"），按 basename 排除，避免凭空多出与真实重建无关的条目
+    const files = [];
+    (function walk(dir) {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(p);
+        else if (ent.name.endsWith(".js") && ent.name !== "hooks.js") files.push(p);
+      }
+    })(srcDir);
+    if (files.length) return files.sort();
   }
   for (const rel of CANDIDATES) {
     const p = path.join(root, rel);

@@ -3,24 +3,24 @@
  *
  * GIF 合成判定在服务端：前端只读接口返回的 gifUrl（null = 不合成），不做任何帧/规则判定。
  */
-import { state } from "./state.js";
-import { dom } from "./dom.js";
-import { escapeHTML, fmtTime, fmtSize, icon } from "./util.js";
-import { showNotification } from "./toast.js";
-import { t, loadLang } from "./i18n.js";
-import { applyBrandText, applyTabMeta } from "./brand.js";
-import { loadFavorites, toggleFavorite, updateFavoriteMarks, normalizeFavSrc, getPathFromSrc } from "./favorites.js";
-import { openLightbox, updateLightbox, closeLightbox, lbSlide, lbPrev, lbNext, lbDragStart, lbDragMove, lbDragEnd, isLbDragging } from "./lightbox.js";
-import { renderNavBtns, saveNav, pushNavHistory, navBack, navForward, restoreNav, switchDir, renderBreadcrumb } from "./nav.js";
-import { runSearch, clearSearchResult } from "./search.js";
-import { renderDirTree } from "./dirtree.js";
-import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl } from "./data.js";
-import { arrangeLayer, makeCard } from "./gallery.js";
-import { loadCollapsed, saveCollapsed, applyImageRowWrap } from "./view.js";
-import { refreshAuth, updateAuthUI, syncPasswordUI, openLoginModal, closeLoginModal, doLogin, doLogout } from "./auth.js";
-import { renderSettings, renderCategories, renderDirectories, saveSettings, openAddCategoryInline, openAddDirectoryBrowser } from "./settings.js";
-import { handleFiles } from "./upload.js";
-import { setRebuildImpl, setLangUiRefreshImpl } from "./hooks.js";
+import { state } from "./core/state.js";
+import { dom } from "./core/dom.js";
+import { escapeHTML, fmtTime, fmtSize, icon } from "./core/util.js";
+import { showNotification } from "./core/toast.js";
+import { t, loadLang } from "./core/i18n.js";
+import { applyBrandText, applyTabMeta } from "./core/brand.js";
+import { loadFavorites, toggleFavorite, updateFavoriteMarks, normalizeFavSrc, getPathFromSrc } from "./data/favorites.js";
+import { openLightbox, updateLightbox, closeLightbox, lbSlide, lbPrev, lbNext, lbDragStart, lbDragMove, lbDragEnd, isLbDragging } from "./ui/lightbox.js";
+import { renderNavBtns, saveNav, pushNavHistory, navBack, navForward, restoreNav, switchDir, renderBreadcrumb } from "./ui/nav.js";
+import { runSearch, clearSearchResult } from "./ui/search.js";
+import { renderDirTree } from "./ui/dirtree.js";
+import { loadAPIImages, loadUploaded, scanZipsInDir, zipImgUrl } from "./data/data.js";
+import { arrangeLayer, makeCard } from "./ui/gallery.js";
+import { loadCollapsed, saveCollapsed, applyImageRowWrap } from "./ui/view.js";
+import { refreshAuth, updateAuthUI, syncPasswordUI, openLoginModal, closeLoginModal, doLogin, doLogout } from "./data/auth.js";
+import { renderSettings, renderCategories, renderDirectories, saveSettings, openAddCategoryInline, openAddDirectoryBrowser } from "./ui/settings.js";
+import { handleFiles } from "./ui/upload.js";
+import { setRebuildImpl, setLangUiRefreshImpl } from "./core/hooks.js";
 import { DEFAULT_ORDER } from "./sort/index.js";
 
 (() => { // dsh-skip-func-length 模块包装（模块体本身），不是可拆分的函数

@@ -11,11 +11,11 @@
  * 依赖方向：upload → state / util / i18n / toast / data / hooks。
  *   （设置面板不再有上传图列表，本模块只用自己的 requestRebuild 出口，无环）
  */
-import { state } from "./state.js";
-import { t } from "./i18n.js";
-import { showNotification } from "./toast.js";
-import { loadAPIImages } from "./data.js";
-import { requestRebuild } from "./hooks.js";
+import { state } from "../core/state.js";
+import { t } from "../core/i18n.js";
+import { showNotification } from "../core/toast.js";
+import { loadAPIImages } from "../data/data.js";
+import { requestRebuild } from "../core/hooks.js";
 
 export async function handleFiles(files) {
   if (state.activeFilter === "favorites") {

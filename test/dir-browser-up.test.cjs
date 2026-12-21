@@ -69,11 +69,16 @@ console.log("═══ 前端回归守卫：目录浏览器处理 clamped / canU
 ok("前端源码读取 data.clamped 与 data.canUp", () => {
   // 目录浏览器已独立成模块，契约按「web/src 下全部模块」校验（只读单文件会随搬家失效）
   const srcDir = path.join(ROOT, "web", "src");
-  const ui = fs.readdirSync(srcDir)
-    .filter(f => f.endsWith(".js"))
-    .sort()
-    .map(f => fs.readFileSync(path.join(srcDir, f), "utf8"))
-    .join("\n");
+  // 递归收集（web/src 有 core/ui/data/sort 子目录）：只扫顶层会静默漏检
+  const allFiles = [];
+  (function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else if (ent.name.endsWith(".js")) allFiles.push(p);
+    }
+  })(srcDir);
+  const ui = allFiles.sort().map(f => fs.readFileSync(f, "utf8")).join("\n");
   assert.ok(ui.includes("data.clamped"), "缺少 clamped 处理 → 会退化成「点了没反应」");
   assert.ok(ui.includes("data.canUp"), "缺少 canUp 处理 → 到顶时 ↑ 不会禁用");
 });

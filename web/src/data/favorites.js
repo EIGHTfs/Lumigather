@@ -11,12 +11,12 @@
  *
  * 依赖方向：favorites → state / toast / i18n / hooks（不 import 任何渲染模块）。
  */
-import { state } from "./state.js";
-import { icon } from "./util.js";
-import { showNotification } from "./toast.js";
-import { t } from "./i18n.js";
-import { requestRebuild } from "./hooks.js";
-import { renderNavBtns } from "./nav.js";
+import { state } from "../core/state.js";
+import { icon } from "../core/util.js";
+import { showNotification } from "../core/toast.js";
+import { t } from "../core/i18n.js";
+import { requestRebuild } from "../core/hooks.js";
+import { renderNavBtns } from "../ui/nav.js";
 
 // 规范化收藏 src：完整 URL（含端口）→ 相对 /api/... 路径
 export function normalizeFavSrc(src) {

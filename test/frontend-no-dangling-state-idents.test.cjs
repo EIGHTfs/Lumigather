@@ -70,7 +70,7 @@ function maskNonCode(src) {
 
 /** state.js 里导出的字段名 */
 function stateFieldNames() {
-  const src = fs.readFileSync(path.join(SRC_DIR, "state.js"), "utf8");
+  const src = fs.readFileSync(path.join(SRC_DIR, "core", "state.js"), "utf8");
   const body = src.slice(src.indexOf("export const state = {"), src.lastIndexOf("};"));
   return [...body.matchAll(/^\s*([A-Za-z_$][\w$]*)\s*:/gm)].map(m => m[1]);
 }
@@ -100,10 +100,18 @@ function scanDanglingStateIdents(fields, files) {
 }
 
 function readModules() {
-  return fs.readdirSync(SRC_DIR)
-    .filter(f => f.endsWith(".js") && f !== "state.js")
-    .sort()
-    .map(f => ({ file: f, text: fs.readFileSync(path.join(SRC_DIR, f), "utf8") }));
+  // 递归收集（web/src 有 core/ui/data/sort 子目录）；排除判断按 basename，state.js 在 core/ 下
+  const out = [];
+  (function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else if (ent.name.endsWith(".js") && ent.name !== "state.js") {
+        out.push({ file: path.relative(SRC_DIR, p), text: fs.readFileSync(p, "utf8") });
+      }
+    }
+  })(SRC_DIR);
+  return out.sort((a, b) => a.file.localeCompare(b.file));
 }
 
 test("扫描器自证：必须能抓到曾经的致命写法（裸 directories / 展开运算符里的 uploadedImages）", () => {

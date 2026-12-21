@@ -10,10 +10,10 @@
  *
  * 依赖方向：dirtree → state / dom / util / i18n（不 import 渲染入口，避免循环）。
  */
-import { state } from "./state.js";
-import { dom } from "./dom.js";
-import { escapeHTML, icon } from "./util.js";
-import { t } from "./i18n.js";
+import { state } from "../core/state.js";
+import { dom } from "../core/dom.js";
+import { escapeHTML, icon } from "../core/util.js";
+import { t } from "../core/i18n.js";
 
 /** 把某个根目录下的 relPath 集合组装成树：root → children(Map) → ... */
 export function buildDirTreeFor(rootPath) {

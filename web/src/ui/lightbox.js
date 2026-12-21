@@ -10,11 +10,11 @@
  *
  * 依赖方向：lightbox → state / dom / util / i18n / favorites（不 import 渲染模块）。
  */
-import { state } from "./state.js";
-import { dom } from "./dom.js";
-import { escapeHTML, icon } from "./util.js";
-import { t } from "./i18n.js";
-import { getPathFromSrc } from "./favorites.js";
+import { state } from "../core/state.js";
+import { dom } from "../core/dom.js";
+import { escapeHTML, icon } from "../core/util.js";
+import { t } from "../core/i18n.js";
+import { getPathFromSrc } from "../data/favorites.js";
 
 let lbAnimating = false;
 let lbDrag = null; // { startX, startY, moved }

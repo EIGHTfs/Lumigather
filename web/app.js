@@ -1,6 +1,6 @@
 /* 本文件由 scripts/build-web.mjs 从 web/src/ 生成，请勿手改。 */
 (() => {
-  // web/src/state.js
+  // web/src/core/state.js
   var SUPPORTED_LANGS = ["zh-CN", "en"];
   var storedLang = localStorage.getItem("galleryLang");
   var state = {
@@ -80,7 +80,7 @@
     // 手动折叠的侧边栏节点（key=rootPath|relPath）
   };
 
-  // web/src/dom.js
+  // web/src/core/dom.js
   var dom = {
     gallery: document.getElementById("gallery"),
     breadcrumb: document.getElementById("breadcrumb"),
@@ -137,7 +137,7 @@
     )
   };
 
-  // web/src/util.js
+  // web/src/core/util.js
   function icon(name, { size = "", rotate = "", fill = false } = {}) {
     const cls = ["icon", size ? `icon--${size}` : "", rotate ? `icon--${rotate}` : "", fill ? "icon--fill" : ""].filter(Boolean).join(" ");
     return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
@@ -170,7 +170,7 @@
     return /\.(?:png|jpe?g|gif|webp|svg|ico|avif|bmp)(?:[?#]|$)/i.test(v);
   }
 
-  // web/src/toast.js
+  // web/src/core/toast.js
   var toastTimer = null;
   function showNotification(msg, type = "info") {
     let toast = document.getElementById("toast");
@@ -185,7 +185,7 @@
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
   }
 
-  // web/src/hooks.js
+  // web/src/core/hooks.js
   var rebuildImpl = () => {
   };
   var langUiRefreshImpl = () => {
@@ -211,7 +211,7 @@
     renderSettingsImpl();
   }
 
-  // web/src/i18n.js
+  // web/src/core/i18n.js
   async function loadLang(l) {
     state.lang = l;
     localStorage.setItem("galleryLang", state.lang);
@@ -261,7 +261,7 @@
     });
   }
 
-  // web/src/brand.js
+  // web/src/core/brand.js
   function effectiveTitle() {
     return String(state.galleryTitle || "").trim() || String(state.brand.title || "").trim();
   }
@@ -310,7 +310,7 @@
     }
   }
 
-  // web/src/dirtree.js
+  // web/src/ui/dirtree.js
   function buildDirTreeFor(rootPath) {
     const root = { name: rootPath.split("/").pop() || rootPath, relPath: "", children: /* @__PURE__ */ new Map() };
     const tree = state.dirTreeByRoot.get(rootPath);
@@ -385,7 +385,7 @@
     return html;
   }
 
-  // web/src/nav.js
+  // web/src/ui/nav.js
   var navByDir = {};
   function renderNavBtns() {
     const nav = document.getElementById("nav");
@@ -597,7 +597,7 @@
     document.getElementById("navForward")?.addEventListener("click", navForward);
   }
 
-  // web/src/favorites.js
+  // web/src/data/favorites.js
   function normalizeFavSrc(src) {
     if (!src) return src;
     if (!/^https?:\/\//i.test(src)) return src;
@@ -697,7 +697,7 @@
     if (state.activeFilter === "favorites") requestRebuild();
   }
 
-  // web/src/lightbox.js
+  // web/src/ui/lightbox.js
   var lbAnimating = false;
   var lbDrag = null;
   function openLightbox(idx, items) {
@@ -801,7 +801,7 @@
     }
   }
 
-  // web/src/search.js
+  // web/src/ui/search.js
   function parseSearchNdjson(text, resolveCategory) {
     const groups = [];
     const groupByCategory = /* @__PURE__ */ new Map();
@@ -873,7 +873,7 @@
     requestRebuild();
   }
 
-  // web/src/data.js
+  // web/src/data/data.js
   var loadRunId = 0;
   async function loadUploaded() {
     try {
@@ -1114,7 +1114,7 @@
     return strategy(items, spec);
   }
 
-  // web/src/gallery.js
+  // web/src/ui/gallery.js
   function arrangeLayer() {
     const images = [];
     const baseRel = state.currentPath || "";
@@ -1247,7 +1247,7 @@
     return card;
   }
 
-  // web/src/view.js
+  // web/src/ui/view.js
   var ZIPS_KEY = "galleryCollapsedZips";
   var GROUPS_KEY = "galleryExpandedGroups";
   var TREENODES_KEY = "galleryCollapsedTreeNodes";
@@ -1288,7 +1288,7 @@
     }
   }
 
-  // web/src/auth.js
+  // web/src/data/auth.js
   async function refreshAuth() {
     try {
       const s = await window.API.apiAuthStatus();
@@ -1371,7 +1371,7 @@
     showNotification(t("logoutSuccess") || "已退出登录", "success");
   }
 
-  // web/src/settings.js
+  // web/src/ui/settings.js
   var saveTimer = null;
   function renderSettings() {
     dom.galleryTitleInput.value = state.galleryTitle;
@@ -1603,7 +1603,7 @@
   }
   setRenderSettingsImpl(renderSettings);
 
-  // web/src/upload.js
+  // web/src/ui/upload.js
   async function handleFiles(files) {
     if (state.activeFilter === "favorites") {
       showNotification(t("favNoUpload") || "收藏分类不可上传", "error");

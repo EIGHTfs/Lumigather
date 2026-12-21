@@ -9,15 +9,15 @@
  *
  * 依赖方向：settings → state / dom / util / i18n / toast / nav / dirtree / data / hooks。
  */
-import { state } from "./state.js";
-import { dom } from "./dom.js";
-import { escapeHTML, icon } from "./util.js";
-import { t } from "./i18n.js";
-import { showNotification } from "./toast.js";
+import { state } from "../core/state.js";
+import { dom } from "../core/dom.js";
+import { escapeHTML, icon } from "../core/util.js";
+import { t } from "../core/i18n.js";
+import { showNotification } from "../core/toast.js";
 import { renderNavBtns } from "./nav.js";
 import { renderDirTree } from "./dirtree.js";
-import { loadAPIImages } from "./data.js";
-import { requestRebuild, setRenderSettingsImpl } from "./hooks.js";
+import { loadAPIImages } from "../data/data.js";
+import { requestRebuild, setRenderSettingsImpl } from "../core/hooks.js";
 
 let saveTimer = null;
 

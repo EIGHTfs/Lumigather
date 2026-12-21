@@ -9,12 +9,12 @@
  *
  * 依赖方向：nav → state / dom / util / i18n / dirtree / hooks（dirtree 不反向依赖 nav，无环）。
  */
-import { state } from "./state.js";
-import { dom } from "./dom.js";
-import { escapeHTML, icon } from "./util.js";
-import { t } from "./i18n.js";
+import { state } from "../core/state.js";
+import { dom } from "../core/dom.js";
+import { escapeHTML, icon } from "../core/util.js";
+import { t } from "../core/i18n.js";
 import { renderDirTree } from "./dirtree.js";
-import { requestRebuild } from "./hooks.js";
+import { requestRebuild } from "../core/hooks.js";
 
 // 每个根目录各自记录的 currentPath（切换目录时恢复）
 let navByDir = {};   // rootPath -> currentPath

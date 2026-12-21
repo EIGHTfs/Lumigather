@@ -10,13 +10,13 @@
  *   登录成功后要刷新设置面板，但设置模块会反过来引用本模块的 updateAuthUI ——
  *   直接互相 import 会成环，所以走 hooks.requestRenderSettings() 出口。
  */
-import { state } from "./state.js";
-import { dom } from "./dom.js";
-import { showNotification } from "./toast.js";
-import { t } from "./i18n.js";
-import { icon } from "./util.js";
+import { state } from "../core/state.js";
+import { dom } from "../core/dom.js";
+import { showNotification } from "../core/toast.js";
+import { t } from "../core/i18n.js";
+import { icon } from "../core/util.js";
 import { loadFavorites } from "./favorites.js";
-import { requestRenderSettings } from "./hooks.js";
+import { requestRenderSettings } from "../core/hooks.js";
 
 export async function refreshAuth() {
   try {

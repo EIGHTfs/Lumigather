@@ -2,9 +2,9 @@
 // 搜索：触发查询 → 解析 ndjson → 存进 state（临时，不持久化）→ 切到「搜索」虚拟视图。
 // 结果就是索引里的目录条目原结构，视图层复用目录卡片渲染，这里只负责搬运与分段。
 
-import { state } from "./state.js";
+import { state } from "../core/state.js";
 import { renderNavBtns } from "./nav.js";
-import { requestRebuild } from "./hooks.js";
+import { requestRebuild } from "../core/hooks.js";
 
 /**
  * ndjson → 按仓库分组。

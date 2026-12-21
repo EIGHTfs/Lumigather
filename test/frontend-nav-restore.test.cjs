@@ -19,11 +19,17 @@ const SRC_DIR = path.join(__dirname, "..", "web", "src");
 /** 契约跨多个源模块（兜底判断在 main.js、装载置真在 data.js、初始声明在 state.js），
  *  因此把 web/src 下所有模块拼起来做源码契约校验 —— 只读单个文件会随着搬家失效。 */
 function readAllSources() {
-  return fs.readdirSync(SRC_DIR)
-    .filter(f => f.endsWith(".js"))
-    .sort()
-    .map(f => fs.readFileSync(path.join(SRC_DIR, f), "utf8"))
-    .join("\n");
+  // 递归收集（web/src 有 core/ui/data/sort 子目录）：只扫顶层会静默漏检子目录模块
+  const files = [];
+  (function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else if (ent.name.endsWith(".js")) files.push(p);
+    }
+  })(SRC_DIR);
+  files.sort();
+  return files.map(f => fs.readFileSync(f, "utf8")).join("\n");
 }
 
 test("恢复记忆路径的兜底必须等本层数据加载完成（源码契约）", function () {

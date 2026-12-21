@@ -12,7 +12,7 @@
  *
  * 依赖方向：view → state（无其他模块依赖，任何模块都可安全引用）。
  */
-import { state } from "./state.js";
+import { state } from "../core/state.js";
 
 /* ─── 折叠偏好持久化 ─── */
 const ZIPS_KEY = "galleryCollapsedZips";

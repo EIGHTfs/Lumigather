@@ -15,12 +15,12 @@
  *   指纹判定不调 gallery.arrangeLayer()（那会每轮多跑两遍完整流程），改为本模块自算轻量摘要；
  *   gallery 因此不 import data，无环。
  */
-import { state } from "./state.js";
-import { dom } from "./dom.js";
-import { showNotification } from "./toast.js";
-import { t } from "./i18n.js";
-import { renderDirTree } from "./dirtree.js";
-import { requestRebuild } from "./hooks.js";
+import { state } from "../core/state.js";
+import { dom } from "../core/dom.js";
+import { showNotification } from "../core/toast.js";
+import { t } from "../core/i18n.js";
+import { renderDirTree } from "../ui/dirtree.js";
+import { requestRebuild } from "../core/hooks.js";
 
 let loadRunId = 0;
 
