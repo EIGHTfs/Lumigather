@@ -10,8 +10,6 @@
 package ui.screens.state
 
 import androidx.compose.runtime.mutableStateOf
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import com.eightfs.lumigather.data.ApiClient
 import com.eightfs.lumigather.data.ApiError
 import com.eightfs.lumigather.data.ArchiveEntry
@@ -702,6 +700,9 @@ class HomeStateHolder(
         serverKeyProvider = {
             runCatching { ServerAddressRules.normalize(addressStore.read()).orEmpty() }.getOrDefault("")
         },
+        // 压缩包扫描交给层加载统一编排：与目录内容同一个绝对目录、同一代次、同一次提交。
+        // 这里只传"扫一个目录"的纯函数，归档侧不再自己写状态。
+        scanArchiveLayer = { absoluteDir -> archive.scanLayer(absoluteDir) },
         // 层校验结果的上报口（默认打印；测试注入后断言）。校验不影响显示。
         onValidationIssues = onValidationIssues,
     )
@@ -913,17 +914,13 @@ class HomeStateHolder(
     }
 
     /**
-     * 加载某个分类的内容：图片列表与压缩包扫描**并行**发起。
+     * 加载某个分类的内容。
      *
-     * 为什么并行：扫包要走服务端 spawn 7zz 列目录，明显比图片列表慢；两者互不依赖，
-     * 串行会让网格白等。谁先回来谁先渲染。
+     * 目录内容与压缩包扫描都由浏览子状态机的层加载统一发起（同一个绝对路径、并行取回、一次提交），
+     * 这里只负责转调 —— 不允许在这里另行扫包，否则又会出现两边路径/代次对不上。
      */
     private suspend fun loadCategoryContent(categoryName: String) {
-        val rootPath = state.categories.firstOrNull { it.name == categoryName }?.rootPath.orEmpty()
-        coroutineScope {
-            launch { browse.loadCategory(categoryName) }
-            launch { archive.loadArchives(rootPath) }
-        }
+        browse.loadCategory(categoryName)
     }
 
     // 分页加载：到底判据与游标推进都在浏览子状态机里
@@ -1028,20 +1025,20 @@ class HomeStateHolder(
 
     // ---- 文件夹层级导航 ----
     //
-    // 目录栈在浏览子状态机内部，这里只按"目标层级"编排两件事：加载该层目录内容、
-    // 并行扫该层的压缩包。两者互不依赖，串行会让用户多点一次等两个 RTT。
+    // 目录栈与层加载（目录内容 + 压缩包内容）都在浏览子状态机内部；这里只清放大态并转调，
+    // 不再自己拼绝对路径/另外扫包 —— 路径只在层加载里算一次。
 
     /** 进子文件夹。 */
     suspend fun enterFolder(name: String) {
-        val targetPath = (state.breadcrumbs.drop(1) + name).joinToString("/")
-        loadLayerAndArchives(targetPath) { browse.enterFolder(name) }
+        // 换层必须先清放大态：新目录里那张图根本不存在，留着会"刚进目录就有一张莫名放大"
+        clearExpandedEntry()
+        browse.enterFolder(name)
     }
 
     /** 返回上级（根目录时无操作）。 */
     suspend fun goUp() {
-        val parentSegments = state.breadcrumbs.drop(1).dropLast(1)
-        val targetPath = parentSegments.joinToString("/")
-        loadLayerAndArchives(targetPath) { browse.goUp() }
+        clearExpandedEntry()
+        browse.goUp()
     }
 
     /**
@@ -1050,31 +1047,13 @@ class HomeStateHolder(
      * 段号与 pathStack 深度一一对应：面包屑 = [分类名] + 栈，所以 index 就是目标深度。
      */
     suspend fun jumpToCrumb(index: Int) {
-        val segments = state.breadcrumbs.drop(1)
-        val targetPath = segments.take(index.coerceIn(0, segments.size)).joinToString("/")
-        loadLayerAndArchives(targetPath) { browse.jumpTo(index) }
-    }
-
-    private suspend fun loadLayerAndArchives(targetRelativePath: String, loadLayer: suspend () -> Unit) {
-        // 换层必须先清放大态：新目录里那张图根本不存在，留着会"刚进目录就有一张莫名放大"
         clearExpandedEntry()
-        val absoluteDir = absDirPath(targetRelativePath)
-        coroutineScope {
-            launch { loadLayer() }
-            launch { archive.loadArchives(absoluteDir) }
-        }
-    }
-
-    // 相对路径 → 绝对路径（分类根来自当前分类；根目录就是分类根本身）
-    private fun absDirPath(relativePath: String): String {
-        val root = state.selectedCategoryView?.rootPath.orEmpty()
-        if (root.isEmpty()) return ""
-        return if (relativePath.isEmpty()) root else "$root/$relativePath"
+        browse.jumpTo(index)
     }
 
     // ---- 压缩包 ----
-    // 对外只暴露"扫一遍当前目录的包"，没有打开/折叠/合成这些概念：
-    // 包内图由归档子状态机扫完直接摊成普通图片写进 archiveImages。
+    // 压缩包内容是"当前层"的一半：由层加载按同一绝对目录扫回、与目录内容一起提交，
+    // 没有打开/折叠/合成这些概念 —— 包内图直接摊成普通图片写进 archiveImages。
 
     // ---- 登录底座：全部委托给登录子状态机 ----
 
@@ -1314,9 +1293,8 @@ class HomeStateHolder(
             favorite.loadFavorites()
             favorite.loadGuestUploads()
         })
-        // 初次加载要等浏览子状态机选出第一个分类才知道目录，所以这里是"分类落定后立刻扫"；
-        // 用户切分类时走 selectFilter()，那条路径是真并行。
-        archive.loadArchives(state.selectedCategoryView?.rootPath.orEmpty())
+        // 压缩包不在这里扫：浏览子状态机 loadCategory 恢复出该分类的层（含记忆里的深路径）后，
+        // 由层加载按那层的绝对路径与目录内容一起取回 —— 在这里另扫只会扫到分类根，与显示的层对不上。
     }
 
     // 换服务器后要把"所有来自服务器的数据"重新拉一遍：分类图之外还有收藏与游客上传

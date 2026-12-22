@@ -25,42 +25,22 @@ class ArchiveController(
 ) {
 
     /**
-     * 扫描某个目录下的压缩包。
+     * 扫描某个目录下的压缩包，返回这一半的扫描结果（**不写任何 state**）。
+     *
+     * 为什么只返回、不写状态：当前层内容由浏览子状态机的层加载统一提交 ——
+     * 目录内容与压缩包内容必须属于同一代次、同一绝对路径，不能两个状态机各写一半。
+     * 这里失败也只把错误文案带回结果，由提交方放进归档那一组字段。
      *
      * 每次进目录都重新扫：包可能被别的设备/用户增删，缓存一份会让人看到"已经删掉的包"。
      * 目录为空是常态（不是错误），静默清空、不弹提示。
      */
-    suspend fun loadArchives(dir: String) {
+    suspend fun scanLayer(dir: String): ArchiveLayerResult {
         if (dir.isBlank()) {
-            channel.mutate {
-                it.copy(
-                    archiveDir = "",
-                    archives = emptyList(),
-                    archiveImages = emptyList(),
-                    archivesLoading = false,
-                    archiveScanError = null,
-                )
-            }
-            return
+            return ArchiveLayerResult(dir = "", archives = emptyList(), archiveImages = emptyList(), error = null)
         }
         val activeRepository = repositoryProvider()
-        if (activeRepository == null) {
-            channel.mutate {
-                it.copy(archivesLoading = false, archives = emptyList(), archiveImages = emptyList())
-            }
-            return
-        }
-
-        channel.mutate {
-            it.copy(
-                archiveDir = dir,
-                archivesLoading = true,
-                // 换目录：上一个目录的包内图全部作废（URL 里含旧包的绝对路径）
-                archiveImages = emptyList(),
-            )
-        }
-
-        when (val result = activeRepository.scanArchives(dir)) {
+            ?: return ArchiveLayerResult(dir, emptyList(), emptyList(), null)
+        return when (val result = activeRepository.scanArchives(dir)) {
             is ApiResult.Ok -> {
                 // 只保留含图的包。服务端 /zip/scan 扫的是**当前层**（实测 108 个包的父目录
                 // 全部等于 dir），所以不需要按父目录过滤；真正要滤掉的是空包 ——
@@ -70,24 +50,17 @@ class ArchiveController(
                 val withImages = result.value.filter { entry -> entry.images.isNotEmpty() }
                 // 包内图直接摊成普通图片条目：没有"打开压缩包"这层概念，也不判断序列帧
                 val images = withImages.flatMap { entry -> zipImagesOf(entry) }
-                channel.mutate {
-                    it.copy(
-                        archives = withImages,
-                        archiveImages = images,
-                        archivesLoading = false,
-                        archiveScanError = null,
-                    )
-                }
+                ArchiveLayerResult(dir, withImages, images, error = null)
             }
 
-            is ApiResult.Err -> channel.mutate {
-                it.copy(
+            is ApiResult.Err -> {
+                // 服务端 400 的中文 error 优先（如「目录无效」），拿不到才用数据层兜底文案。
+                // 错误放在扫描结果的独立字段里（不占 actionHint）：扫包失败是局部问题，不该盖掉更重要的全局提示
+                ArchiveLayerResult(
+                    dir = dir,
                     archives = emptyList(),
                     archiveImages = emptyList(),
-                    archivesLoading = false,
-                    // 服务端 400 的中文 error 优先（如「目录无效」），拿不到才用数据层兜底文案。
-                    // 写独立字段而不是 actionHint：扫包失败是局部问题，不该盖掉更重要的全局提示
-                    archiveScanError = describeScanFailure(serverMessageOf(result.error)),
+                    error = describeScanFailure(serverMessageOf(result.error)),
                 )
             }
         }
@@ -174,6 +147,24 @@ class ArchiveController(
             error.userMessage
         }
 }
+
+/**
+ * 一次压缩包扫描的完整结果。
+ *
+ * 目录内容与压缩包内容是"当前层"的两半：扫描只产出结果、不写状态，
+ * 由层加载在同一次提交里跟目录内容一起写入状态，保证两半永远来自同一个目录、同一代加载。
+ *
+ * @property dir 扫描的绝对目录（结果自带身份，提交前用来确认仍是当前层）
+ * @property archives 含图的压缩包（空包已过滤）
+ * @property archiveImages 包内图片摊平后的普通图片条目
+ * @property error 扫描失败的用户可读文案；null = 成功
+ */
+data class ArchiveLayerResult(
+    val dir: String,
+    val archives: List<ArchiveEntry>,
+    val archiveImages: List<ImageItem>,
+    val error: String?,
+)
 
 private const val SCAN_FAILED_PREFIX = "扫描压缩包失败："
 private const val SCAN_FAILED_GENERIC = "扫描压缩包失败，请稍后重试"

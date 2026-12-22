@@ -12,6 +12,7 @@
 package ui.screens.state
 
 import com.eightfs.lumigather.data.ApiResult
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.eightfs.lumigather.data.CachedLayer
@@ -45,6 +46,11 @@ class BrowseController(
     private val serverKeyProvider: () -> String = { "" },
     // 按层缓存：命中则零请求秒切；可注入以便测试计数请求次数
     private val layerCache: LayerCache = LayerCache(),
+    // 压缩包扫描：与目录读取同属一次层加载（同一个绝对目录、同一代次并行取回）。
+    // 由 facade 注入归档子状态机的纯扫描函数 —— 这里只负责编排与统一提交，归档侧不碰状态。
+    private val scanArchiveLayer: suspend (absoluteDir: String) -> ArchiveLayerResult = { dir ->
+        ArchiveLayerResult(dir, emptyList(), emptyList(), null)
+    },
     // 校验结果的上报口：默认打印；测试可注入断言。校验不阻塞渲染，所以没有返回值也没回调进界面。
     private val onValidationIssues: (List<ValidationIssue>) -> Unit = { issues ->
         issues.forEach { issue ->
@@ -373,18 +379,35 @@ class BrowseController(
     }
 
     /**
-     * 加载当前这一层（走 `/api/dir`，不是 `/api/images`）。
+     * 层加载代数：每次开始加载一层就 +1。
      *
-     * 为什么换接口：/api/images 只回图片，拿不到"这一层有哪些子目录、各有多少张、是不是空"，
-     * 而层级浏览全靠这三件事。/api/dir 一次给全，且不分页（服务端按层返回本层全部图片）。
+     * 目录内容与压缩包扫描是并发取回的：两者回来时都要比对代数，
+     * 不是当前这次加载的一律丢弃 —— 否则慢响应晚到会把用户已经切走后的新层内容盖回去，
+     * 表现为"内容忽多忽少、有时只有一半"。
+     */
+    private var layerGeneration: Long = 0
+
+    /**
+     * 加载当前这一层：目录内容（`/api/dir`）与压缩包内容（`/api/zip/scan`）一起取、一起提交。
+     *
+     * 这是"当前层内容"的唯一加载入口：启动恢复、切分类、进/退目录、面包屑跳转、搜索跳转、刷新
+     * 全部走这里。绝对路径在这里算一次，同时喂给两个请求；结果先挂代数再提交，保证两半
+     * 永远属于同一个目录、同一代加载，不会出现"目录是这一层、压缩包是上一层"或一半缺失。
+     *
+     * 为什么目录不用 `/api/images`：它只回图片，拿不到"这一层有哪些子目录、各有多少张、是不是空"，
+     * 而层级浏览全靠这三件事。`/api/dir` 一次给全，且不分页（服务端按层返回本层全部图片）。
      */
     private suspend fun loadCurrentDir(categoryName: String) {
         val activeRepository = repositoryProvider() ?: return
         val rootPath = channel.state.categories.firstOrNull { it.name == categoryName }?.rootPath.orEmpty()
         val relativePath = currentRelativePath()
+        // 当前层的绝对目录：目录接口按 (rootPath, relativePath) 取，压缩包扫描按同一个绝对目录扫
+        val absoluteDir = if (relativePath.isEmpty()) rootPath else "$rootPath/$relativePath"
         val cacheKey = layerCache.key(rootPath, relativePath)
+        val generation = ++layerGeneration
 
-        // 命中：零请求恢复整层，面包屑与内容一次写入（不留"路径新、内容旧"的中间态）
+        // 命中：零请求恢复整层，面包屑与内容一次写入（不留"路径新、内容旧"的中间态）。
+        // 压缩包不缓存（包会被其它设备增删），仍按同一绝对目录重扫 —— 只认这一代的结果。
         val cached = layerCache.get(cacheKey)
         if (cached != null) {
             channel.mutate {
@@ -398,13 +421,20 @@ class BrowseController(
                     hasMore = cached.hasMore,
                     loadedCount = cached.loadedCount,
                     totalCount = cached.totalCount,
+                    archiveDir = absoluteDir,
+                    archives = emptyList(),
+                    archiveImages = emptyList(),
+                    archivesLoading = absoluteDir.isNotEmpty(),
+                    archiveScanError = null,
                 )
             }
             persistPathToMemory(rootPath)
             // 缓存里的内容也可能来自错配（历史 bug 写进去的），校验报 Error 就清掉重拉一次
             if (reportLayerValidation(cached.entries, categoryName, relativePath, rootPath)) {
                 loadCurrentDir(categoryName)
+                return
             }
+            applyArchiveScan(absoluteDir, generation)
             return
         }
 
@@ -418,71 +448,114 @@ class BrowseController(
                 isLoadingMore = false,
                 pageError = null,
                 breadcrumbs = emptyList(),
-                // 换层：上一层的条目作废。
-                // **不清 archiveImages**：包内图由 ArchiveController 自己换目录时清（loadArchives 开头）。
-                // 这里和归档扫描是并行的（loadLayerAndArchives 里两个 launch），
-                // 若扫包先回来、这行后执行，就会把刚填好的包内图清掉 —— 表现为
-                // 「有时只剩文件夹分组、有时只剩压缩包分组，两者从不同时出现」。
+                // 换层：上一层的内容全部作废（目录与压缩包一起清，避免旧层的包内图留在新层里）
                 dirEntries = emptyList(),
                 hasMore = false,
+                archiveDir = absoluteDir,
+                archives = emptyList(),
+                archiveImages = emptyList(),
+                archivesLoading = absoluteDir.isNotEmpty(),
+                archiveScanError = null,
             )
         }
 
-        when (val result = activeRepository.loadDir(rootPath, relativePath)) {
-            is ApiResult.Ok -> {
-                // 结果校验：这份数据是否仍对应当前意图。不等则丢弃（不写状态、不写缓存）——
-                // 慢响应后到时用户可能已经换了分类或换了层。
-                if (!isStillExpected(categoryName, relativePath)) return
+        coroutineScope {
+            val dirDeferred = async { activeRepository.loadDir(rootPath, relativePath) }
+            val archiveDeferred = async { scanArchiveLayer(absoluteDir) }
+            val result = dirDeferred.await()
+            val archiveOutcome = archiveDeferred.await()
+            // 回来时先比对代数：已换层/换分类/刷新过就整份丢弃（含压缩包，不留半层旧内容）
+            if (generation != layerGeneration) return@coroutineScope
 
-                val entries = mapDirToEntries(result.value)
-                // 换层后若原来放大的那张已不在本层（或换了目录），必须清空：
-                // 否则会留下一张"看不见的图"仍在放大集合里，界面表现为下次进目录莫名放大
-                val expandedKey = channel.state.expandedEntryKey
-                val stillPresent = expandedKey != null && entries.any { entry ->
-                    entry is GridEntry.Picture && entry.item.url.key == expandedKey
-                }
-                val loadedCount = result.value.images.size
+            when (result) {
+                is ApiResult.Ok -> {
+                    // 结果校验：这份数据是否仍对应当前意图。不等则丢弃（不写状态、不写缓存）——
+                    // 慢响应后到时用户可能已经换了分类或换了层。
+                    if (!isStillExpected(categoryName, relativePath)) return@coroutineScope
 
-                layerCache.put(
-                    cacheKey,
-                    CachedLayer(
-                        entries = entries,
-                        breadcrumbs = crumbs,
-                        canGoUp = canGoUp,
-                        loadedCount = loadedCount,
-                        totalCount = loadedCount,
-                        hasMore = false,
-                    ),
-                )
+                    val entries = mapDirToEntries(result.value)
+                    // 换层后若原来放大的那张已不在本层（或换了目录），必须清空：
+                    // 否则会留下一张"看不见的图"仍在放大集合里，界面表现为下次进目录莫名放大
+                    val expandedKey = channel.state.expandedEntryKey
+                    val stillPresent = expandedKey != null && entries.any { entry ->
+                        entry is GridEntry.Picture && entry.item.url.key == expandedKey
+                    }
+                    val loadedCount = result.value.images.size
 
-                channel.mutate {
-                    it.copy(
-                        dirEntries = entries,
-                        breadcrumbs = crumbs,
-                        canGoUp = canGoUp,
-                        expandedEntryKey = if (stillPresent) expandedKey else null,
-                        isLoadingPage = false,
-                        // dir 接口不分页：本层一次给全，所以不存在"还有更多"
-                        hasMore = false,
-                        loadedCount = loadedCount,
-                        totalCount = loadedCount,
+                    layerCache.put(
+                        cacheKey,
+                        CachedLayer(
+                            entries = entries,
+                            breadcrumbs = crumbs,
+                            canGoUp = canGoUp,
+                            loadedCount = loadedCount,
+                            totalCount = loadedCount,
+                            hasMore = false,
+                        ),
                     )
-                }
-                // 写入挂在"拿到 Ok 之后"：恢复失效回退时，这里记下的是**回退后的真实路径**；
-                // 若写在 loadCategory 之后，就会把失效路径又写回去（下次还是错的那层）
-                persistPathToMemory(rootPath)
-                // 刚拉到的内容也可能不属于本层（服务端/客户端任一侧错乱），Error 就重拉一次
-                if (reportLayerValidation(entries, categoryName, relativePath, rootPath)) {
-                    loadCurrentDir(categoryName)
-                }
-            }
 
-            is ApiResult.Err -> {
-                if (!isStillExpected(categoryName, relativePath)) return
-                channel.mutate {
-                    it.copy(isLoadingPage = false, pageError = result.error)
+                    // 目录内容与压缩包内容在同一次 mutate 里写入：两者要么一起是这一层，要么都不写
+                    channel.mutate {
+                        it.copy(
+                            dirEntries = entries,
+                            breadcrumbs = crumbs,
+                            canGoUp = canGoUp,
+                            expandedEntryKey = if (stillPresent) expandedKey else null,
+                            isLoadingPage = false,
+                            // dir 接口不分页：本层一次给全，所以不存在"还有更多"
+                            hasMore = false,
+                            loadedCount = loadedCount,
+                            totalCount = loadedCount,
+                            archiveDir = archiveOutcome.dir,
+                            archives = archiveOutcome.archives,
+                            archiveImages = archiveOutcome.archiveImages,
+                            archivesLoading = false,
+                            archiveScanError = archiveOutcome.error,
+                        )
+                    }
+                    // 写入挂在"拿到 Ok 之后"：恢复失效回退时，这里记下的是**回退后的真实路径**；
+                    // 若写在 loadCategory 之后，就会把失效路径又写回去（下次还是错的那层）
+                    persistPathToMemory(rootPath)
+                    // 刚拉到的内容也可能不属于本层（服务端/客户端任一侧错乱），Error 就重拉一次
+                    if (reportLayerValidation(entries, categoryName, relativePath, rootPath)) {
+                        loadCurrentDir(categoryName)
+                    }
+                }
+
+                is ApiResult.Err -> {
+                    if (!isStillExpected(categoryName, relativePath)) return@coroutineScope
+                    channel.mutate {
+                        it.copy(
+                            isLoadingPage = false,
+                            pageError = result.error,
+                            archiveDir = archiveOutcome.dir,
+                            archives = archiveOutcome.archives,
+                            archiveImages = archiveOutcome.archiveImages,
+                            archivesLoading = false,
+                            archiveScanError = archiveOutcome.error,
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    /**
+     * 只扫压缩包这一半（目录部分已经由缓存恢复时用），结果写回前比对代数。
+     *
+     * 代数变了说明用户已换层/换分类/刷新，这份结果属于旧层，丢弃 —— 不能把它盖到新层上。
+     */
+    private suspend fun applyArchiveScan(absoluteDir: String, generation: Long) {
+        val outcome = scanArchiveLayer(absoluteDir)
+        if (generation != layerGeneration) return
+        channel.mutate { current ->
+            current.copy(
+                archiveDir = outcome.dir,
+                archives = outcome.archives,
+                archiveImages = outcome.archiveImages,
+                archivesLoading = false,
+                archiveScanError = outcome.error,
+            )
         }
     }
 
