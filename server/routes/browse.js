@@ -287,6 +287,7 @@ function collectFromCache(allImages, relativePath, prefix, root) {
   return { subdirs, images };
 }
 
+
 // 统计每个子目录的图片数 / mtime / 是否含子目录 / 叶子目录直图。
 // 从 apiDir 的缓存分支抽出：这段是纯计算，与「取哪层目录」的流程无关。
 function annotateSubdirStats(subdirs, allImages, root) {
@@ -317,54 +318,8 @@ function annotateSubdirStats(subdirs, allImages, root) {
   }
 }
 
-// 单层扫描（无递归缓存时的回落路径）：只读该层，不回传深层。
-// 子目录 count/mtime 置为「未知」(-1 / 0)，hasSub 假定为 true——前端据此按需再拉。
-function scanOneLevel(searchPath, relativePath, root) {
-  const subdirs = [];
-  const images = [];
-  const exclude = getExcludeDirs();
-  let entries;
-  try {
-    entries = fs.readdirSync(searchPath, { withFileTypes: true });
-  } catch (_) {
-    entries = [];
-  }
-  for (const e of entries) {
-    const full = path.join(searchPath, e.name);
-    if (e.isDirectory() && (exclude.has(e.name) || isExcludedDirName(e.name))) continue; // 排除 @eaDir 等系统目录
-    if (e.isDirectory()) {
-      const rel = relativePath ? relativePath + "/" + e.name : e.name;
-      subdirs.push({ name: e.name, relPath: rel, root, sig: statMtime(full) });
-    } else if (IMG_EXT_RE.test(e.name)) {
-      try {
-        const st = fs.statSync(full);
-        // 尺寸：额外一次 open + 读文件头（最多 128KB）。这是本函数相对旧实现新增的唯一 IO，
-        // 读不出来（坏图/不支持的格式）就是 null，不影响该条目本身。
-        const dimensions = readDimensions(full);
-        images.push({
-          name: e.name,
-          path: full,
-          url: `/api/media?file=${encodeURIComponent(full)}`,
-          size: formatSize(st.size),
-          modified: st.mtime.toISOString(),
-          width: dimensions ? dimensions.width : null,
-          height: dimensions ? dimensions.height : null,
-        });
-      } catch (_) {
-        /* 单文件 stat 失败，跳过 */
-      }
-    }
-  }
-  for (const sd of subdirs) {
-    sd.count = -1;
-    sd.mtime = 0;
-    sd.hasSub = true;
-  }
-  return { subdirs, images };
-}
-
 // GET /api/dir?root=&path= — 按需加载单层目录内容
-// 思路：不再前端全量递归拉；访问哪个目录就返回哪层，从递归缓存秒取，无缓存则单层扫
+// 思路：不再前端全量递归拉；访问哪个目录就返回哪层，从递归缓存秒取，无缓存则按需索引补全
 async function apiDir(query, res) {
   const root = queryRoot(query);
   const relativePath = query.path || "";
@@ -378,7 +333,8 @@ async function apiDir(query, res) {
     // 未配置的目录不浏览、不扫描（见 resolveConfiguredCategory 的说明）。
     // 返回空而不是 404：前端拿到空列表即可，不必区分「不存在」与「未配置」；
     // unconfigured 标记供排查用。
-    if (!resolveConfiguredCategory(searchPath).configured) {
+    const configured = resolveConfiguredCategory(searchPath);
+    if (!configured.configured) {
       return jsonRes(res, 200, {
         root,
         path: relativePath,
@@ -392,22 +348,40 @@ async function apiDir(query, res) {
     const dirMtime = statMtime(searchPath);
     const prefix = relativePath ? relativePath + "/" : "";
 
-    // 优先从递归扫描缓存取（秒级，无需再扫）
-    const cached = IMAGE_SCAN_CACHE.get(root);
+    // 取递归缓存；没有或不新鲜就走按需索引遍历一次（与 /api/images?recursive=true 同源，结果入进程缓存）。
+    // 不走索引时 subdirs 的 count/mtime 只能给占位值（-1/0）→ 界面只有「目录」没有日期，
+    // 且要切一次分类触发 /api/images 才会恢复（服务端重启后缓存清空即复现）。
+    let cached = IMAGE_SCAN_CACHE.get(root);
     if (cached && scanCacheStillValid(cached)) {
       cached.probedAt = Date.now();
-      const { subdirs, images } = collectFromCache(cached.images, relativePath, prefix, root);
-      annotateSubdirStats(subdirs, cached.images, root);
-      return jsonRes(res, 200, { root, path: relativePath, subdirs, images, sig: dirMtime });
+    } else {
+      const idx = require("../lib/index-store");
+      const sc = await idx.walkWithIndex(configured.category, searchPath, {
+        excludeDirs: Array.from(getExcludeDirs()),
+      });
+      cached = {
+        searchPath,
+        images: sc.images,
+        dirMtimes: sc.dirMtimes,
+        ts: Date.now(),
+        probedAt: Date.now(),
+        viaIndex: true,
+        noCache: false,
+      };
+      IMAGE_SCAN_CACHE.set(searchPath, cached);
     }
 
-    // 无递归缓存：单层扫描
-    const { subdirs, images } = scanOneLevel(searchPath, relativePath, root);
-    jsonRes(res, 200, { root, path: relativePath, subdirs, images, sig: dirMtime });
+    // subdirs 与 images 从全量 images 反推（有图的目录）—— 与网页端 /api/images?recursive=true 的 dirs
+    // 同源同口径。冷缓存与命中缓存两条路径都走这里，所以列表不再随缓存状态时多时少。
+    const { subdirs, images } = collectFromCache(cached.images, relativePath, prefix, root);
+    annotateSubdirStats(subdirs, cached.images, root);
+    return jsonRes(res, 200, { root, path: relativePath, subdirs, images, sig: dirMtime });
   } catch (e) {
     jsonRes(res, 500, { error: e.message, subdirs: [], images: [] });
   }
 }
+
+
 
 /**
  * 允许通过 /api/media 读取的根目录。

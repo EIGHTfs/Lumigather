@@ -1036,7 +1036,7 @@
       "method": "GET",
       "path": "/api/dir",
       "auth": "public",
-      "description": "按需加载单层目录（安卓端主用；有递归缓存时秒取，否则单层扫）。未配置目录返回 200 空结果 + unconfigured:true（不是 404）。子目录统计在无递归缓存时是占位值：count=-1（未知）、mtime=0、hasSub=true。",
+      "description": "按需加载单层目录（安卓端主用；有递归缓存时秒取，否则单层扫）。未配置目录返回 200 空结果 + unconfigured:true（不是 404）。subdirs 与 images 一样从递归 images 反推（只列有图的目录，与网页端 /api/images?recursive=true 的 dirs 同口径）；无递归缓存时会先触发一次按需索引遍历并写入进程缓存，因此冷/热两条路径都返回真实 count/mtime/hasSub（不再有 count=-1 的占位值）。",
       "query": {
         "type": "object",
         "properties": {

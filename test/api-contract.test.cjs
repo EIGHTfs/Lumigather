@@ -25,6 +25,7 @@ const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'lumigather-contract-'));
 const IMG_DIR = path.join(sandbox, 'imgs');
 const BLOCKED_DIR = path.join(sandbox, 'blocked');
 fs.mkdirSync(path.join(IMG_DIR, 'sub'), { recursive: true });
+fs.mkdirSync(path.join(IMG_DIR, 'empty-dir'), { recursive: true });
 fs.mkdirSync(BLOCKED_DIR, { recursive: true });
 
 const PNG = Buffer.from(
@@ -642,7 +643,8 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     const body = expectContract('GET /api/directories', res);
     assert.equal(res.statusCode, 200);
     assert.equal(body.root, IMG_DIR);
-    assert.deepEqual(body.items, ['sub']);
+    // 夹具里除了有图的 sub，还有一个无图的 empty-dir：目录列表是 readdir 全目录，两者都要列出
+    assert.deepEqual([...body.items].sort(), ['empty-dir', 'sub']);
     assert.equal(body.clamped, false);
     assert.equal(body.canUp, true);
 
@@ -652,18 +654,35 @@ test('真实 handler 响应符合契约（P0 端点逐项）', async (t) => {
     assert.equal(body403.error, 'blocked-by-blacklist');
   });
 
-  await t.test('GET /api/dir：单层扫描（subdirs count=-1 未知）与未配置目录 200 空结果', async () => {
-    // 先于 /api/images 的递归请求调用：命中「无递归缓存 → 单层扫描」，子目录统计是占位值
+  await t.test('GET /api/dir：无递归缓存也带子目录统计（与缓存路径同源）与未配置目录 200 空结果', async () => {
+    // 先于 /api/images 的递归请求调用 —— 这是「冷启动」场景。
+    // 以前这里走「无递归缓存 → 单层扫描」，子目录统计是占位值（count=-1 / mtime=0 / hasSub=true），
+    // 界面表现为「刚启动文件夹只有名字、没有张数和日期」；现在改走按需索引补全 → 统计直接可用。
     const res = await callHandler(browse.apiDir, { root: IMG_DIR, path: '' }, []);
     const body = expectContract('GET /api/dir', res);
     assert.equal(res.statusCode, 200);
     assert.equal(body.path, '');
     const sub = body.subdirs.find((d) => d.name === 'sub');
     assert.ok(sub, '未找到 sub 子目录');
-    assert.equal(sub.count, -1, '无递归缓存时子目录 count 必须是 -1（未知），不是 0');
-    assert.equal(sub.mtime, 0);
-    assert.equal(sub.hasSub, true);
+    assert.equal(sub.count, 1, '无递归缓存时也应有真实张数（sub 下 b.png）');
+    assert.ok(sub.mtime > 0, '无递归缓存时也应有真实 mtime');
+    assert.equal(sub.hasSub, false, 'sub 只有直图、无更深子目录');
     assert.equal(body.images.length, 1, '当前层应有 a.png 一张');
+
+    // subdirs 与网页端 dirs 同口径：从递归 images 反推（只列有图的目录）→ 无图的 empty-dir 不列。
+    // 关键：冷缓存（按需索引）与命中缓存两条路径走同一反推，列表与统计恒定
+    // （之前冷缓存 readdir 全列、热缓存 images 反推，同一层会随缓存状态时多时少）。
+    const names = body.subdirs.map((d) => d.name).sort();
+    assert.deepEqual(names, ['sub'], '无图目录不列出（与网页端 dirs 同口径）');
+
+    // 第二次请求命中缓存 → 列表与统计必须与第一次完全一致（不会再出现「时多时少」）
+    const resAgain = await callHandler(browse.apiDir, { root: IMG_DIR, path: '' }, []);
+    const bodyAgain = expectContract('GET /api/dir', resAgain);
+    assert.deepEqual(
+      bodyAgain.subdirs.map((d) => [d.name, d.count, d.hasSub]),
+      body.subdirs.map((d) => [d.name, d.count, d.hasSub]),
+      '冷/热缓存两次的 subdirs 列表与统计必须一致'
+    );
 
     // 未配置目录（越出配置根）：200 空结果 + unconfigured
     const res2 = await callHandler(browse.apiDir, { root: IMG_DIR, path: '..' }, []);
