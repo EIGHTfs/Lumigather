@@ -351,8 +351,16 @@ async function apiDir(query, res) {
     // 取递归缓存；没有或不新鲜就走按需索引遍历一次（与 /api/images?recursive=true 同源，结果入进程缓存）。
     // 不走索引时 subdirs 的 count/mtime 只能给占位值（-1/0）→ 界面只有「目录」没有日期，
     // 且要切一次分类触发 /api/images 才会恢复（服务端重启后缓存清空即复现）。
-    let cached = IMAGE_SCAN_CACHE.get(root);
-    if (cached && scanCacheStillValid(cached)) {
+    // 缓存查找顺序：先看「当前这层」的条目（冷路径按 searchPath 写入），
+    // 再回退到分类根的整棵缓存（/api/images?recursive=true 写入）。
+    // 只查 root 的话，冷路径按 searchPath 写进去的条目永远读不到 → 每次子目录请求都要重走索引。
+    let cached = IMAGE_SCAN_CACHE.get(searchPath);
+    if (cached && !scanCacheStillValid(cached)) cached = null;
+    if (!cached) {
+      const rootCached = IMAGE_SCAN_CACHE.get(root);
+      if (rootCached && scanCacheStillValid(rootCached)) cached = rootCached;
+    }
+    if (cached) {
       cached.probedAt = Date.now();
     } else {
       const idx = require("../lib/index-store");

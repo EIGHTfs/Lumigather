@@ -1,7 +1,7 @@
 # Lumigather API 契约（自动生成，勿手改）
 
 > 本文件由 `node scripts/gen-api-doc.mjs` 从 `shared/api-contract.json` 生成；改字段请改契约并重新生成，不要在这里手改。
-> 契约 formatVersion：1 ｜ 端点数：28
+> 契约 formatVersion：1 ｜ 端点数：29
 
 ## 端点总览
 
@@ -30,7 +30,8 @@
 | `GET /api/host` | public | 200 | 主机信息：主机名 + 系统身份 / 版本 / 内网 IP（供客户端状态栏显示） |
 | `GET /api/auto-update/status` | login | 200 | 自动更新配置 + 运行状态（需登录，故不在 publicRoutes） |
 | `POST /api/auto-update/config` | login | 200 | 改自动更新启停 / 模式 / 间隔（需登录） |
-| `POST /api/auto-update/check` | login | 200 / 400 | 手动触发一次 GitHub 模式检查（需登录，且只在 enabled=true 且 mode=github 时允许 → 否则 400「仅 github 模式支持手动检查」） |
+| `POST /api/auto-update/check` | login | 200 / 400 | 手动触发一次 GitHub 模式「只检测」（需登录，且只在 enabled=true 且 mode=github 时允许 → 否则 400「仅 github 模式支持手动检查」） |
+| `POST /api/auto-update/apply` | login | 200 / 400 | 应用「已检测到的新版本」（检测/更新两步的第二步；需登录，且只在 enabled=true 且 mode=github 时允许 → 否则 400） |
 | `POST /api/auto-update/restart` | login | 200 | 手动触发重启（需登录） |
 | `GET /api/gallery` | public | 200 | 兼容别名（与 GET /api/lumigather 内部转调同一处理器、响应逐字段相同） |
 | `POST /api/gallery` | login | 200 / 401 | 兼容别名（与 POST /api/lumigather 内部转调同一处理器、响应逐字段相同） |
@@ -336,7 +337,7 @@
 ## GET /api/dir
 
 - 鉴权：`public`
-- 说明：按需加载单层目录（安卓端主用；有递归缓存时秒取，否则单层扫）。未配置目录返回 200 空结果 + unconfigured:true（不是 404）。子目录统计在无递归缓存时是占位值：count=-1（未知）、mtime=0、hasSub=true。
+- 说明：按需加载单层目录（安卓端主用；有递归缓存时秒取，否则单层扫）。未配置目录返回 200 空结果 + unconfigured:true（不是 404）。subdirs 与 images 一样从递归 images 反推（只列有图的目录，与网页端 /api/images?recursive=true 的 dirs 同口径）；无递归缓存时会先触发一次按需索引遍历并写入进程缓存，因此冷/热两条路径都返回真实 count/mtime/hasSub（不再有 count=-1 的占位值）。
 
 **查询参数**
 
@@ -904,7 +905,7 @@
 ## POST /api/auto-update/check
 
 - 鉴权：`login`
-- 说明：手动触发一次 GitHub 模式检查（需登录，且只在 enabled=true 且 mode=github 时允许 → 否则 400「仅 github 模式支持手动检查」）。成功时内部会打 GitHub API 并轮询等结果（最长约 10 秒），返回 {ok:true, check}；check 为 null 表示等待期间未拿到新结果。
+- 说明：手动触发一次 GitHub 模式「只检测」（需登录，且只在 enabled=true 且 mode=github 时允许 → 否则 400「仅 github 模式支持手动检查」）。等 GitHub 查询返回即返回 {ok:true, check}：发现新版本只记 result=available（含 latestSha/latestCommitDate，不下载不应用）；应用走 POST /api/auto-update/apply（手动），定时检测则由调度器自动接 apply。
 
 **请求体**
 
@@ -929,6 +930,37 @@
 |---|---|---|---|
 | `ok` | boolean | 是 |  |
 | `error` | string | 是 | 「仅 github 模式支持手动检查」 |
+
+---
+
+## POST /api/auto-update/apply
+
+- 鉴权：`login`
+- 说明：应用「已检测到的新版本」（检测/更新两步的第二步；需登录，且只在 enabled=true 且 mode=github 时允许 → 否则 400）。前置：刚 /check 过且 lastCheck.result === "available"（否则 400「没有已检测到的新版本（请先检查）」）。等下载/应用完成后返回 {ok:true, check}；check.result === "updated" 时 2 秒后自动重启。
+
+**请求体**
+
+请求体：无字段（空对象）
+
+**响应**
+
+### 200
+
+- 类型：`object`
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `ok` | boolean | 是 |  |
+| `check` | → AutoUpdateCheck（可 null） | 是 |  |
+
+### 400
+
+- 类型：`object`
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `ok` | boolean | 是 |  |
+| `error` | string | 是 | 「仅 github 模式支持手动更新」/「没有已检测到的新版本（请先检查）」 |
 
 ---
 
@@ -1208,10 +1240,10 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `time` | number | 是 | 检查时间（ms epoch） |
-| `result` | string | 是 | skip \| error \| baseline \| latest \| updated（具体取值见 update/auto-update.js） |
+| `result` | string | 是 | skip \| error \| baseline \| latest \| available \| applying \| updated（具体见 update/auto-update.js；available = 检测到新版本待应用，applying = 正在下载/应用） |
 | `message` | string | 是 |  |
-| `latestSha` | string | 否 | 仅 baseline/latest/updated 时带 |
-| `latestCommitDate` | string | 否 | 仅 baseline/latest/updated 时带 |
+| `latestSha` | string | 否 | 仅 baseline/latest/available/applying/updated 时带 |
+| `latestCommitDate` | string | 否 | 仅 baseline/latest/available/applying/updated 时带 |
 
 ### AutoUpdateStatus
 
