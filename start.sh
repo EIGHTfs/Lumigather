@@ -295,6 +295,46 @@ listen_line() {
   fi
 }
 
+# ---------- 依赖自动安装 ----------
+# 运行时依赖（目前只有 sys-id：主机名/平台探测，/api/host 用）。
+# 启动时比对 package-lock.json 指纹（无 lock 用 package.json）：node_modules 缺失 / 指纹变了
+#   → npm ci --omit=dev（无 lock 时 npm install --omit=dev）。
+# npm 不可用 / 安装失败只 warn（服务照常启动；缺 sys-id 时 /api/host 会降级为 Unknown）。
+ensure_node_deps() {
+  [ -f "$ROOT/package.json" ] || return 0
+  # 只有声明了运行时依赖（dependencies 非空）才管 npm
+  "$NODE_BIN" -e 'const p=require(process.argv[1]);process.exit(Object.keys(p.dependencies||{}).length?0:1)' "$ROOT/package.json" 2>/dev/null || return 0
+  local stamp="$ROOT/node_modules/.deps-stamp"
+  local src="$ROOT/package-lock.json"; [ -f "$src" ] || src="$ROOT/package.json"
+  local want; want="$( (sha256sum "$src" 2>/dev/null || md5sum "$src" 2>/dev/null) | awk '{print $1}' )"
+  [ -n "$want" ] || return 0
+  if [ -d "$ROOT/node_modules" ] && [ -f "$stamp" ] && [ "$(cat "$stamp" 2>/dev/null || true)" = "$want" ]; then return 0; fi
+  if ! command -v npm >/dev/null 2>&1; then
+    warn "⚠️  找不到 npm：跳过依赖安装（缺 sys-id 时 /api/host 会降级为 Unknown）"
+    return 0
+  fi
+  local lockd="$ROOT/.deps-install.lock"
+  if ! mkdir "$lockd" 2>/dev/null; then warn "⚠️  另一个依赖安装进行中，跳过"; return 0; fi
+  local tmo=""; command -v timeout >/dev/null 2>&1 && tmo="timeout 180"
+  ok "📦 安装 npm 运行时依赖（--omit=dev）..."
+  local okflag=0
+  if [ -f "$ROOT/package-lock.json" ]; then
+    ( cd "$ROOT" && $tmo npm ci --omit=dev --no-audit --no-fund >/dev/null 2>&1 ) && okflag=1
+  fi
+  if [ "$okflag" != 1 ]; then
+    ( cd "$ROOT" && $tmo npm install --omit=dev --no-audit --no-fund --no-save >/dev/null 2>&1 ) && okflag=1
+  fi
+  rmdir "$lockd" 2>/dev/null || true
+  if [ "$okflag" = 1 ]; then
+    mkdir -p "$ROOT/node_modules" 2>/dev/null || true
+    printf '%s' "$want" > "$stamp" 2>/dev/null || true
+    ok "✓ 依赖已安装"
+  else
+    warn "⚠️  npm 安装依赖失败（网络/npm 问题）；缺 sys-id 时 /api/host 会降级为 Unknown"
+  fi
+  return 0
+}
+
 start_server() {
   local port_opt=""
   while [ $# -gt 0 ]; do
@@ -304,6 +344,7 @@ start_server() {
     esac
   done
   validate_config || return 1
+  ensure_node_deps
   local port="${port_opt:-$(config_port)}"
   local live
   live="$(collect_live_pids | head -n 1 || true)"

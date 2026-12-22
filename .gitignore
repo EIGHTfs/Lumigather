@@ -48,3 +48,9 @@ android/keystore/
 
 # 历史版本 APK（本地对比用）
 apks/
+
+# 设计工作台的设计草稿（本地看稿用，不入库；设计结论写进 docs/ 的 md）
+docs/android/design-draft/
+
+# 设计工作台的设计草稿（本地看稿用，不入库）
+design/
