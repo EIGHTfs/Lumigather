@@ -418,9 +418,12 @@ class BrowseController(
                 isLoadingMore = false,
                 pageError = null,
                 breadcrumbs = emptyList(),
-                // 换层：上一层的条目与包内图都作废（包内图由归档子状态机随新目录重扫）
+                // 换层：上一层的条目作废。
+                // **不清 archiveImages**：包内图由 ArchiveController 自己换目录时清（loadArchives 开头）。
+                // 这里和归档扫描是并行的（loadLayerAndArchives 里两个 launch），
+                // 若扫包先回来、这行后执行，就会把刚填好的包内图清掉 —— 表现为
+                // 「有时只剩文件夹分组、有时只剩压缩包分组，两者从不同时出现」。
                 dirEntries = emptyList(),
-                archiveImages = emptyList(),
                 hasMore = false,
             )
         }
